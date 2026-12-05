@@ -24,7 +24,7 @@ Full format, hand-calculation rules and hard cases are in **[RUBRIC.md](RUBRIC.m
 Requirements: Python ≥ 3.10, Node.js ≥ 22.14, and an API key for a tool-calling model (TrueFoundry gateway, Azure AI Foundry, Anthropic, ...).
 
 ```bash
-git clone <this-repo> claim-auditor && cd claim-auditor
+git clone https://github.com/ayush-jadaun/trueforge-claim-auditor.git && cd trueforge-claim-auditor
 python -m venv .venv && .venv/Scripts/activate        # macOS/Linux: source .venv/bin/activate
 pip install -e .
 cp .env.example .env                                  # then set MODEL_NAME (see step below)
