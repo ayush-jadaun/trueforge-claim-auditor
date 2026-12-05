@@ -1,0 +1,17 @@
+{
+  "status": "ok",
+  "payable": 44100,
+  "shortfall": 4100,
+  "action": "grievance",
+  "flags": [],
+  "rebuttal": {
+    "verdicts": {
+      "99": "unknown_row"
+    },
+    "disputed_total": 100,
+    "flags": [
+      "LETTER_INCONSISTENT",
+      "UNKNOWN_ROW"
+    ]
+  }
+}

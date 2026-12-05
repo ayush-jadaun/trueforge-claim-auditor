@@ -1,0 +1,17 @@
+{
+  "status": "ok",
+  "payable": 44100,
+  "shortfall": 0,
+  "action": "none",
+  "flags": [],
+  "rebuttal": {
+    "verdicts": {
+      "1": "agreed",
+      "2": "agreed",
+      "3": "agreed",
+      "4": "agreed"
+    },
+    "disputed_total": 0,
+    "flags": []
+  }
+}

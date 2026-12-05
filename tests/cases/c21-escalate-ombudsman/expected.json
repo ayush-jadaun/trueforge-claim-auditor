@@ -1,0 +1,16 @@
+{
+  "status": "ok",
+  "payable": 44100,
+  "shortfall": 4100,
+  "action": "escalate",
+  "flags": [],
+  "escalation": {
+    "status": "ombudsman",
+    "remaining": 4100,
+    "deadline": "2027-04-10"
+  },
+  "answers": {
+    "escalation route": "Insurance Ombudsman"
+  },
+  "approvals": 1
+}

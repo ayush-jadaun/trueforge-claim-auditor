@@ -1,0 +1,6 @@
+bill_row,description,amount_deducted,reason
+1,Private Room Rent,12000,Room rent above 1% of sum insured
+2,Nursing Charges,2000,Proportionate deduction
+3,Surgeon Fee,10000,Proportionate deduction
+4,OT Charges,5000,Proportionate deduction
+0,Co-pay 10%,4900,Co-pay as per policy

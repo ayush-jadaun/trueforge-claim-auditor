@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from claimaudit import pdfbill
+from claimaudit.escalation import check_escalation
 from claimaudit.pipeline import run_case
 from claimaudit.loader import load_case
 from claimaudit.policy import load_policy
@@ -30,7 +31,10 @@ def run_pipeline(case_dir: Path) -> dict:
             if problems:
                 return {"status": "stopped", "recommended_action": "human_review", "flags": problems, "summary": {}, "missing_documents": []}
             pdfbill.save_bill_csv(d, parsed["rows"])
-        return run_case(d)
+        res = run_case(d)
+        if (d / "insurer_reply.json").exists():
+            res["escalation"] = check_escalation(d, res, outbox_dir=d)
+        return res
 
 
 def compare(res: dict, exp: dict) -> list[str]:
@@ -47,6 +51,26 @@ def compare(res: dict, exp: dict) -> list[str]:
     got_flags = sorted(f["flag"] for f in res["flags"])
     if got_flags != sorted(exp["flags"]) and not (exp["status"] == "stopped" and set(exp["flags"]) <= set(got_flags)):
         errs.append(f"flags {got_flags} != {sorted(exp['flags'])}")
+    if "rebuttal" in exp:
+        rb, want = res.get("rebuttal") or {}, exp["rebuttal"]
+        got = {str(l["bill_row"]): l["verdict"] for l in rb.get("lines", []) if l["bill_row"] is not None}
+        for row, v in want.get("verdicts", {}).items():
+            if got.get(row) != v:
+                errs.append(f"letter row {row}: {got.get(row)} != {v}")
+        if abs((rb.get("disputed_total") or 0) - want.get("disputed_total", 0)) > TOL:
+            errs.append(f"disputed_total {rb.get('disputed_total')} != {want.get('disputed_total')}")
+        if sorted(f["flag"] for f in rb.get("flags", [])) != sorted(want.get("flags", [])):
+            errs.append(f"letter flags {[f['flag'] for f in rb.get('flags', [])]} != {want.get('flags')}")
+    if "escalation" in exp and "escalation" in res:
+        e, want = res["escalation"], exp["escalation"]
+        if e.get("status") != want["status"]:
+            errs.append(f"escalation {e.get('status')} != {want['status']}")
+        if "remaining" in want and abs((e.get("remaining") or 0) - want["remaining"]) > TOL:
+            errs.append(f"remaining {e.get('remaining')} != {want['remaining']}")
+        if "deadline" in want:
+            omb = next((r for r in e.get("routes", []) if r["name"] == "Insurance Ombudsman"), {})
+            if omb.get("deadline") != want["deadline"]:
+                errs.append(f"ombudsman deadline {omb.get('deadline')} != {want['deadline']}")
     if "missing_documents" in exp and sorted(res["missing_documents"]) != sorted(exp["missing_documents"]):
         errs.append(f"missing_documents {res['missing_documents']} != {exp['missing_documents']}")
     return errs

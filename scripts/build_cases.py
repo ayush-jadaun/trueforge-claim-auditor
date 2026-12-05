@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from claimaudit.pdfbill import make_bill_pdf  # noqa: E402
+from claimaudit.settlement import make_settlement_pdf  # noqa: E402
 
 ALL_DOCS = ["claim_form", "discharge_summary", "final_bill", "payment_receipt", "investigation_reports", "pharmacy_bills", "id_proof"]
 CLAIM = {"policy_id": "basic", "patient_age": 45, "sum_insured": 500000, "sum_insured_remaining": 500000,
@@ -21,6 +22,14 @@ D = "2026-03-11"
 def r(desc, amount, qty=1, date=D, cat=""):
     return {"date": date, "category": cat, "description": desc, "qty": qty, "rate": round(amount / qty, 2), "amount": amount}
 
+
+C02_CLAIM = dict(sum_insured=300000, sum_insured_remaining=300000, discharge_date="2026-03-14", room_days=4)
+C02_ROWS = [r("Private Room Rent", 24000, 4), r("Nursing Charges", 4000, 4), r("Surgeon Fee", 20000), r("OT Charges", 10000),
+            r("Pharmacy", 15000), r("Ultrasound Abdomen", 3000), r("Syringe consumables", 2000)]
+LETTER_OK = [(1, "Private Room Rent", 12000, "Room rent above 1% of sum insured"), (2, "Nursing Charges", 2000, "Proportionate deduction"),
+             (3, "Surgeon Fee", 10000, "Proportionate deduction"), (4, "OT Charges", 5000, "Proportionate deduction"),
+             (0, "Co-pay 10%", 4900, "Co-pay as per policy")]
+LETTER_EXTRA = [(5, "Pharmacy", 7500, "Proportionate deduction"), (7, "Syringe consumables", 2000, "Consumables not payable")]
 
 CASES = {
     "c01-normal-plus": dict(
@@ -102,6 +111,38 @@ CASES = {
         expected=dict(status="ok", payable=3150, shortfall=150, action="grievance", flags=[],
                       answers={"Misc hospital service": "other_medical"}, approvals=2),
         overrides=[{"row": 2, "category": "other_medical", "set_by": "human"}]),
+    # --- insurer settlement letters (c02 bill: policy deducts rows 1-4 by ratio 0.5 + 10% co-pay = 44,100 payable) ---
+    "c18-letter-agrees": dict(
+        claim=dict(C02_CLAIM, insurer_settled_amount=44100), rows=C02_ROWS, settlement=dict(lines=LETTER_OK),
+        expected=dict(status="ok", payable=44100, shortfall=0, action="none", flags=[],
+                      rebuttal=dict(verdicts={"1": "agreed", "2": "agreed", "3": "agreed", "4": "agreed"}, disputed_total=0, flags=[]))),
+    "c19-letter-overdeducts-pdf": dict(
+        claim=dict(C02_CLAIM, insurer_settled_amount=34600), rows=C02_ROWS, settlement=dict(lines=LETTER_OK + LETTER_EXTRA, pdf_paid=34600),
+        expected=dict(status="ok", payable=44100, shortfall=9500, action="grievance", flags=[],
+                      rebuttal=dict(verdicts={"1": "agreed", "2": "agreed", "3": "agreed", "4": "agreed", "5": "over_deducted", "7": "over_deducted"},
+                                    disputed_total=9500, flags=[]))),
+    "c20-letter-inconsistent": dict(
+        claim=dict(C02_CLAIM, insurer_settled_amount=40000), rows=C02_ROWS,
+        settlement=dict(lines=LETTER_OK + [(99, "Ghost item", 100, "Service charge")]),
+        expected=dict(status="ok", payable=44100, shortfall=4100, action="grievance", flags=[],
+                      rebuttal=dict(verdicts={"99": "unknown_row"}, disputed_total=100, flags=["LETTER_INCONSISTENT", "UNKNOWN_ROW"]))),
+    # --- escalation after the grievance (fixed as_of so deadlines are reproducible) ---
+    "c21-escalate-ombudsman": dict(
+        claim=dict(C02_CLAIM, insurer_settled_amount=40000), rows=C02_ROWS,
+        reply=dict(decision="rejected", grievance_date="2026-04-01", reply_date="2026-04-10", as_of="2026-04-12"),
+        expected=dict(status="ok", payable=44100, shortfall=4100, action="escalate", flags=[],
+                      escalation=dict(status="ombudsman", remaining=4100, deadline="2027-04-10"),
+                      answers={"escalation route": "Insurance Ombudsman"}, approvals=1)),
+    "c22-escalate-wait": dict(
+        claim=dict(C02_CLAIM, insurer_settled_amount=40000), rows=C02_ROWS,
+        reply=dict(decision="none", grievance_date="2026-04-01", reply_date=None, as_of="2026-04-11"),
+        expected=dict(status="ok", payable=44100, shortfall=4100, action="escalate", flags=[],
+                      escalation=dict(status="wait", remaining=4100), approvals=0)),
+    "c23-escalate-late": dict(
+        claim=dict(C02_CLAIM, insurer_settled_amount=40000), rows=C02_ROWS,
+        reply=dict(decision="rejected", grievance_date="2025-01-01", reply_date="2025-01-10", as_of="2026-04-12"),
+        expected=dict(status="ok", payable=44100, shortfall=4100, action="escalate", flags=[],
+                      escalation=dict(status="late", remaining=4100), approvals=0)),
 }
 SAMPLES = {"sample-normal": "c01-normal-plus", "sample-pdf-bill": "c13-pdf-keyword-categories", "sample-missing-docs": "c10-missing-documents"}
 
@@ -112,20 +153,32 @@ def write_case(d: Path, cid: str, spec: dict):
     d.mkdir(parents=True, exist_ok=True)
     rows = spec["rows"]
     claim = {"claim_id": cid.upper(), **CLAIM, "bill_total_stated": round(sum(x["amount"] for x in rows), 2), **spec["claim"]}
-    (d / "claim.json").write_text(json.dumps(claim, indent=2), encoding="utf-8")
+    (d / "claim.json").write_text(json.dumps(claim, indent=2), encoding="utf-8", newline="\n")
     csv_path = d / "bill.csv"
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=["row", "date", "category", "description", "qty", "rate", "amount"])
+        w = csv.DictWriter(f, fieldnames=["row", "date", "category", "description", "qty", "rate", "amount"], lineterminator="\n")
         w.writeheader()
         for i, x in enumerate(rows, 1):
             w.writerow({"row": i, **x})  # a case may repeat a row number on purpose (c15)
     if spec.get("pdf"):
         make_bill_pdf(csv_path, d / "bill.pdf", with_category=spec["pdf"]["with_category"])
         csv_path.unlink()
+    if spec.get("settlement"):
+        st = spec["settlement"]
+        if "pdf_paid" in st:
+            make_settlement_pdf(st["lines"], st["pdf_paid"], d / "settlement.pdf")
+        else:
+            with open(d / "settlement.csv", "w", newline="", encoding="utf-8") as f:
+                w = csv.writer(f, lineterminator="\n")
+                w.writerow(["bill_row", "description", "amount_deducted", "reason"])
+                w.writerows(st["lines"])
+    if spec.get("reply"):
+        (d / "insurer_reply.json").write_text(json.dumps({"grievance_reference": f"GRV-{cid}", "amount_paid_on_grievance": 0,
+                                                          "court_case_pending": False, **spec["reply"]}, indent=2), encoding="utf-8", newline="\n")
     if spec.get("overrides"):  # offline scorer applies the human's answer the way set_row_category would
         (d / "overrides.offline.json").write_text(json.dumps(spec["overrides"], indent=2), encoding="utf-8")
     if "expected" in spec:
-        (d / "expected.json").write_text(json.dumps(spec["expected"], indent=2), encoding="utf-8")
+        (d / "expected.json").write_text(json.dumps(spec["expected"], indent=2), encoding="utf-8", newline="\n")
 
 
 def main():

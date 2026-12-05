@@ -1,0 +1,12 @@
+{
+  "status": "ok",
+  "payable": 44100,
+  "shortfall": 4100,
+  "action": "escalate",
+  "flags": [],
+  "escalation": {
+    "status": "late",
+    "remaining": 4100
+  },
+  "approvals": 0
+}

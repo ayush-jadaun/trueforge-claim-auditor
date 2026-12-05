@@ -1,0 +1,19 @@
+{
+  "status": "ok",
+  "payable": 44100,
+  "shortfall": 9500,
+  "action": "grievance",
+  "flags": [],
+  "rebuttal": {
+    "verdicts": {
+      "1": "agreed",
+      "2": "agreed",
+      "3": "agreed",
+      "4": "agreed",
+      "5": "over_deducted",
+      "7": "over_deducted"
+    },
+    "disputed_total": 9500,
+    "flags": []
+  }
+}
