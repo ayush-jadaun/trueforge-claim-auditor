@@ -8,7 +8,7 @@ from trueforge_sdk import TrueForge
 from trueforge_sdk import types as T
 
 ROOT = Path(__file__).resolve().parent.parent
-GATED = ["save_extracted_bill", "set_row_category", "submit_grievance", "send_document_request"]
+GATED = ["save_extracted_bill", "set_row_category", "save_policy_pack", "submit_grievance", "send_document_request"]
 
 
 def load_env():

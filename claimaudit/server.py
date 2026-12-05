@@ -12,7 +12,7 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from claimaudit import pdfbill
+from claimaudit import pdfbill, policy_ingest
 from claimaudit.categories import categorise
 from claimaudit.pipeline import run_case
 from claimaudit.loader import load_bill_rows, load_case
@@ -236,6 +236,56 @@ def set_row_category(case_id: str, row: int, category: str) -> dict:
         return {"error": f"row {row} is already categorised as '{raw[row]['category']}'; only uncategorised rows can be set"}
     save_override(d, row, category)
     return {"saved": True, "row": row, "category": category, "description": raw[row]["description"], "file": f"{case_id}/overrides.json"}
+
+
+WORDINGS = Path(__file__).resolve().parent.parent / "policies" / "wordings"
+
+
+def _wording(file: str) -> Path | None:
+    if not isinstance(file, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,60}\.pdf", file):
+        return None
+    p = WORDINGS / file
+    return p if p.exists() else None
+
+
+@mcp.tool(annotations=READ)
+def list_policy_wordings() -> dict:
+    """List policy wording PDFs available to import, and the policy ids already imported."""
+    from claimaudit.policy import CUSTOM_DIR
+    return {"wordings": sorted(f.name for f in WORDINGS.glob("*.pdf")),
+            "imported_policies": sorted(f.stem for f in CUSTOM_DIR.glob("*.yaml")) if CUSTOM_DIR.exists() else []}
+
+
+@mcp.tool(annotations=READ)
+def read_policy_pdf(file: str) -> dict:
+    """Read a policy wording PDF as numbered lines (page/line). Use it to draft a rule pack for save_policy_pack:
+    every rule needs its value plus the verbatim 'quote' it came from."""
+    p = _wording(file)
+    if not p:
+        return {"error": f"unknown wording '{file}'. Use list_policy_wordings."}
+    return {"file": file, "lines": policy_ingest.read_policy_lines(p), "pack_format": policy_ingest.__doc__}
+
+
+@mcp.tool(annotations=GATED)
+def save_policy_pack(policy_id: str, file: str, pack: dict) -> dict:
+    """REQUIRES HUMAN APPROVAL. Save a rule pack extracted from a policy wording PDF as policy `policy_id`.
+    Every rule is checked: its quote must appear verbatim in the PDF and contain the rule's number; otherwise
+    nothing is saved and the per-rule errors are returned (fix them and call again)."""
+    p = _wording(file)
+    if not p:
+        return {"error": f"unknown wording '{file}'. Use list_policy_wordings."}
+    lines = policy_ingest.read_policy_lines(p)
+    errs = policy_ingest.validate_pack(policy_id, pack, lines)
+    if errs:
+        return {"error": "pack failed verification; nothing saved", "problems": errs}
+    path = policy_ingest.save_pack(policy_id, pack, lines, file)
+    saved = load_policy(policy_id)
+    return {"saved": f"policies/custom/{path.name}", "policy_id": policy_id,
+            "summary": {"room_cap": saved["room_cap"], "icu_cap": saved["icu_cap"],
+                        "copay": [{k: c[k] for k in ("min_age", "pct")} for c in saved["copay"]],
+                        "sub_limits": {k: v["amount"] for k, v in saved["sub_limits"].items()},
+                        "waiting": {k: v for k, v in saved["waiting"].items() if k != "clause"},
+                        "window": {k: v for k, v in saved["window"].items() if k != "clause"}}}
 
 
 @mcp.tool(annotations=GATED)

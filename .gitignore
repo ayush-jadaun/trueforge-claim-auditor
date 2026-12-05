@@ -9,3 +9,5 @@ Finale_*.pdf
 cases/*/audit.json
 cases/*/bill.extracted.csv
 tests/cases/*/bill.extracted.csv
+policies/custom/
+cases/*/overrides.json

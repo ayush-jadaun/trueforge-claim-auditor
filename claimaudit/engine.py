@@ -67,7 +67,8 @@ def _cap_ratio(rows, cat, cap_cfg, si, days):
     total = sum(r["amount"] for r in rows if r["category"] == cat)
     if not cap_cfg or not total or not days:
         return 1.0, None, None
-    cap, actual = si * cap_cfg["pct_of_si"] / 100, total / days
+    cap = float(cap_cfg["fixed"]) if "fixed" in cap_cfg else si * cap_cfg["pct_of_si"] / 100
+    actual = total / days
     return min(1.0, cap / actual), cap, actual
 
 
