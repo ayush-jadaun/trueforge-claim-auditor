@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Claim Auditor brief</title>
+<style>
+@page{size:A4;margin:12mm}body{font:13px/1.45 "Segoe UI",Arial,sans-serif;color:#111;margin:0}
+h1{font-size:21px;margin:0 0 2px}h2{font-size:15px;margin:9px 0 3px;color:#0b5394;border-bottom:1px solid #cfd8e3}
+p,ul{margin:2px 0}ul{padding-left:16px}table{border-collapse:collapse;width:100%;font-size:12.5px}td,th{border:1px solid #cfd8e3;padding:2px 4px;text-align:left}
+.sub{color:#555}.todo{background:#fff3cd}
+</style></head><body>
+<h1>Claim Auditor — health-insurance claim audit agent on TrueForge</h1>
+<p class="sub">Team <span class="todo">[TEAM NAME]</span> · Forge-a-thon Finale, IIT Bombay · repo <span class="todo">[GITHUB URL]</span> (tag <code>finale</code>)</p>
+
+<h2>User and task</h2>
+<p>An Indian policyholder (or their family / a hospital TPA desk) whose reimbursement claim came back short. Today they get a settlement letter with unexplained deductions — room-rent "proportionate deduction", non-payable items, co-pay, sub-limits — and no easy way to check it. Claim Auditor takes the claim folder (claim.json + itemised hospital bill as CSV or PDF), recomputes what the policy says should be paid, line by line with the bill row and policy clause behind every number, and — after the person approves — files a grievance for the shortfall or requests missing documents.</p>
+
+<h2>How it works on TrueForge</h2>
+<ul>
+<li><b>Agent loop in a TrueForge session</b> (agent <code>claim-auditor</code>, created via <code>trueforge-sdk</code>); turns, tool calls and approvals visible in the TrueForge UI.</li>
+<li><b>MCP server</b> (Python, streamable HTTP) with 9 tools: read tools (<code>get_claim, get_policy, read_bill_pdf, audit_claim, check_documents, list_cases</code>) and 3 action tools.</li>
+<li><b>Human approval</b>: <code>save_extracted_bill</code>, <code>submit_grievance</code>, <code>send_document_request</code> are listed in <code>require_approval_for_tools</code> by name (and annotated destructive). Actions go to a mock insurer portal / mock email outbox. Action tools re-run the audit and refuse if it does not support the action.</li>
+<li><b>Numbers never come from the model.</b> A deterministic rules engine does all maths in a fixed 12-step order; categories come from a published keyword table, so judges can compute the same answer by hand.</li>
+<li><b>Safe on bad input</b>: total mismatch, qty×rate errors, unmappable items, missing fields or unknown policy stop the run with flags and no amount; duplicates, out-of-window rows, waiting periods, overpayment and missing documents are flagged.</li>
+</ul>
+
+<h2>Test results</h2>
+<table><tr><th>Suite</th><th>Result</th></tr>
+<tr><td>14 hand-computed cases (<code>python -m claimaudit.score</code>): normal, room-rent proportionate, ICU cap, sub-limit, senior co-pay, SI cap, duplicate, out-of-window, waiting+overpaid, missing documents, total-mismatch stop, 3 PDF cases</td><td><b>14/14</b></td></tr>
+<tr><td>Unit tests (<code>pytest</code>): engine, loader, PDF intake, MCP server guards</td><td><b>46/46</b></td></tr>
+<tr><td>End-to-end through TrueForge (<code>--e2e</code>, auto-approve)</td><td class="todo">[fill after run]</td></tr>
+</table>
+
+<h2>Models used</h2>
+<p class="todo">[MODEL FQN via TrueFoundry gateway through TrueForge] — temperature 0. Model only orchestrates tool calls and drafts letters; avg tokens/cost per claim: [fill].</p>
+
+<h2>Known limitations</h2>
+<ul>
+<li>Three synthetic policies; real policy wordings vary (e.g. some apply proportionate deduction differently). New policies = new YAML rule pack.</li>
+<li>PDF bills must be text PDFs in the documented table layout; scanned/photographed bills are out of scope.</li>
+<li>Categorisation is keyword-based: an unusual description stops the run for a human rather than guessing.</li>
+<li>Single claim per run; no cashless pre-authorisation, no multi-policy coordination. Not legal advice.</li>
+</ul>
+<p class="sub">Reused / declared: TrueForge, trueforge-sdk, MCP Python SDK, pdfplumber, fpdf2, PyYAML; built with AI coding assistance (Claude Code). All data synthetic.</p>
+</body></html>

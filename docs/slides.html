@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Claim Auditor slides</title>
+<style>
+@page{size:1280px 720px;margin:0}body{margin:0;font-family:"Segoe UI",Arial,sans-serif;color:#0f172a}
+section{width:1280px;height:720px;box-sizing:border-box;padding:64px 80px;page-break-after:always;position:relative;background:#f8fafc}
+section.dark{background:#0f172a;color:#f1f5f9}h1{font-size:54px;margin:0 0 16px}h2{font-size:40px;margin:0 0 28px;color:#0b5394}
+.dark h2{color:#7dd3fc}p,li{font-size:26px;line-height:1.45}ul{padding-left:30px}.big{font-size:84px;font-weight:700;color:#dc2626}
+.row{display:flex;gap:28px}.box{flex:1;border:2px solid #cbd5e1;border-radius:14px;padding:18px 22px;background:#fff;font-size:22px}
+.box b{display:block;font-size:24px;margin-bottom:6px;color:#0b5394}.foot{position:absolute;bottom:28px;left:80px;font-size:18px;color:#64748b}
+table{border-collapse:collapse;font-size:22px}td,th{border:1px solid #cbd5e1;padding:6px 14px;text-align:left}.todo{background:#fef3c7;color:#92400e}
+code{font-size:0.9em;background:#e2e8f0;padding:1px 6px;border-radius:4px}.dark code{background:#1e293b}
+</style></head><body>
+
+<section class="dark"><h1>Claim Auditor</h1><p style="font-size:34px">Was your health-insurance claim settled correctly?<br>An agent on TrueForge that audits it line by line — and files the grievance after you approve.</p>
+<p class="foot" style="color:#94a3b8">Team <span class="todo">[TEAM NAME]</span> · Forge-a-thon Finale · IIT Bombay</p></section>
+
+<section><h2>The problem</h2><div class="row"><div style="flex:1.2">
+<p>Bill <b>₹2,40,000</b>. Insurer paid <b>₹1,60,000</b>. The letter says "deductions as per policy terms".</p>
+<ul><li>Room-rent cap triggers a <b>proportionate cut</b> on doctor, nursing and surgery fees</li><li>Non-payable items, co-pay, sub-limits, waiting periods</li><li>Families rarely check; TPA desks check by hand</li></ul></div>
+<div style="flex:.8;text-align:center;padding-top:40px"><div class="big">₹80,000</div><p>unexplained — right or wrong?</p></div></div></section>
+
+<section><h2>How it works</h2><div class="row">
+<div class="box"><b>1 · Read</b><code>get_claim</code>, <code>read_bill_pdf</code><br>CSV or PDF bill + claim.json; categories from a fixed keyword table</div>
+<div class="box"><b>2 · Audit</b><code>audit_claim</code><br>Deterministic 12-step engine; every ₹ cites bill row + policy clause</div>
+<div class="box"><b>3 · Explain</b>Model shows the report verbatim and explains the main deductions in plain words</div>
+<div class="box"><b>4 · Act (approval)</b><code>submit_grievance</code> / <code>send_document_request</code> wait for a human in TrueForge</div></div>
+<p style="margin-top:34px">MCP server (9 tools) · TrueForge agent via SDK · gated tools listed by name in <code>require_approval_for_tools</code> · model never computes a number</p></section>
+
+<section><h2>Trust and safety</h2><table>
+<tr><th>Situation</th><th>What the agent does</th></tr>
+<tr><td>Bill rows don't add up to the total</td><td>Stops, flags TOTAL_MISMATCH, no amount</td></tr>
+<tr><td>Item it can't categorise</td><td>Stops and asks — never guesses</td></tr>
+<tr><td>Duplicate line / outside covered dates</td><td>Pays ₹0 for it, flags the row</td></tr>
+<tr><td>Waiting period but insurer paid</td><td>Flags OVERPAID honestly, no grievance</td></tr>
+<tr><td>Missing documents</td><td>Requests them (approval), holds the grievance</td></tr>
+<tr><td>Any send / save</td><td>Waits for TrueForge approval; tool re-checks the audit</td></tr></table></section>
+
+<section><h2>Results</h2><div class="row">
+<div class="box"><b>Test set</b><span style="font-size:60px;font-weight:700">14/14</span><br>hand-computed cases incl. 3 PDF bills and 4 hard cases</div>
+<div class="box"><b>Unit tests</b><span style="font-size:60px;font-weight:700">46/46</span><br>engine, loader, PDF, server guards</div>
+<div class="box"><b>Cost per claim</b><span style="font-size:60px;font-weight:700" class="todo">[₹x]</span><br>cheap model, temperature 0; maths in code</div></div>
+<p style="margin-top:30px">Judges can compute every answer by hand from <code>RUBRIC.md</code> — totals within ₹1.</p></section>
+
+<section class="dark"><h2>Live demo</h2><p>1 · Judge's case → <code>cases/&lt;id&gt;/</code><br>2 · "Audit claim &lt;id&gt;"<br>3 · Watch the TrueForge session: tool calls → report → <b>approval</b><br>4 · Grievance reference from the mock insurer portal</p>
+<p style="margin-top:40px;color:#94a3b8">Limits: 3 synthetic policies · text PDFs only · keyword categories (stops when unsure). Next: more policy packs, scanned-bill OCR.</p></section>
+</body></html>
