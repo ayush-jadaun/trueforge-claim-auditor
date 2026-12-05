@@ -64,25 +64,49 @@ def read_policy_lines(path) -> list[dict]:
     return out
 
 
+# Each rule's quote must be *about* that rule, not just contain the right number somewhere.
+RULE_WORDS = {"room_cap": r"room|accommodation", "icu_cap": r"\bicu\b|intensive", "copay": r"co-?\s?pay|\bbear",
+              "pre_hospitalisation_days": r"\bbefore\b|pre-hospital", "post_hospitalisation_days": r"\bafter\b|post-hospital",
+              "ped_waiting_months": r"pre-existing", "initial_waiting_days": r"\bfirst\b|commencement|initial",
+              "proportionate": r"proportion", "non_payable": r"non-?\s?payable|excluded", "required_documents": r"document",
+              "cataract": r"cataract", "hernia": r"hernia", "knee_replacement": r"knee|joint"}
+CLAUSE_PREFIX = re.compile(r"^\s*(?:\d+(?:\.\d+)+|[A-Z](?:\(\w+\))?)\s+")
+CLAUSE_INSIDE = re.compile(r"[.;]\s+(?:\d+\.\d+|[A-Z]\(\w+\))\s")
+LIMITS = {"pct": (0, 100), "min_age": (0, 119), "value": (0, 1e9)}
+
+
 def _check_rule(name: str, rule, text: str, errs: list, values: tuple = ("value",)) -> None:
     if not isinstance(rule, dict):
         errs.append(f"{name}: must be an object with value, quote and source")
         return
     quote, src = rule.get("quote"), rule.get("source")
-    if not quote or not src:
+    if not isinstance(quote, str) or not quote.strip() or not src:
         errs.append(f"{name}: needs both 'quote' (verbatim policy text) and 'source' (page/line)")
         return
-    if norm(quote) not in text:
-        errs.append(f"{name}: quote not found in the policy PDF: \"{str(quote)[:80]}\"")
+    body = CLAUSE_PREFIX.sub("", quote)  # a leading clause number like "4.1" or "B(ii)" is not the rule's number
+    if len(body.split()) < 4:
+        errs.append(f"{name}: quote is too short to identify a clause: \"{quote[:80]}\"")
         return
+    if norm(quote) not in text:
+        errs.append(f"{name}: quote not found in the policy PDF: \"{quote[:80]}\"")
+        return
+    if CLAUSE_INSIDE.search(quote):
+        errs.append(f"{name}: quote runs across more than one clause; quote one clause only")
+        return
+    key = name.split("[")[0].split(".")[-1].removesuffix("_pct").removesuffix("_fixed")
+    words = RULE_WORDS.get(key)
+    if words and not re.search(words, quote, re.I):
+        errs.append(f"{name}: quote is not about this rule (expected words like /{words}/): \"{quote[:80]}\"")
     for v in values:
         val = rule.get(v)
-        if not isinstance(val, (int, float)) or isinstance(val, bool) or val < 0:
-            errs.append(f"{name}: '{v}' must be a non-negative number (got {val!r})")
+        lo, hi = LIMITS.get(v, LIMITS["value"])
+        if not isinstance(val, (int, float)) or isinstance(val, bool) or not lo <= val <= hi:
+            errs.append(f"{name}: '{v}' must be a number between {lo:g} and {hi:g} (got {val!r})")
         elif v == "min_age" and val == 0:
-            continue
-        elif not number_in(quote, val):
-            errs.append(f"{name}: {v} {val} does not appear in its quote \"{str(quote)[:80]}\"")
+            if re.search(r"\baged?\b|years of age|years or (?:above|older)", body, re.I):
+                errs.append(f"{name}: the quote states an age condition, so min_age cannot be 0")
+        elif not number_in(body, val):
+            errs.append(f"{name}: {v} {val} does not appear in its quote \"{quote[:80]}\"")
 
 
 def validate_pack(policy_id: str, pack: dict, lines: list[dict]) -> list[str]:

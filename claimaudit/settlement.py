@@ -19,10 +19,17 @@ NEVER_REDUCED = {"pharmacy", "consumables", "implants", "diagnostics"}
 PAID_RE = re.compile(r"amount\s+paid[^0-9\n]*([\d,]+(?:\.\d+)?)", re.I)
 
 
-def _row_no(v) -> int | None:
-    m = re.search(r"\d+", str(v or ""))
-    n = int(m.group()) if m else 0
-    return n or None
+CLAIM_LEVEL_ROW = re.compile(r"\s*(?:0|-|—|n/?a|claim)?\s*", re.I)
+ROW = re.compile(r"\s*(?:row\s*#?\s*)?(\d+)\s*", re.I)
+
+
+def _row_no(v):
+    """int bill row, None for a claim-level line, or False when the value is ambiguous ("Rows 3-5", "-5", "3, 4")."""
+    t = str(v or "")
+    if CLAIM_LEVEL_ROW.fullmatch(t):
+        return None
+    m = ROW.fullmatch(t)
+    return int(m.group(1)) if m and int(m.group(1)) > 0 else False
 
 
 def _line(i, bill_row, desc, amount, reason, source):
@@ -66,7 +73,7 @@ def load_settlement(case_dir) -> dict | None:
         reader = csv.DictReader(io.StringIO(_read_text(d / "settlement.csv")))
         lines, paid, errors = [], None, []
         for r in reader:
-            r = {(k or "").strip().lower(): (v if isinstance(v, str) else "").strip() for k, v in r.items()}
+            r = {re.sub(r"\s+", "_", (k or "").strip().lower()): (v if isinstance(v, str) else "").strip() for k, v in r.items()}
             if not any(r.values()):
                 continue
             lines.append(_line(len(lines) + 1, r.get("bill_row"), r.get("description"), r.get("amount_deducted"),
@@ -75,9 +82,15 @@ def load_settlement(case_dir) -> dict | None:
         lines, paid, errors = _read_pdf(d / "settlement.pdf")
     else:
         return None
-    for l in lines:
-        if l["amount"] is None:
+    for l in lines:  # invalid lines are flagged and left out of the rebuttal (amount=None)
+        if l["bill_row"] is False:
+            errors.append({"flag": "SETTLEMENT_INVALID", "detail": f"bill row is not a single row number on {l['source']}", "source": l["source"]})
+            l["bill_row"], l["amount"] = None, None
+        elif l["amount"] is None:
             errors.append({"flag": "SETTLEMENT_INVALID", "detail": f"deduction amount missing/invalid on {l['source']}", "source": l["source"]})
+        elif l["amount"] < 0:
+            errors.append({"flag": "SETTLEMENT_INVALID", "detail": f"negative deduction on {l['source']}", "source": l["source"]})
+            l["amount"] = None
     return {"lines": lines, "amount_paid": paid, "errors": errors}
 
 

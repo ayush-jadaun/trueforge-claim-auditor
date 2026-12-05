@@ -12,7 +12,7 @@ MAX_ROWS = 25
 
 
 def q(s) -> str:
-    s = str(s if s is not None else "")
+    s = str(s if s is not None else "").replace("```", "'''")  # never close the ```openui fence early
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").replace("\r", " ") + '"'
 
 

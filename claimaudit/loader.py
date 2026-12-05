@@ -1,4 +1,5 @@
 """Load a claim folder: claim.json + bill.csv (or bill.pdf awaiting extraction)."""
+import codecs
 import csv
 import io
 import json
@@ -90,6 +91,8 @@ def _load_claim(path: Path, errors: list) -> dict:
 
 def _read_text(path: Path) -> str:
     data = path.read_bytes()
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):  # UTF-16 (PowerShell 5.1 ">" default)
+        return data.decode("utf-16")
     try:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:

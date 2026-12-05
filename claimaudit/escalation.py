@@ -18,7 +18,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from claimaudit.engine import add_months
-from claimaudit.loader import _parse_bool, parse_date, parse_money
+from claimaudit.loader import _parse_bool, _read_text, parse_date, parse_money
 from claimaudit.report import inr
 
 TAT_DAYS = 14
@@ -37,8 +37,8 @@ def load_reply(case_dir) -> dict | None:
     if not p.exists():
         return None
     try:
-        raw = json.loads(p.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
+        raw = json.loads(_read_text(p))
+    except (json.JSONDecodeError, UnicodeDecodeError):
         return {"error": "insurer_reply.json is not valid JSON"}
     if not isinstance(raw, dict):
         return {"error": "insurer_reply.json must be an object"}
@@ -54,6 +54,15 @@ def load_reply(case_dir) -> dict | None:
         bad.append("decision")
     if r["decision"] in ("rejected", "partial", "accepted") and r["reply_date"] is None:
         bad.append("reply_date")
+    if r["amount_paid_on_grievance"] is not None and r["amount_paid_on_grievance"] < 0:
+        bad.append("amount_paid_on_grievance (negative)")
+    g, rep, asof = r["grievance_date"], r["reply_date"], r["as_of"]
+    if g and asof and asof < g:
+        bad.append("as_of (before grievance_date)")
+    if g and rep and rep < g:
+        bad.append("reply_date (before grievance_date)")
+    if rep and asof and rep > asof:
+        bad.append("reply_date (after as_of)")
     if bad:
         return {"error": f"insurer_reply.json invalid or missing: {', '.join(bad)}"}
     return r
@@ -110,6 +119,7 @@ def check_escalation(case_dir, res: dict, outbox_dir=None) -> dict:
     bb = _route(BB, True, "Grievance not resolved to your satisfaction within 14 days" if decision == "none" else f"Insurer {decision} the grievance", IRDAI)
     if r["court_case_pending"]:
         omb = _route(OMB, False, "The same matter is pending before a court/consumer commission/arbitrator", R14_5)
+        bb = _route(BB, False, "The matter is pending before a court/consumer commission/arbitrator; follow that process", R14_5)
         status = "not_maintainable"
     elif decision == "none" and as_of < omb_from:
         omb = _route(OMB, False, f"Insurer has one month to reply; possible from {omb_from}", R14_3, **{"from": omb_from.isoformat()})
@@ -117,6 +127,7 @@ def check_escalation(case_dir, res: dict, outbox_dir=None) -> dict:
     elif as_of > deadline:
         omb = _route(OMB, False, f"One-year limit ended on {deadline}; only if the Ombudsman condones the delay", f"{R14_3}; {R14_4}",
                      deadline=deadline.isoformat())
+        bb = _route(BB, False, "Past the one-year escalation window; a human must decide how to proceed", R14_4)
         status = "late"
     elif remaining > OMBUDSMAN_LIMIT:
         omb = _route(OMB, False, f"Amount in dispute {inr(remaining)} exceeds the Ombudsman limit of ₹50,00,000", R17_3)

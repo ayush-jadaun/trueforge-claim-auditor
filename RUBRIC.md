@@ -138,7 +138,7 @@ The 23 cases in `tests/cases/` cover every row of this table, plus settlement le
 
 Add **`settlement.csv`** with columns `bill_row,description,amount_deducted,reason`. Alternatively, add **`settlement.pdf`** with a table `Bill Row | Description | Deducted | Reason` and a line `Amount Paid: <x>`. Make the PDF with `claimaudit.settlement.make_settlement_pdf`, or see `tests/cases/c19-*`.
 
-- **Which row a line refers to.** `bill_row` refers to the bill row by position. Text such as "Row 3" is read as 3. A blank or `0` means a claim-level deduction, matched by the words in its reason: `co-pay`/`copay`, `sub-limit`, or `sum insured`.
+- **Which row a line refers to.** `bill_row` refers to the bill row by position. Text such as "Row 3" is read as 3. A blank, `0`, `-` or `N/A` means a claim-level deduction, matched by the words in its reason **or description**: `co-pay`/`copay`, `sub-limit`, or `sum insured`. A row value that isn't a single row number ("Rows 3-5") and a negative amount are flagged `SETTLEMENT_INVALID` and left out.
 
 **Hand rules** (the payable and shortfall from §4 do not change):
 1. **Summing.** Several letter lines for the same bill row are added together. `ours` = the policy's deduction for that row (billed − admissible from §4); for a claim-level line, `ours` is our co-pay, sub-limit cut or sum-insured cut. `diff = insurer − ours`.
@@ -182,13 +182,13 @@ If the only problem is up to 3 rows that no keyword matches, the agent asks you,
 - **If you pick a category:** after you approve, it is saved to `overrides.json` and the report shows it as "set by human". The audit then follows §4 with that category.
 - **If you pick Stop:** the hard case is handled safely, with no amount.
 
-Rows that already have a category cannot be overridden.
+Rows that already have a category cannot be overridden: a hand-written or out-of-date `overrides.json` entry for such a row stops the audit with `BAD_OVERRIDE`.
 
 ## 10. Policy wording import (demonstration feature)
 
 `Import policy metro-care.pdf` reads a policy wording PDF from `policies/wordings/`. The model drafts the rules, and **code checks that every rule's quote appears word for word in the PDF and contains the rule's number**; anything that fails is rejected. You approve the pack before it is saved, under a new id. It can never overwrite `basic`, `plus` or `senior`.
 
-`cases/sample-policy-pdf` uses the imported `metro-care` policy: a fixed ₹4,000/day room cap and no co-pay under 65. With the c02 bill:
+`cases/sample-policy-pdf` uses the imported `metro-care` policy, so **run `Import policy metro-care.pdf` first** (on a fresh clone it otherwise stops with `UNKNOWN_POLICY`). It uses: a fixed ₹4,000/day room cap and no co-pay under 65. With the c02 bill:
 - the room-rent ratio is 4,000 ÷ 6,000;
 - payable is **₹58,666.67**;
 - the shortfall is **₹18,666.67**.
