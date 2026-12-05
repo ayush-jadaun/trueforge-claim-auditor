@@ -1,0 +1,14 @@
+# Bill line category keyword table. Matching: lower-case, collapse spaces,
+# the LONGEST keyword contained in the description wins. No match = UNCATEGORISED (agent stops and asks).
+room_rent: [room rent, room charges, ward charges, bed charges, private room, semi private, general ward, accommodation]
+icu_rent: [icu, iccu, nicu, picu, intensive care, critical care unit, hdu]
+nursing: [nursing, icu nursing, nursing charges, nurse, rmo charges, duty doctor]
+doctor_fee: [consultation, visit charges, doctor visit, physician, specialist visit, professional fee, anaesthetist fee, anesthetist fee]
+surgeon_fee: [surgeon, surgery charges, surgeon fee, operating surgeon, assistant surgeon]
+ot_charges: [ot charges, operation theatre, operation theater, theatre charges, cath lab, procedure room]
+pharmacy: [pharmacy, medicine, drugs, injection, tablet, iv fluid, antibiotic, saline]
+consumables: [consumable, syringe, catheter, cannula, suture, dressing, surgical gloves, bandage]
+implants: [implant, stent, intraocular lens, iol, prosthesis, pacemaker, plate and screws, knee implant]
+diagnostics: [x-ray, xray, mri, ct scan, ultrasound, usg, ecg, echo, blood test, cbc, lab charges, pathology, radiology, biopsy, culture]
+non_payable: [admission kit, toiletries, attendant, food for attendant, telephone, tv charges, registration fee, documentation charges, baby food, comb, slippers, mineral water, laundry, cosmetics]
+other_medical: [physiotherapy, oxygen, blood transfusion, dialysis, ambulance, monitoring charges, ventilator]

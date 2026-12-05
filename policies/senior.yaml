@@ -1,0 +1,19 @@
+policy_id: senior
+name: "Synthetic Senior Care (fictional insurer: DemoCare Insurance Co.)"
+room_cap: {pct_of_si: 1, clause: "SENIOR §4.1 Room rent limited to 1% of Sum Insured per day"}
+icu_cap: {pct_of_si: 2, clause: "SENIOR §4.2 ICU charges limited to 2% of Sum Insured per day"}
+proportionate_clause: "SENIOR §4.3 If room rent exceeds limit, associated medical expenses are paid in the same proportion (not applied to pharmacy, consumables, implants, diagnostics — IRDAI Master Circular 2020)"
+non_payable_clause: "SENIOR §5.1 Items in IRDAI List I (non-medical / non-payable) are excluded"
+copay:
+  - {min_age: 60, pct: 20, clause: "SENIOR §6.1 Co-payment of 20% if insured is aged 60 or above at admission"}
+sub_limits:
+  cataract: {amount: 40000, clause: "SENIOR §7.1 Cataract limited to INR 40,000 per eye"}
+waiting:
+  initial_days: 30
+  ped_months: 36
+  specific: {cataract: 24, knee_replacement: 24, hernia: 24}
+  clause: "SENIOR §3 Waiting periods: 30 days initial, 36 months pre-existing, 24 months listed procedures"
+window: {pre_days: 30, post_days: 60, clause: "SENIOR §2.3 Pre-hospitalisation 30 days, post-hospitalisation 60 days"}
+required_documents:
+  list: [claim_form, discharge_summary, final_bill, payment_receipt, investigation_reports, pharmacy_bills, id_proof]
+  clause: "SENIOR §9.2 Documents required for reimbursement"
