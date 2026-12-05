@@ -12,13 +12,13 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from claimaudit import pdfbill, policy_ingest
+from claimaudit import escalation, pdfbill, policy_ingest
 from claimaudit.categories import categorise
 from claimaudit.pipeline import run_case
 from claimaudit.loader import load_bill_rows, load_case
 from claimaudit.overrides import apply_overrides, save_override, suggest_categories as _suggest
 from claimaudit.policy import CATEGORIES, load_policy
-from claimaudit.card import render_batch_card, render_card
+from claimaudit.card import render_batch_card, render_card, render_escalation_card
 from claimaudit.report import render_markdown, write_audit_json
 
 mcp = MCPServer("claim-auditor", instructions="Health insurance claim audit tools. All money figures come from these tools.")
@@ -314,6 +314,45 @@ def send_document_request(case_id: str, to: str, text: str) -> dict:
         return {"error": f"document request not allowed: audit recommends '{res['recommended_action']}'"}
     ref = _outbox("email", case_id, {"to": to, "text": text, "missing_documents": res["missing_documents"]}, "DOC")
     return {"sent": True, "reference": ref, "channel": "mock email (outbox/email)"}
+
+
+@mcp.tool(annotations=READ)
+def check_escalation(case_id: str) -> dict:
+    """After a grievance: read insurer_reply.json and decide, by fixed rules (IRDAI 14-day resolution; Insurance
+    Ombudsman Rules 2017 Rule 14(3)/(4)/(5), Rule 17(3) Rs 50 lakh limit), whether to wait, go to Bima Bharosa or the
+    Ombudsman, with deadlines. Returns a ready-made openui `card` (paste verbatim)."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    e = escalation.check_escalation(d, _run(d))
+    return {**e, "card": render_escalation_card(case_id, e)}
+
+
+def _escalate(case_id: str, route: str, kind: str, prefix: str, text: str) -> dict:
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    e = escalation.check_escalation(d, _run(d))
+    r = next((x for x in e.get("routes", []) if x["name"] == route), None)
+    if not r or not r["eligible"]:
+        return {"error": f"{route} complaint not allowed now: {r['reason'] if r else e.get('detail', e['status'])}"}
+    ref = _outbox(kind, case_id, {"text": text, "amount_in_dispute": e["remaining"], "grievance_reference": e.get("grievance_reference"),
+                                   "rule": r["rule"], "deadline": r.get("deadline")}, prefix)
+    return {"filed": True, "reference": ref, "channel": f"mock {route} (outbox/{kind})", "amount_in_dispute": e["remaining"]}
+
+
+@mcp.tool(annotations=GATED)
+def file_bima_bharosa_complaint(case_id: str, text: str) -> dict:
+    """REQUIRES HUMAN APPROVAL. Register a complaint on IRDAI's Bima Bharosa portal (mock). Only allowed when
+    check_escalation says Bima Bharosa is eligible."""
+    return _escalate(case_id, escalation.BB, "bima_bharosa", "BB", text)
+
+
+@mcp.tool(annotations=GATED)
+def file_ombudsman_complaint(case_id: str, text: str) -> dict:
+    """REQUIRES HUMAN APPROVAL. File a complaint with the Insurance Ombudsman (mock), following the Annexure VI-A
+    headings. Only allowed when check_escalation says the Ombudsman is eligible."""
+    return _escalate(case_id, escalation.OMB, "ombudsman", "OMB", text)
 
 
 def main():

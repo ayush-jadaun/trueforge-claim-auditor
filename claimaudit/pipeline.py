@@ -14,4 +14,6 @@ def run_case(case_dir) -> dict:
     settlement = load_settlement(case_dir)
     if settlement is not None and res["status"] == "ok":
         res["rebuttal"] = rebut(res, settlement, case["claim"], policy)
+    if res["recommended_action"] == "grievance" and (Path(case_dir) / "insurer_reply.json").exists():
+        res["recommended_action"] = "escalate"  # a grievance was already filed and answered: next step is the escalation ladder
     return res

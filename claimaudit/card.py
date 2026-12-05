@@ -63,6 +63,7 @@ BUTTONS = {
     "grievance": [("Explain the biggest deduction", "secondary")],
     "document_request": [("Explain the biggest deduction", "secondary")],
     "none": [("Explain the biggest deduction", "secondary")],
+    "escalate": [("Check escalation options", "primary"), ("Explain the biggest deduction", "secondary")],
     "human_review": [],
 }
 
@@ -198,6 +199,36 @@ def render_batch_card(rows: list[dict], total: float) -> str:
         f"Col(\"Payable\", {arr(q('—' if r.get('payable') is None else inr(r['payable'])) for r in rows)})",
         f"Col(\"Insurer paid\", {arr(q('—' if r.get('paid') is None else inr(r['paid'])) for r in rows)})",
         f"Col(\"Next step\", {arr(q(_next(r)) for r in rows)})"]) + "])")
+    return p.render()
+
+
+ESC_CALLOUT = {"wait": ("info", "Wait for the insurer"), "bima_bharosa": ("warning", "Escalate on Bima Bharosa"),
+               "ombudsman": ("warning", "Eligible for the Insurance Ombudsman"), "late": ("error", "Ombudsman deadline passed"),
+               "not_maintainable": ("error", "Ombudsman cannot hear this"), "resolved": ("success", "Resolved"),
+               "nothing_to_escalate": ("success", "Nothing to escalate")}
+
+
+def render_escalation_card(case_id: str, e: dict) -> str:
+    p = _Prog()
+    kind, title = ESC_CALLOUT.get(e["status"], ("info", e["status"]))
+    top = ["hdr", "call"]
+    p["root"] = "Stack([card])"
+    p["hdr"] = f"CardHeader({q('Escalation — ' + case_id)}, {q('as of ' + str(e.get('as_of', '')))})"
+    remaining = e.get("remaining")
+    p["call"] = f"Callout({q(kind)}, {q(title)}, {q((f'Still in dispute: {inr(remaining)}. ' if remaining else '') + e.get('detail', ''))})"
+    if e.get("timeline"):
+        top.append("steps")
+        p["steps"] = "Steps(" + arr(f"StepsItem({q(t['title'])}, {q(t['details'])})" for t in e["timeline"]) + ")"
+    if e.get("routes"):
+        top.append("routes")
+        rs = e["routes"]
+        p["routes"] = ("Table([" + ", ".join([
+            f"Col(\"Route\", {arr(q(r['name']) for r in rs)})",
+            f"Col(\"Eligible now\", {arr(tag('yes', 'success') if r['eligible'] else tag('not now', 'neutral') for r in rs)})",
+            f"Col(\"Why\", {arr(q(r['reason']) for r in rs)})",
+            f"Col(\"Deadline / from\", {arr(q(r.get('deadline') or r.get('from') or '—') for r in rs)})",
+            f"Col(\"Rule\", {arr(q(r['rule'][:90]) for r in rs)})"]) + "])")
+    p["card"] = f"Card({arr(top)})"
     return p.render()
 
 
