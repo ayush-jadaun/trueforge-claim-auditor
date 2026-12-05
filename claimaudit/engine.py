@@ -1,0 +1,175 @@
+"""Deterministic claim audit. Every number here is reproducible by hand from RUBRIC.md.
+
+Order (fixed): validate -> duplicates -> date window -> waiting periods -> non-payable
+-> room/ICU caps -> proportionate deduction -> sub-limit -> co-pay -> sum-insured cap
+-> compare with insurer -> documents.
+"""
+from datetime import date, timedelta
+
+STOP_FLAGS = {"MISSING_FIELD", "UNCATEGORISED", "NEEDS_EXTRACTION", "UNKNOWN_POLICY", "TOTAL_MISMATCH", "LINE_MISMATCH"}
+PROPORTIONATE = {"nursing", "doctor_fee", "surgeon_fee", "ot_charges", "other_medical"}
+TOL = 1.0
+
+
+def _r(x: float) -> float:
+    return round(x + 0.0, 2)
+
+
+def add_months(d: date, months: int) -> date:
+    y, m = divmod(d.month - 1 + months, 12)
+    y, m = d.year + y, m + 1
+    for day in (d.day, 30, 29, 28):
+        try:
+            return date(y, m, day)
+        except ValueError:
+            continue
+
+
+def _flag(flag, detail, source):
+    return {"flag": flag, "detail": detail, "source": source}
+
+
+def _validate(case: dict, policy: dict | None) -> list[dict]:
+    flags = [e for e in case["errors"] if e["flag"] in STOP_FLAGS]
+    claim, rows = case["claim"], case["rows"]
+    if policy is None and claim.get("policy_id"):
+        flags.append(_flag("UNKNOWN_POLICY", f"policy '{claim.get('policy_id')}' is not one of basic/plus/senior", "claim.json:policy_id"))
+    if case["bill_source"] and not rows and not any(e["flag"] == "NEEDS_EXTRACTION" for e in flags):
+        flags.append(_flag("MISSING_FIELD", "bill has no line items", "bill.csv"))
+    for r in rows:
+        if None not in (r["qty"], r["rate"], r["amount"]) and abs(r["qty"] * r["rate"] - r["amount"]) > TOL:
+            flags.append(_flag("LINE_MISMATCH", f"row {r['row']}: qty {r['qty']:g} x rate {r['rate']:,.2f} != amount {r['amount']:,.2f}", r["source"]))
+    total = claim.get("bill_total_stated")
+    if rows and total is not None and all(r["amount"] is not None for r in rows):
+        s = sum(r["amount"] for r in rows)
+        if abs(s - total) > TOL:
+            flags.append(_flag("TOTAL_MISMATCH", f"sum of bill rows {s:,.2f} != stated bill total {total:,.2f}", "claim.json:bill_total_stated"))
+    for cat, days_key in (("room_rent", "room_days"), ("icu_rent", "icu_days")):
+        if any(r["category"] == cat for r in rows) and not claim.get(days_key):
+            flags.append(_flag("MISSING_FIELD", f"bill has {cat} rows but claim.json '{days_key}' is 0/missing", f"claim.json:{days_key}"))
+    return flags
+
+
+def _waiting(claim: dict, policy: dict) -> str | None:
+    w, start, adm = policy["waiting"], claim["policy_start_date"], claim["admission_date"]
+    if adm < start + timedelta(days=w["initial_days"]):
+        return f"admitted {(adm - start).days} days after policy start (initial waiting {w['initial_days']} days)"
+    if claim.get("is_pre_existing") and adm < add_months(start, w["ped_months"]):
+        return f"pre-existing condition within {w['ped_months']}-month waiting period"
+    months = w["specific"].get(claim.get("procedure"))
+    if months and adm < add_months(start, months):
+        return f"procedure '{claim['procedure']}' within {months}-month specific waiting period"
+    return None
+
+
+def _cap_ratio(rows, cat, cap_cfg, si, days):
+    """ratio = min(1, cap per day / actual per day). Returns (ratio, cap_per_day, actual_per_day)."""
+    total = sum(r["amount"] for r in rows if r["category"] == cat)
+    if not cap_cfg or not total or not days:
+        return 1.0, None, None
+    cap, actual = si * cap_cfg["pct_of_si"] / 100, total / days
+    return min(1.0, cap / actual), cap, actual
+
+
+def audit(case: dict, policy: dict | None) -> dict:
+    claim, rows = case["claim"], case["rows"]
+    stop = _validate(case, policy)
+    billed = _r(sum(r["amount"] or 0 for r in rows))
+    src_billed = f"sum of {len(rows)} bill rows ({case['bill_source'] or 'no bill'})"
+    if stop:
+        return {"status": "stopped", "case": claim.get("claim_id"), "flags": stop,
+                "lines": [], "summary": {"billed": {"value": billed, "source": src_billed}},
+                "missing_documents": [], "recommended_action": "human_review"}
+
+    flags, lines = [], []
+    lo = claim["admission_date"] - timedelta(days=policy["window"]["pre_days"])
+    hi = claim["discharge_date"] + timedelta(days=policy["window"]["post_days"])
+    waiting = _waiting(claim, policy)
+    if waiting:
+        flags.append(_flag("WAITING_PERIOD", waiting, policy["waiting"]["clause"]))
+
+    seen, counted = {}, []
+    for r in rows:
+        line = {"row": r["row"], "description": r["description"], "category": r["category"], "billed": _r(r["amount"]),
+                "admissible": _r(r["amount"]), "deduction": 0.0, "reason": "", "clause": "", "source": r["source"]}
+        key = (r["date"], " ".join(r["description"].lower().split()), r["amount"])
+        if key in seen:
+            line.update(admissible=0.0, reason=f"duplicate of row {seen[key]}", clause="Duplicate billing is not payable")
+            flags.append(_flag("DUPLICATE", f"row {r['row']} duplicates row {seen[key]} (same date, description, amount)", r["source"]))
+        elif not lo <= r["date"] <= hi:
+            seen[key] = r["row"]
+            line.update(admissible=0.0, reason=f"dated {r['date']} outside covered window {lo} to {hi}", clause=policy["window"]["clause"])
+            flags.append(_flag("OUT_OF_WINDOW", f"row {r['row']} dated {r['date']} outside {lo}..{hi}", r["source"]))
+        elif waiting:
+            seen[key] = r["row"]
+            line.update(admissible=0.0, reason="claim within waiting period", clause=policy["waiting"]["clause"])
+        elif r["category"] == "non_payable":
+            seen[key] = r["row"]
+            line.update(admissible=0.0, reason="non-payable item (IRDAI List I)", clause=policy["non_payable_clause"])
+        else:
+            seen[key] = r["row"]
+            counted.append(r)
+        lines.append(line)
+
+    si = claim["sum_insured"]
+    room_ratio, room_cap, room_actual = _cap_ratio(counted, "room_rent", policy.get("room_cap"), si, claim["room_days"])
+    icu_ratio, icu_cap, icu_actual = _cap_ratio(counted, "icu_rent", policy.get("icu_cap"), si, claim["icu_days"])
+    by_row = {l["row"]: l for l in lines}
+    for r in counted:
+        l = by_row[r["row"]]
+        if r["category"] == "room_rent" and room_ratio < 1:
+            l.update(admissible=_r(r["amount"] * room_ratio), clause=policy["room_cap"]["clause"],
+                     reason=f"room rent {room_actual:,.2f}/day capped at {room_cap:,.2f}/day ({claim['room_days']:g} days)")
+        elif r["category"] == "icu_rent" and icu_ratio < 1:
+            l.update(admissible=_r(r["amount"] * icu_ratio), clause=policy["icu_cap"]["clause"],
+                     reason=f"ICU {icu_actual:,.2f}/day capped at {icu_cap:,.2f}/day ({claim['icu_days']:g} days)")
+        elif r["category"] in PROPORTIONATE and room_ratio < 1:
+            l.update(admissible=_r(r["amount"] * room_ratio), clause=policy["proportionate_clause"],
+                     reason=f"proportionate deduction: paid at {room_cap:,.2f}/{room_actual:,.2f} = {room_ratio:.4f} of billed")
+    for l in lines:
+        l["deduction"] = _r(l["billed"] - l["admissible"])
+
+    admissible = _r(sum(l["admissible"] for l in lines))
+    summary = {
+        "billed": {"value": billed, "source": src_billed},
+        "admissible_before_copay": {"value": admissible, "source": "sum of 'admissible' column of line table"},
+    }
+    after_sub = admissible
+    sub = policy["sub_limits"].get(claim.get("procedure"))
+    if sub and not waiting:
+        after_sub = min(admissible, float(sub["amount"]))
+    summary["sublimit_applied"] = {"value": _r(after_sub),
+                                   "source": sub["clause"] + f" (min of admissible and {sub['amount']:,})" if sub else "no sub-limit for this procedure"}
+    copay = max((c for c in policy["copay"] if claim["patient_age"] >= c["min_age"]), key=lambda c: c["pct"], default=None)
+    pct = copay["pct"] if copay else 0
+    copay_amt = _r(after_sub * pct / 100)
+    summary["copay_pct"] = {"value": pct, "source": copay["clause"] if copay else "no co-pay applies"}
+    summary["copay_amount"] = {"value": copay_amt, "source": f"{pct}% x {after_sub:,.2f}"}
+    payable = _r(after_sub - copay_amt)
+    payable_src = "after sub-limit minus co-pay"
+    if payable > claim["sum_insured_remaining"]:
+        payable = _r(claim["sum_insured_remaining"])
+        payable_src += ", capped at claim.json:sum_insured_remaining"
+    summary["payable"] = {"value": payable, "source": payable_src}
+    paid = _r(claim["insurer_settled_amount"])
+    summary["insurer_paid"] = {"value": paid, "source": "claim.json:insurer_settled_amount"}
+    shortfall = _r(payable - paid)
+    summary["shortfall"] = {"value": shortfall, "source": "payable minus insurer paid"}
+    if shortfall < -TOL:
+        flags.append(_flag("OVERPAID", f"insurer paid {paid:,.2f}, policy allows {payable:,.2f}", "claim.json:insurer_settled_amount"))
+
+    req = policy["required_documents"]
+    missing = [d for d in req["list"] if d not in (claim.get("documents_submitted") or [])]
+    if missing:
+        flags.append(_flag("MISSING_DOCUMENTS", ", ".join(missing), req["clause"]))
+
+    if waiting:
+        action = "none"
+    elif missing:
+        action = "document_request"
+    elif shortfall > TOL:
+        action = "grievance"
+    else:
+        action = "none"
+    return {"status": "ok", "case": claim.get("claim_id"), "policy": policy["name"], "flags": flags, "lines": lines,
+            "summary": summary, "missing_documents": missing, "recommended_action": action}
