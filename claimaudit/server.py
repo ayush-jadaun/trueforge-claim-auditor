@@ -18,7 +18,7 @@ from claimaudit.pipeline import run_case
 from claimaudit.loader import load_bill_rows, load_case
 from claimaudit.overrides import apply_overrides, save_override, suggest_categories as _suggest
 from claimaudit.policy import CATEGORIES, load_policy
-from claimaudit.card import render_card
+from claimaudit.card import render_batch_card, render_card
 from claimaudit.report import render_markdown, write_audit_json
 
 mcp = MCPServer("claim-auditor", instructions="Health insurance claim audit tools. All money figures come from these tools.")
@@ -56,10 +56,43 @@ def _outbox(kind: str, case_id: str, payload: dict, prefix: str) -> str:
 
 @mcp.tool(annotations=READ)
 def list_cases() -> list[dict]:
-    """List claim case folders available to audit, with which bill format each has."""
+    """List claim case folders, which bill format each has, and whether it is already audited
+    (audited = audit.json is newer than every input file; 'Audit all new claims' means audited is false)."""
     root = _cases_dir()
-    return [{"case_id": d.name, "bill": "csv" if (d / "bill.csv").exists() else "pdf" if (d / "bill.pdf").exists() else "missing"}
-            for d in sorted(root.iterdir()) if d.is_dir()] if root.exists() else []
+    return [{"case_id": d.name, "bill": "csv" if (d / "bill.csv").exists() else "pdf" if (d / "bill.pdf").exists() else "missing",
+             "audited": _audited(d)}
+            for d in sorted(root.iterdir()) if d.is_dir() and _case_dir(d.name)] if root.exists() else []
+
+
+INPUTS = ("claim.json", "bill.csv", "bill.pdf", "settlement.csv", "settlement.pdf", "overrides.json", "insurer_reply.json")
+
+
+def _audited(d: Path) -> bool:
+    a = d / "audit.json"
+    if not a.exists():
+        return False
+    return all(a.stat().st_mtime >= (d / f).stat().st_mtime for f in INPUTS if (d / f).exists())
+
+
+@mcp.tool(annotations=READ)
+def batch_summary(case_ids: list[str]) -> dict:
+    """Audit several cases deterministically and return one summary table plus a ready-made openui `card`
+    (paste it verbatim). Read-only apart from refreshing each case's audit.json; takes no action."""
+    rows = []
+    for cid in case_ids:
+        d = _case_dir(cid)
+        if not d:
+            rows.append({"case_id": cid, "error": "unknown case"})
+            continue
+        res = _run(d)
+        write_audit_json(d, res)
+        s = res["summary"]
+        rows.append({"case_id": cid, "status": res["status"], "action": res["recommended_action"],
+                     "payable": s.get("payable", {}).get("value"), "paid": s.get("insurer_paid", {}).get("value"),
+                     "shortfall": s.get("shortfall", {}).get("value"), "flags": [f["flag"] for f in res["flags"]],
+                     "disputed_total": (res.get("rebuttal") or {}).get("disputed_total")})
+    total = round(sum(r["shortfall"] for r in rows if r.get("shortfall") and r["shortfall"] > 1), 2)
+    return {"rows": rows, "total_recoverable": total, "card": render_batch_card(rows, total)}
 
 
 @mcp.tool(annotations=READ)

@@ -21,12 +21,25 @@ def load_env():
                     os.environ[k.strip()] = v.strip()
 
 
-def manifest(model: str, connector: str) -> T.AgentSpec:
+def manifest(model: str, connector: str, batch: bool = False) -> T.AgentSpec:
+    """batch=True: the inbox/batch agent. Every gated tool is disabled, so TrueForge itself guarantees it can only audit."""
+    server = (T.McpServer(name=connector, enable_tools=["@all"], disable_tools=GATED, preload=True) if batch else
+              T.McpServer(name=connector, enable_tools=["@all"], require_approval_for_tools=GATED, preload=True))
     return T.AgentSpec(
         model=T.FixedModel(type="fixed", name=model, params={"temperature": 0}),
-        instructions=(ROOT / "agent" / "instructions.md").read_text(encoding="utf-8"),
-        mcp_servers=[T.McpServer(name=connector, enable_tools=["@all"], require_approval_for_tools=GATED, preload=True)],
+        instructions=(ROOT / "agent" / ("batch_instructions.md" if batch else "instructions.md")).read_text(encoding="utf-8"),
+        mcp_servers=[server],
     )
+
+
+def upsert_agent(tf, name: str, desc: str, spec) -> None:
+    existing = [a for a in tf.agents.list(agent_name=name)]
+    if existing:
+        tf.agents.update(agent_id=existing[0].id, manifest=spec, description=desc)
+        print(f"updated agent {name}")
+    else:
+        tf.agents.create(name=name, description=desc, manifest=spec)
+        print(f"created agent {name}")
 
 
 def main():
@@ -40,15 +53,18 @@ def main():
     tf.settings.mcp_servers.create_or_update(manifest=T.RemoteMcpServerManifest(
         type="remote", name=connector, url=url, description="Health claim audit tools (local)"))
     print(f"connector '{connector}' -> {url}")
-    spec = manifest(model, connector)
-    existing = [a for a in tf.agents.list(agent_name="claim-auditor")]
-    desc = "Audits Indian health-insurance claims against policy wording; grievances need approval."
-    if existing:
-        tf.agents.update(agent_id=existing[0].id, manifest=spec, description=desc)
-        print("updated agent claim-auditor")
-    else:
-        tf.agents.create(name="claim-auditor", description=desc, manifest=spec)
-        print("created agent claim-auditor")
+    upsert_agent(tf, "claim-auditor", "Audits Indian health-insurance claims against policy wording; grievances need approval.",
+                 manifest(model, connector))
+    upsert_agent(tf, "claim-auditor-batch", "Audits all new claims in parallel (sub-agents); cannot take actions.",
+                 manifest(model, connector, batch=True))
+    if "--schedule" in sys.argv:
+        sched = [x for x in tf.schedules.list() if x.name == "claim-inbox-watcher"]
+        m = T.ScheduleManifest(cron="0 * * * *", task="Audit all new claims", timezone="Asia/Kolkata", status="paused")
+        if sched:
+            tf.schedules.update(schedule_id=sched[0].id, manifest=m, name="claim-inbox-watcher")
+        else:
+            tf.schedules.create(agent_name="claim-auditor-batch", name="claim-inbox-watcher", manifest=m)
+        print("schedule claim-inbox-watcher (hourly, created PAUSED: use 'Run now' or resume it in Schedules)")
     print("Open http://localhost:8790 -> Agents -> claim-auditor -> Try, then type: Audit claim <case_id>")
 
 

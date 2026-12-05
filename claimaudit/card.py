@@ -162,6 +162,45 @@ def render_card(res: dict) -> str:
     return p.render()
 
 
+def _next(r: dict) -> str:
+    if "error" in r:
+        return "—"
+    if r["status"] == "stopped" and r["flags"] == ["NEEDS_EXTRACTION"]:
+        return "extract the PDF bill in claim-auditor"
+    return {"grievance": "grievance (in claim-auditor)", "document_request": "document request (in claim-auditor)",
+            "human_review": "fix the inputs", "none": "none"}.get(r["action"], r["action"])
+
+
+def render_batch_card(rows: list[dict], total: float) -> str:
+    p = _Prog()
+    ok = [r for r in rows if "error" not in r]
+    act = [r for r in ok if r["action"] in ("grievance", "document_request")]
+    review = [r for r in ok if r["status"] == "stopped"]
+    p["root"] = "Stack([card])"
+    p["card"] = "Card([hdr, note, kpis, tbl])"
+    p["hdr"] = f"CardHeader(\"Batch audit\", {q(f'{len(ok)} claim(s) audited')})"
+    p["note"] = ("Callout(\"info\", \"No action was taken\", \"Batch mode only audits. Open a case in the claim-auditor agent "
+                 "to submit a grievance or document request (each needs your approval).\")")
+    p["kpis"] = "Stack([k1, k2, k3], \"row\", \"m\", \"stretch\", \"start\", true)"
+    p["k1"] = _kpi("Recoverable shortfall", inr(total))
+    p["k2"] = _kpi("Claims needing action", str(len(act)))
+    p["k3"] = _kpi("Need human review", str(len(review)))
+    def verdict(r):
+        if "error" in r:
+            return tag("unknown case", "danger")
+        if r["status"] == "stopped":
+            return tag("PDF bill to extract", "warning") if r["flags"] == ["NEEDS_EXTRACTION"] else tag("needs review", "danger")
+        sf = r["shortfall"]
+        return tag(f"underpaid {inr(sf)}", "warning") if sf > 1 else tag(f"overpaid {inr(-sf)}", "info") if sf < -1 else tag("correct", "success")
+    p["tbl"] = ("Table([" + ", ".join([
+        f"Col(\"Case\", {arr(q(r['case_id']) for r in rows)})",
+        f"Col(\"Verdict\", {arr(verdict(r) for r in rows)})",
+        f"Col(\"Payable\", {arr(q('—' if r.get('payable') is None else inr(r['payable'])) for r in rows)})",
+        f"Col(\"Insurer paid\", {arr(q('—' if r.get('paid') is None else inr(r['paid'])) for r in rows)})",
+        f"Col(\"Next step\", {arr(q(_next(r)) for r in rows)})"]) + "])")
+    return p.render()
+
+
 _STMT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$")
 
 
