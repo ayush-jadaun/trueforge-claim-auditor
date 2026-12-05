@@ -14,7 +14,7 @@ from mcp.types import ToolAnnotations
 
 from claimaudit import pdfbill
 from claimaudit.categories import categorise
-from claimaudit.engine import audit
+from claimaudit.pipeline import run_case
 from claimaudit.loader import load_case
 from claimaudit.policy import load_policy
 from claimaudit.report import render_markdown, write_audit_json
@@ -40,8 +40,7 @@ def _bad(case_id):
 
 
 def _run(d: Path) -> dict:
-    case = load_case(d)
-    return audit(case, load_policy(case["claim"].get("policy_id")))
+    return run_case(d)
 
 
 def _outbox(kind: str, case_id: str, payload: dict, prefix: str) -> str:
@@ -90,6 +89,7 @@ def audit_claim(case_id: str) -> dict:
     return {"status": res["status"], "recommended_action": res["recommended_action"],
             "payable": s.get("payable", {}).get("value"), "shortfall": s.get("shortfall", {}).get("value"),
             "flags": [f["flag"] for f in res["flags"]], "missing_documents": res["missing_documents"],
+            "disputed_total": (res.get("rebuttal") or {}).get("disputed_total"),
             "report": render_markdown(res)}
 
 

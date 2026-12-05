@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 from claimaudit import pdfbill
-from claimaudit.engine import audit
+from claimaudit.pipeline import run_case
 from claimaudit.loader import load_case
 from claimaudit.policy import load_policy
 
@@ -28,8 +28,7 @@ def run_pipeline(case_dir: Path) -> dict:
             if problems:
                 return {"status": "stopped", "recommended_action": "human_review", "flags": problems, "summary": {}, "missing_documents": []}
             pdfbill.save_bill_csv(d, parsed["rows"])
-        case = load_case(d)
-        return audit(case, load_policy(case["claim"].get("policy_id")))
+        return run_case(d)
 
 
 def compare(res: dict, exp: dict) -> list[str]:
