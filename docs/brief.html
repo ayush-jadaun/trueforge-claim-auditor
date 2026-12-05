@@ -24,11 +24,11 @@ p,ul{margin:2px 0}ul{padding-left:16px}table{border-collapse:collapse;width:100%
 <table><tr><th>Suite</th><th>Result</th></tr>
 <tr><td>16 hand-computed cases (<code>python -m claimaudit.score</code>): normal, room-rent proportionate, ICU cap, sub-limit, senior co-pay, SI cap, duplicate, out-of-window, waiting+overpaid, missing documents, total-mismatch stop, 3 PDF cases, copied duplicate row, ICU bed charges</td><td><b>16/16</b></td></tr>
 <tr><td>Unit tests (<code>pytest</code>): engine, loader, PDF intake, MCP server guards</td><td><b>63/63</b></td></tr>
-<tr><td>End-to-end through TrueForge (<code>--e2e</code>, auto-approve)</td><td class="todo">[fill after run]</td></tr>
+<tr><td>End-to-end through TrueForge (<code>--e2e</code>, auto-approve)</td><td><b>10/10</b> (real TrueForge sessions, DeepSeek V4.1 Flash; correct approvals requested: 0 on stop/no-action cases, 1–2 otherwise)</td></tr>
 </table>
 
 <h2>Models used</h2>
-<p class="todo">[MODEL FQN via TrueFoundry gateway through TrueForge] — temperature 0. Model only orchestrates tool calls and drafts letters; avg tokens/cost per claim: [fill].</p>
+<p><b>DeepSeek V4.1 Flash</b> (Azure AI Foundry, OpenAI-compatible endpoint) served through TrueForge as <code>azure-foundry/deepseek-v4-1-flash-2</code>, temperature 0. The model only orchestrates tool calls and drafts letters, so a small, cheap model is enough: 11k–29k tokens per claim (average ≈17k over 10 runs), 3–5 tool calls.</p>
 
 <h2>Known limitations</h2>
 <ul>

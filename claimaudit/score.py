@@ -76,9 +76,9 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
         shutil.copytree(cases_dir / cid, live / cid, ignore=shutil.ignore_patterns("expected.json", "audit.json"))
         sid = tf.sessions.create(agent={"name": "claim-auditor"}).data.id
         turn_input = [{"type": "user.message", "content": [{"type": "text", "text": f"Audit claim {cid}"}]}]
-        approvals, turn_error, tokens = 0, None, 0
+        approvals, turn_error, tokens, turn_id, last_id = 0, None, 0, None, None
         while True:
-            pending, turn_id, last_id, status = [], None, None, None
+            pending, status = [], None
             stream = tf.sessions.create_turn_stream(session_id=sid, input=turn_input) if turn_input else sub
             with stream as s:
                 for ev in s:

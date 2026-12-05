@@ -67,7 +67,7 @@ For a judge's new case, put the folder in `cases/` and type `Audit claim <folder
 
 ## Models, tools and reuse
 
-- **Models:** DeepSeek V4.1 Flash (Azure AI Foundry, OpenAI-compatible endpoint), served through TrueForge (`MODEL_NAME=azure-foundry/deepseek-v4-1-flash-2`). Claude Sonnet 5.5 is configured as an alternative.
+- **Models:** DeepSeek V4.1 Flash (Azure AI Foundry, OpenAI-compatible endpoint), served through TrueForge (`MODEL_NAME=azure-foundry/deepseek-v4-1-flash-2`).
 - **Libraries:** TrueForge 0.188.0, `trueforge-sdk`, the MCP Python SDK, pdfplumber, fpdf2 and PyYAML.
 - **AI coding tools:** built with AI coding assistance (Claude Code).
 - **Data:** all data is synthetic. Insurer, hospital and policy names are fictional. No real money moves and nothing is really filed.
