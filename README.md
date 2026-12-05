@@ -21,7 +21,7 @@ Full format, hand-calculation rules and hard cases are in **[RUBRIC.md](RUBRIC.m
 
 ## Setup (8 commands)
 
-Requirements: Python ≥ 3.10, Node.js ≥ 22.14, and a TrueFoundry gateway key (the hackathon credits).
+Requirements: Python ≥ 3.10, Node.js ≥ 22.14, and an API key for a tool-calling model (TrueFoundry gateway, Azure AI Foundry, Anthropic, ...).
 
 ```bash
 git clone <this-repo> claim-auditor && cd claim-auditor
@@ -34,7 +34,7 @@ python scripts/setup_agent.py                         # registers the MCP connec
 python -m claimaudit.score                            # runs the 16-case test set and prints the score
 ```
 
-**Before step 7**, open http://localhost:8790, go to **Settings → Models**, add the **TrueFoundry** provider with your gateway URL and key, and copy the model name into `MODEL_NAME` in `.env`. Every model call then goes through TrueForge.
+**Before step 7**, register a model in TrueForge. Either fill the provider keys in `.env` and run `python scripts/setup_models.py`, or add the provider in **Settings → Models** at http://localhost:8790. Then put the model name (for example `azure-foundry/deepseek-v4-1-flash-2`) in `MODEL_NAME`. Every model call goes through TrueForge.
 
 Notes:
 - **PowerShell:** run terminal 2 as `$env:OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]'; npx -y @truefoundry/trueforge@0.188.0`.
@@ -67,7 +67,7 @@ For a judge's new case, put the folder in `cases/` and type `Audit claim <folder
 
 ## Models, tools and reuse
 
-- **Models:** the model is set by `MODEL_NAME`, served through TrueForge with the TrueFoundry gateway. The model used is listed in the brief.
+- **Models:** DeepSeek V4.1 Flash (Azure AI Foundry, OpenAI-compatible endpoint), served through TrueForge (`MODEL_NAME=azure-foundry/deepseek-v4-1-flash-2`). Claude Sonnet 5.5 is configured as an alternative.
 - **Libraries:** TrueForge 0.188.0, `trueforge-sdk`, the MCP Python SDK, pdfplumber, fpdf2 and PyYAML.
 - **AI coding tools:** built with AI coding assistance (Claude Code).
 - **Data:** all data is synthetic. Insurer, hospital and policy names are fictional. No real money moves and nothing is really filed.

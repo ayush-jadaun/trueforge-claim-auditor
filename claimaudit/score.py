@@ -76,7 +76,7 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
         shutil.copytree(cases_dir / cid, live / cid, ignore=shutil.ignore_patterns("expected.json", "audit.json"))
         sid = tf.sessions.create(agent={"name": "claim-auditor"}).data.id
         turn_input = [{"type": "user.message", "content": [{"type": "text", "text": f"Audit claim {cid}"}]}]
-        approvals = 0
+        approvals, turn_error, tokens = 0, None, 0
         while True:
             pending, turn_id, last_id, status = [], None, None, None
             stream = tf.sessions.create_turn_stream(session_id=sid, input=turn_input) if turn_input else sub
@@ -87,6 +87,11 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
                         turn_id = ev.turn_id
                     if ev.type == "tool.approval_required":
                         pending += [(ev.thread_id, c.id) for c in ev.tool_calls]
+                    if ev.type == "turn.done":
+                        if ev.state.status == "error":
+                            turn_error = ev.state.message
+                        m = getattr(ev.state, "metrics", None)
+                        tokens += ((m.total_input_tokens or 0) + (m.total_output_tokens or 0)) if m else 0
                     if ev.type in ("turn.update", "turn.done"):
                         status = ev.state.status
                         if status != "running":
@@ -100,12 +105,19 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
             turn_input = None
         exp = json.loads((cases_dir / cid / "expected.json").read_text(encoding="utf-8"))
         audit_file = live / cid / "audit.json"
-        if not audit_file.exists():
+        if turn_error:
+            errs = [f"turn error: {turn_error}"]
+        elif not audit_file.exists():
             errs = ["agent never called audit_claim (or stopped before it)"] if exp["status"] != "stopped" else []
         else:
             errs = compare(json.loads(audit_file.read_text(encoding="utf-8")), exp)
         passed += not errs
-        print(f"{'PASS' if not errs else 'FAIL'}  {cid}  session={sid} approvals={approvals}" + ("" if not errs else "  -> " + "; ".join(errs)))
+        # approvals the human should have been asked for: PDF save (if input is valid) + the recommended action
+        want = (exp["action"] in ("grievance", "document_request")) + ((cases_dir / cid / "bill.pdf").exists() and exp["status"] == "ok")
+        if not turn_error and approvals != want:
+            errs.append(f"approval requests {approvals} != expected {want}")
+        shutil.rmtree(live / cid, ignore_errors=True)
+        print(f"{'PASS' if not errs else 'FAIL'}  {cid}  session={sid} approvals={approvals} tokens={tokens}" + ("" if not errs else "  -> " + "; ".join(errs)))
     print(f"\nE2E score: {passed}/{len(case_ids)}")
     return 0 if passed == len(case_ids) else 1
 

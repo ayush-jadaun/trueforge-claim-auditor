@@ -17,7 +17,8 @@ def load_env():
         for line in env.read_text(encoding="utf-8").splitlines():
             if "=" in line and not line.lstrip().startswith("#"):
                 k, v = line.split("=", 1)
-                os.environ.setdefault(k.strip(), v.strip())
+                if not os.environ.get(k.strip()):  # .env fills unset or empty vars; real env values win
+                    os.environ[k.strip()] = v.strip()
 
 
 def manifest(model: str, connector: str) -> T.AgentSpec:
