@@ -1,0 +1,189 @@
+"""MCP server exposing the claim auditor tools to TrueForge (streamable HTTP at /mcp).
+
+Run: python -m claimaudit.server   (env: MCP_PORT=8000, CASES_DIR=cases, OUTBOX_DIR=outbox)
+Gated tools (TrueForge require_approval_for_tools): save_extracted_bill, submit_grievance, send_document_request.
+"""
+import json
+import os
+import re
+from datetime import datetime
+from pathlib import Path
+
+from mcp.server.mcpserver import MCPServer
+from mcp.types import ToolAnnotations
+
+from claimaudit import pdfbill
+from claimaudit.engine import audit
+from claimaudit.loader import load_case
+from claimaudit.policy import load_policy
+from claimaudit.report import render_markdown, write_audit_json
+
+mcp = MCPServer("claim-auditor", instructions="Health insurance claim audit tools. All money figures come from these tools.")
+READ = ToolAnnotations(read_only_hint=True, destructive_hint=False)
+GATED = ToolAnnotations(read_only_hint=False, destructive_hint=True)
+
+
+def _cases_dir() -> Path:
+    return Path(os.getenv("CASES_DIR", "cases")).resolve()
+
+
+def _case_dir(case_id: str) -> Path | None:
+    if not isinstance(case_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", case_id):
+        return None
+    d = _cases_dir() / case_id
+    return d if d.is_dir() else None
+
+
+def _bad(case_id):
+    return {"error": f"unknown case '{case_id}'. Use list_cases to see valid case ids."}
+
+
+def _run(d: Path) -> dict:
+    case = load_case(d)
+    return audit(case, load_policy(case["claim"].get("policy_id")))
+
+
+def _outbox(kind: str, case_id: str, payload: dict, prefix: str) -> str:
+    ts = datetime.now().strftime("%Y%m%d%H%M%S")
+    ref = f"{prefix}-{case_id}-{ts}"
+    out = Path(os.getenv("OUTBOX_DIR", "outbox")) / kind
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{ref}.json").write_text(json.dumps({"reference": ref, "case_id": case_id, **payload}, indent=2, ensure_ascii=False), encoding="utf-8")
+    return ref
+
+
+@mcp.tool(annotations=READ)
+def list_cases() -> list[dict]:
+    """List claim case folders available to audit, with which bill format each has."""
+    root = _cases_dir()
+    return [{"case_id": d.name, "bill": "csv" if (d / "bill.csv").exists() else "pdf" if (d / "bill.pdf").exists() else "missing"}
+            for d in sorted(root.iterdir()) if d.is_dir()] if root.exists() else []
+
+
+@mcp.tool(annotations=READ)
+def get_claim(case_id: str) -> dict:
+    """Read claim.json and the bill rows (each with its source row) for a case, plus any input problems."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    return json.loads(json.dumps(load_case(d), default=str))
+
+
+@mcp.tool(annotations=READ)
+def get_policy(policy_id: str) -> dict:
+    """Read the policy rule pack (limits, co-pay, sub-limits, waiting periods, required documents) with clause IDs."""
+    return load_policy(policy_id) or {"error": f"unknown policy '{policy_id}' (valid: basic, plus, senior)"}
+
+
+@mcp.tool(annotations=READ)
+def audit_claim(case_id: str) -> dict:
+    """Run the deterministic audit. Returns a markdown report where every figure cites its bill row and policy clause,
+    plus status, recommended_action, payable and shortfall. If status is 'stopped', do NOT take any action: show the flags
+    and ask the human. Show the 'report' to the user verbatim."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    res = _run(d)
+    write_audit_json(d, res)
+    s = res["summary"]
+    return {"status": res["status"], "recommended_action": res["recommended_action"],
+            "payable": s.get("payable", {}).get("value"), "shortfall": s.get("shortfall", {}).get("value"),
+            "flags": [f["flag"] for f in res["flags"]], "missing_documents": res["missing_documents"],
+            "report": render_markdown(res)}
+
+
+@mcp.tool(annotations=READ)
+def check_documents(case_id: str) -> dict:
+    """Compare submitted documents with the policy's required list."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    case = load_case(d)
+    pol = load_policy(case["claim"].get("policy_id"))
+    if not pol:
+        return {"error": "unknown policy"}
+    sub = case["claim"].get("documents_submitted") or []
+    req = pol["required_documents"]
+    return {"required": req["list"], "submitted": sub, "missing": [x for x in req["list"] if x not in sub], "clause": req["clause"]}
+
+
+@mcp.tool(annotations=READ)
+def read_bill_pdf(case_id: str) -> dict:
+    """Parse bill.pdf into rows (categories assigned by the fixed keyword table, never by you) and validate them
+    (qty x rate = amount, rows sum to the PDF Total). If 'problems' is non-empty, stop and tell the human."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    if not (d / "bill.pdf").exists():
+        return {"error": "this case has no bill.pdf"}
+    out = pdfbill.read_bill_pdf(d / "bill.pdf")
+    problems = pdfbill.validate_rows(out["rows"], out["stated_total"])
+    res = {"rows": out["rows"], "row_count": len(out["rows"]), "rows_total": round(sum(r["amount"] or 0 for r in out["rows"]), 2),
+           "pdf_total": out["stated_total"], "problems": problems}
+    if not out["rows"]:
+        res["pdf_text_lines"] = out["lines"]
+    return res
+
+
+@mcp.tool(annotations=GATED)
+def save_extracted_bill(case_id: str, rows: list[dict] | None = None) -> dict:
+    """REQUIRES HUMAN APPROVAL. Save the PDF bill rows as bill.csv so the audit can run. Leave 'rows' empty to save exactly
+    what read_bill_pdf parsed (preferred). Only pass rows if the table parse failed; they are re-validated against the PDF Total."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    if (d / "bill.csv").exists():
+        return {"error": "bill.csv already exists for this case; not overwriting"}
+    if not (d / "bill.pdf").exists():
+        return {"error": "this case has no bill.pdf"}
+    parsed = pdfbill.read_bill_pdf(d / "bill.pdf")
+    if rows:
+        for i, r in enumerate(rows, 1):
+            r.setdefault("row", i)
+            r.setdefault("source", f"bill.pdf (agent-structured) row {i}")
+            for k in ("qty", "rate", "amount"):
+                r[k] = pdfbill.parse_money(r.get(k))
+    else:
+        rows = parsed["rows"]
+    problems = pdfbill.validate_rows(rows, parsed["stated_total"])
+    if problems:
+        return {"error": "rows failed validation; nothing saved", "problems": problems}
+    pdfbill.save_bill_csv(d, rows)
+    return {"saved": f"{case_id}/bill.csv", "row_count": len(rows), "total": round(sum(r["amount"] for r in rows), 2)}
+
+
+@mcp.tool(annotations=GATED)
+def submit_grievance(case_id: str, text: str) -> dict:
+    """REQUIRES HUMAN APPROVAL. Submit a grievance to the insurer's (mock) portal asking for the shortfall. Only allowed
+    when audit_claim recommended 'grievance'. 'text' is the grievance letter; quote figures exactly as in the audit report."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    res = _run(d)
+    if res["status"] != "ok" or res["recommended_action"] != "grievance":
+        return {"error": f"grievance not allowed: audit status '{res['status']}', recommended action '{res['recommended_action']}'"}
+    ref = _outbox("insurer", case_id, {"text": text, "shortfall": res["summary"]["shortfall"]["value"],
+                                        "payable": res["summary"]["payable"]["value"]}, "GRV")
+    return {"submitted": True, "reference": ref, "channel": "mock insurer grievance portal (outbox/insurer)"}
+
+
+@mcp.tool(annotations=GATED)
+def send_document_request(case_id: str, to: str, text: str) -> dict:
+    """REQUIRES HUMAN APPROVAL. Send a (mock) email requesting the missing documents. Only allowed when documents are missing."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    res = _run(d)
+    if not res["missing_documents"]:
+        return {"error": "no documents are missing for this case"}
+    ref = _outbox("email", case_id, {"to": to, "text": text, "missing_documents": res["missing_documents"]}, "DOC")
+    return {"sent": True, "reference": ref, "channel": "mock email (outbox/email)"}
+
+
+def main():
+    import anyio
+    anyio.run(lambda: mcp.run_streamable_http_async(host="127.0.0.1", port=int(os.getenv("MCP_PORT", "8000"))))
+
+
+if __name__ == "__main__":
+    main()
