@@ -22,8 +22,8 @@ p,ul{margin:2px 0}ul{padding-left:16px}table{border-collapse:collapse;width:100%
 
 <h2>Test results</h2>
 <table><tr><th>Suite</th><th>Result</th></tr>
-<tr><td>14 hand-computed cases (<code>python -m claimaudit.score</code>): normal, room-rent proportionate, ICU cap, sub-limit, senior co-pay, SI cap, duplicate, out-of-window, waiting+overpaid, missing documents, total-mismatch stop, 3 PDF cases</td><td><b>14/14</b></td></tr>
-<tr><td>Unit tests (<code>pytest</code>): engine, loader, PDF intake, MCP server guards</td><td><b>46/46</b></td></tr>
+<tr><td>16 hand-computed cases (<code>python -m claimaudit.score</code>): normal, room-rent proportionate, ICU cap, sub-limit, senior co-pay, SI cap, duplicate, out-of-window, waiting+overpaid, missing documents, total-mismatch stop, 3 PDF cases, copied duplicate row, ICU bed charges</td><td><b>16/16</b></td></tr>
+<tr><td>Unit tests (<code>pytest</code>): engine, loader, PDF intake, MCP server guards</td><td><b>63/63</b></td></tr>
 <tr><td>End-to-end through TrueForge (<code>--e2e</code>, auto-approve)</td><td class="todo">[fill after run]</td></tr>
 </table>
 

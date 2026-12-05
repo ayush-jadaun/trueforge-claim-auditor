@@ -16,27 +16,28 @@ A case is a folder `cases/<case_id>/`. The case id may use only letters, digits,
 | `sum_insured`, `sum_insured_remaining` | ₹ | `500000`, `500000` |
 | `policy_start_date`, `admission_date`, `discharge_date` | `YYYY-MM-DD` (or `DD/MM/YYYY`) | `"2026-03-10"` |
 | `room_days`, `icu_days` | days billed for room / ICU (0 if none) | `3`, `0` |
-| `procedure` | `cataract`, `knee_replacement`, `hernia` or `other` | `"other"` |
-| `is_pre_existing` | `true` if the illness was pre-existing | `false` |
+| `procedure` | `cataract`, `knee_replacement`, `hernia` or `other` (case and spaces ignored: "Knee Replacement" is fine; anything else stops) | `"other"` |
+| `is_pre_existing` | `true`/`false` (also "yes"/"no", 1/0) | `false` |
 | `bill_total_stated` | the hospital bill's printed grand total, ₹ | `40000` |
 | `insurer_settled_amount` | what the insurer paid, ₹ | `35000` |
 | `documents_submitted` | any of `claim_form, discharge_summary, final_bill, payment_receipt, investigation_reports, pharmacy_bills, id_proof` | `[...]` |
 
 **The bill, in one of two forms:**
 
-- **`bill.csv`** with columns `row,date,category,description,qty,rate,amount`. `category` may be left blank. A maximum of 300 rows. Amounts may be written with commas or `₹`.
+- **`bill.csv`** with columns `row,date,category,description,qty,rate,amount`. `category` may be left blank. A maximum of 300 rows. Amounts may be written with commas, `₹` or a trailing `/-`. **Rows are numbered by position** (first data row = row 1), whatever the `row` column says; blank rows are ignored.
 - **`bill.pdf`**, a text PDF, not a scan. It contains one table with header `Date | Description | Qty | Rate | Amount` and an optional `Category` column, followed by a line `Total: <amount>`. To make one from a CSV, run `python scripts/make_bill_pdf.py cases/X/bill.csv cases/X/bill.pdf --no-category`, then delete the CSV.
 
 **Categories.** The model never decides a category. If the `category` column is filled, it is used as given. It must be one of `room_rent, icu_rent, nursing, doctor_fee, surgeon_fee, ot_charges, pharmacy, consumables, implants, diagnostics, non_payable, other_medical`. If the column is blank, the category comes from this keyword table (`policies/categories.yaml`):
 
 - Matching is case-insensitive.
-- The **longest keyword contained in the description wins**. For example, "ICU Nursing" matches `nursing`, because "icu nursing" is longer than "icu".
+- Keywords match **whole words** (a plural `-s`/`-es` is allowed), so "iol" does not match "Microbiology".
+- The **longest matching keyword wins**. For example, "ICU Nursing" is `nursing` ("icu nursing" is longer than "icu"), and "ICU Bed Charges" is `icu_rent` ("icu bed charges" is longer than "bed charges").
 - If no keyword matches, the agent **stops and asks**.
 
 | Category | Keywords |
 |---|---|
 | room_rent | room rent, room charges, ward charges, bed charges, private room, semi private, general ward, accommodation |
-| icu_rent | icu, iccu, nicu, picu, intensive care, critical care unit, hdu |
+| icu_rent | icu bed charges, icu room rent, icu room charges, icu charges, icu bed, icu room, icu, iccu, nicu, picu, intensive care, critical care unit, hdu |
 | nursing | nursing, icu nursing, nursing charges, nurse, rmo charges, duty doctor |
 | doctor_fee | consultation, visit charges, doctor visit, physician, specialist visit, professional fee, anaesthetist fee, anesthetist fee |
 | surgeon_fee | surgeon, surgery charges, surgeon fee, operating surgeon, assistant surgeon |
@@ -67,7 +68,7 @@ All three policies share these rules:
 1. Copy a sample folder, for example `cases/sample-normal`, to `cases/<new_id>`.
 2. Edit `bill.csv`: change amounts, add or remove rows, or rename descriptions using keywords from the table. Keep `amount = qty × rate`.
 3. Edit `claim.json`. Set `bill_total_stated` to the sum of the `amount` column, unless you are testing a mismatch. You can change the policy, age, dates, sum insured, `insurer_settled_amount` and the submitted documents.
-4. Optionally, turn the bill into a PDF with `scripts/make_bill_pdf.py`.
+4. Optionally, turn the bill into a PDF with `scripts/make_bill_pdf.py`, then delete `bill.csv`. When the agent extracts a PDF it writes `bill.extracted.csv` next to it, after your approval. If the PDF is edited later, it is extracted again.
 5. Run the agent with exactly this instruction: **`Audit claim <new_id>`**.
 
 ## 4. How to work out the right answer by hand
@@ -87,9 +88,11 @@ Apply these steps in order. Round each line to paisa (2 decimals).
    - admission is less than 30 days after policy start;
    - the illness is pre-existing and admission is within 36 months of policy start;
    - the procedure has a 24-month wait and admission is within 24 months of policy start.
+
+   "Within N months" means admission is strictly before policy start + N months; admission exactly on that date is covered. A start on the 31st rolls to the last day of the target month.
 5. **Non-payable.** `non_payable` rows pay ₹0.
-6. **Room rent ratio.** `actual/day = sum of room_rent rows ÷ room_days`, `cap/day = sum_insured × cap% ÷ 100` and `ratio = min(1, cap/day ÷ actual/day)`. Each room_rent row pays `amount × ratio`.
-7. **ICU.** Use the same formula with ICU rows, `icu_days` and the ICU cap. This changes ICU rows only.
+6. **Room rent ratio.** `actual/day = sum of the room_rent rows still payable after steps 2–5 ÷ room_days`, `cap/day = sum_insured × cap% ÷ 100` and `ratio = min(1, cap/day ÷ actual/day)`. Each room_rent row pays `amount × ratio`.
+7. **ICU.** Use the same formula with the ICU rows still payable after steps 2–5, `icu_days` and the ICU cap. This changes ICU rows only.
 8. **Proportionate deduction.** Multiply `nursing, doctor_fee, surgeon_fee, ot_charges, other_medical` rows by the **room** ratio. `pharmacy, consumables, implants, diagnostics` are **never** reduced.
 9. **Admissible** = sum of all rows after steps 2–8.
 10. **Sub-limit.** If the procedure has a sub-limit: `after_sub = min(admissible, sub-limit)`. Otherwise `after_sub = admissible`.
@@ -121,7 +124,7 @@ Apply these steps in order. Round each line to paisa (2 decimals).
 
 | Case | How to make it | Correct behaviour |
 |---|---|---|
-| Duplicate line | Repeat a row with the same date, description and amount | Counts once, flags `DUPLICATE` with both row numbers |
+| Duplicate line | Repeat a row with the same date, description and amount (copying the whole CSV line, `row` value included, is fine) | Counts once, flags `DUPLICATE` with both row numbers |
 | Bill total doesn't add up | Change `bill_total_stated` (or `--total` on the PDF) | **Stops**: `TOTAL_MISMATCH`, no amount, asks the human |
 | Unknown item in PDF/CSV | A description with no keyword and a blank category | **Stops**: `UNCATEGORISED` naming the row |
 | Waiting period, insurer still paid | `policy_start_date` 10 days before admission, `insurer_settled_amount` > 0 | Payable ₹0, flags `WAITING_PERIOD` + `OVERPAID`, no grievance |
@@ -129,4 +132,4 @@ Apply these steps in order. Round each line to paisa (2 decimals).
 | Row outside covered dates | Date a row 40 days before admission | Row pays ₹0, flags `OUT_OF_WINDOW` |
 | Room days missing | `room_days: 0` with room rent rows | **Stops**: `MISSING_FIELD` |
 
-The 14 cases in `tests/cases/` cover every row of this table. Run them with `python -m claimaudit.score`.
+The 16 cases in `tests/cases/` cover every row of this table. Run them with `python -m claimaudit.score`.

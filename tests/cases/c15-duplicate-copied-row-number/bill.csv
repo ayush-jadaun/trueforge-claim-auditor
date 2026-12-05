@@ -1,0 +1,9 @@
+row,date,category,description,qty,rate,amount
+1,2026-03-11,,Private Room Rent,4,6000.0,24000
+2,2026-03-11,,Nursing Charges,4,1000.0,4000
+3,2026-03-11,,Surgeon Fee,1,20000.0,20000
+4,2026-03-11,,OT Charges,1,10000.0,10000
+5,2026-03-11,,Pharmacy,1,15000.0,15000
+6,2026-03-11,,Ultrasound Abdomen,1,3000.0,3000
+7,2026-03-11,,Syringe consumables,1,2000.0,2000
+2,2026-03-11,,Nursing Charges,4,1000.0,4000

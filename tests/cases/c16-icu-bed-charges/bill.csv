@@ -1,0 +1,4 @@
+row,date,category,description,qty,rate,amount
+1,2026-03-11,,ICU Bed Charges,3,12000.0,36000
+2,2026-03-11,,Nursing Charges,1,6000.0,6000
+3,2026-03-11,,Pharmacy,1,8000.0,8000

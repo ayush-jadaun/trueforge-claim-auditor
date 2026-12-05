@@ -13,6 +13,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
 from claimaudit import pdfbill
+from claimaudit.categories import categorise
 from claimaudit.engine import audit
 from claimaudit.loader import load_case
 from claimaudit.policy import load_policy
@@ -44,7 +45,7 @@ def _run(d: Path) -> dict:
 
 
 def _outbox(kind: str, case_id: str, payload: dict, prefix: str) -> str:
-    ts = datetime.now().strftime("%Y%m%d%H%M%S")
+    ts = datetime.now().strftime("%Y%m%d%H%M%S%f")
     ref = f"{prefix}-{case_id}-{ts}"
     out = Path(os.getenv("OUTBOX_DIR", "outbox")) / kind
     out.mkdir(parents=True, exist_ok=True)
@@ -117,7 +118,7 @@ def read_bill_pdf(case_id: str) -> dict:
     if not (d / "bill.pdf").exists():
         return {"error": "this case has no bill.pdf"}
     out = pdfbill.read_bill_pdf(d / "bill.pdf")
-    problems = pdfbill.validate_rows(out["rows"], out["stated_total"])
+    problems = pdfbill.validate_rows(out["rows"], out["stated_total"], out.get("error"))
     res = {"rows": out["rows"], "row_count": len(out["rows"]), "rows_total": round(sum(r["amount"] or 0 for r in out["rows"]), 2),
            "pdf_total": out["stated_total"], "problems": problems}
     if not out["rows"]:
@@ -127,29 +128,33 @@ def read_bill_pdf(case_id: str) -> dict:
 
 @mcp.tool(annotations=GATED)
 def save_extracted_bill(case_id: str, rows: list[dict] | None = None) -> dict:
-    """REQUIRES HUMAN APPROVAL. Save the PDF bill rows as bill.csv so the audit can run. Leave 'rows' empty to save exactly
-    what read_bill_pdf parsed (preferred). Only pass rows if the table parse failed; they are re-validated against the PDF Total."""
+    """REQUIRES HUMAN APPROVAL. Save the PDF bill rows (to bill.extracted.csv) so the audit can run. Leave 'rows' empty to
+    save exactly what read_bill_pdf parsed (preferred). Only pass rows if the table parse failed; they are re-validated against
+    the PDF Total, and their categories are always re-derived from the keyword table."""
     d = _case_dir(case_id)
     if not d:
         return _bad(case_id)
     if (d / "bill.csv").exists():
-        return {"error": "bill.csv already exists for this case; not overwriting"}
+        return {"error": "this case already has bill.csv; no PDF extraction needed"}
     if not (d / "bill.pdf").exists():
         return {"error": "this case has no bill.pdf"}
     parsed = pdfbill.read_bill_pdf(d / "bill.pdf")
     if rows:
+        clean = []
         for i, r in enumerate(rows, 1):
-            r.setdefault("row", i)
-            r.setdefault("source", f"bill.pdf (agent-structured) row {i}")
-            for k in ("qty", "rate", "amount"):
-                r[k] = pdfbill.parse_money(r.get(k))
+            desc = " ".join(str(r.get("description") or "").split())
+            clean.append({"row": i, "date": str(r.get("date") or ""), "description": desc,
+                          "qty": pdfbill.parse_money(r.get("qty")), "rate": pdfbill.parse_money(r.get("rate")),
+                          "amount": pdfbill.parse_money(r.get("amount")), "category": categorise(desc, None),
+                          "category_given": "", "source": f"bill.pdf (agent-structured) row {i}"})
+        rows = clean
     else:
         rows = parsed["rows"]
-    problems = pdfbill.validate_rows(rows, parsed["stated_total"])
+    problems = pdfbill.validate_rows(rows, parsed["stated_total"], parsed.get("error"))
     if problems:
         return {"error": "rows failed validation; nothing saved", "problems": problems}
-    pdfbill.save_bill_csv(d, rows)
-    return {"saved": f"{case_id}/bill.csv", "row_count": len(rows), "total": round(sum(r["amount"] for r in rows), 2)}
+    path = pdfbill.save_bill_csv(d, rows)
+    return {"saved": f"{case_id}/{path.name}", "row_count": len(rows), "total": round(sum(r["amount"] for r in rows), 2)}
 
 
 @mcp.tool(annotations=GATED)
@@ -174,8 +179,8 @@ def send_document_request(case_id: str, to: str, text: str) -> dict:
     if not d:
         return _bad(case_id)
     res = _run(d)
-    if not res["missing_documents"]:
-        return {"error": "no documents are missing for this case"}
+    if res["recommended_action"] != "document_request":
+        return {"error": f"document request not allowed: audit recommends '{res['recommended_action']}'"}
     ref = _outbox("email", case_id, {"to": to, "text": text, "missing_documents": res["missing_documents"]}, "DOC")
     return {"sent": True, "reference": ref, "channel": "mock email (outbox/email)"}
 

@@ -31,7 +31,7 @@ cp .env.example .env                                  # then set MODEL_NAME (see
 python -m claimaudit.server                           # terminal 1: MCP tools on http://127.0.0.1:8000/mcp
 OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' npx -y @truefoundry/trueforge@0.188.0   # terminal 2
 python scripts/setup_agent.py                         # registers the MCP connector + creates agent "claim-auditor"
-python -m claimaudit.score                            # runs the 14-case test set and prints the score
+python -m claimaudit.score                            # runs the 16-case test set and prints the score
 ```
 
 **Before step 7**, open http://localhost:8790, go to **Settings → Models**, add the **TrueFoundry** provider with your gateway URL and key, and copy the model name into `MODEL_NAME` in `.env`. Every model call then goes through TrueForge.
@@ -48,20 +48,20 @@ Notes:
 3. The session shows each tool call: `get_claim`, then `audit_claim` and so on. The agent shows the audit report, with every figure sourced, and proposes an action.
 4. **Approve or deny** the gated step. Mock outputs land in `outbox/insurer/` (grievances) and `outbox/email/` (document requests).
 
-For a judge's new case, put the folder in `cases/` and type `Audit claim <folder name>`.
+For a judge's new case, put the folder in `cases/` and type `Audit claim <folder name>`. To replay the PDF step on a case that was already extracted, delete its `bill.extracted.csv`.
 
 | Tool | What it does | Approval |
 |---|---|---|
 | `list_cases`, `get_claim`, `get_policy`, `check_documents` | Read inputs and policy rules | no |
 | `read_bill_pdf` | Parses and validates the PDF bill table | no |
 | `audit_claim` | Deterministic audit; returns the report and writes `audit.json` | no |
-| `save_extracted_bill` | Saves the parsed PDF rows as `bill.csv` | **yes** |
+| `save_extracted_bill` | Saves the parsed PDF rows as `bill.extracted.csv` (the PDF stays the source) | **yes** |
 | `submit_grievance` | Mock insurer grievance portal; only allowed when the audit says underpaid | **yes** |
 | `send_document_request` | Mock email to the hospital for missing documents | **yes** |
 
 ## Tests
 
-- `python -m claimaudit.score` runs the 14 cases in `tests/cases/` and prints PASS/FAIL per case and `Score: n/N`. Expected answers were worked out by hand using RUBRIC.md.
+- `python -m claimaudit.score` runs the 16 cases in `tests/cases/` and prints PASS/FAIL per case and `Score: n/N`. Expected answers were worked out by hand using RUBRIC.md.
 - `python -m claimaudit.score --e2e c02-room-rent-proportionate` runs a case through a real TrueForge session, auto-approving gated tools, and checks the result.
 - `pytest` runs the unit tests (engine, loader, PDF intake, MCP server).
 

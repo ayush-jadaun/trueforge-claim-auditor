@@ -1,7 +1,7 @@
 # Bill line category keyword table. Matching: lower-case, collapse spaces,
-# the LONGEST keyword contained in the description wins. No match = UNCATEGORISED (agent stops and asks).
+# the LONGEST keyword found as whole word(s) in the description wins. No match = UNCATEGORISED (agent stops and asks).
 room_rent: [room rent, room charges, ward charges, bed charges, private room, semi private, general ward, accommodation]
-icu_rent: [icu, iccu, nicu, picu, intensive care, critical care unit, hdu]
+icu_rent: [icu bed charges, icu room rent, icu room charges, icu charges, icu bed, icu room, icu, iccu, nicu, picu, intensive care, critical care unit, hdu]
 nursing: [nursing, icu nursing, nursing charges, nurse, rmo charges, duty doctor]
 doctor_fee: [consultation, visit charges, doctor visit, physician, specialist visit, professional fee, anaesthetist fee, anesthetist fee]
 surgeon_fee: [surgeon, surgery charges, surgeon fee, operating surgeon, assistant surgeon]

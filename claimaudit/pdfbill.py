@@ -15,7 +15,7 @@ from claimaudit.categories import categorise
 from claimaudit.loader import load_bill_rows, parse_date, parse_money
 
 COLS = ["date", "description", "qty", "rate", "amount", "category"]
-TOTAL_RE = re.compile(r"^\s*(?:grand\s+)?total\b[^0-9]*([\d,]+(?:\.\d+)?)", re.I | re.M)
+TOTAL_RE = re.compile(r"^[ \t]*(?:grand[ \t]+)?total\b[^0-9\n]*([\d,]+(?:\.\d+)?)", re.I | re.M)
 LINE_RE = re.compile(r"^(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}-\d{2}-\d{2})\s+(.+?)\s+([\d.]+)\s+([\d,]+\.?\d*)\s+([\d,]+\.?\d*)(?:\s+([a-z_]+))?$")
 
 
@@ -28,20 +28,28 @@ def _row(page_no, i, date, desc, qty, rate, amount, category=None):
 
 def read_bill_pdf(path) -> dict:
     rows, lines, text_all = [], [], []
-    with pdfplumber.open(path) as pdf:
+    idx, ncols = None, None  # column map from the last header seen (tables may continue on later pages)
+    try:
+        pdf = pdfplumber.open(path)
+    except Exception as e:  # not a PDF / corrupt
+        return {"rows": [], "stated_total": None, "lines": [], "parsed": False, "error": f"unreadable PDF: {e}"}
+    with pdf:
         for p_no, page in enumerate(pdf.pages, 1):
             text = page.extract_text() or ""
             text_all.append(text)
             lines += [{"page": p_no, "line": n, "text": t} for n, t in enumerate(text.splitlines(), 1)]
             for table in page.extract_tables():
                 header = [(c or "").strip().lower() for c in table[0]]
-                if "description" not in header or "amount" not in header:
+                if "description" in header and "amount" in header:
+                    idx, ncols, body = {c: header.index(c) for c in COLS if c in header}, len(header), table[1:]
+                elif idx is not None and len(header) == ncols:
+                    body = table  # continuation of the bill table without a repeated header
+                else:
                     continue
-                idx = {c: header.index(c) for c in COLS if c in header}
-                for cells in table[1:]:
+                for cells in body:
                     get = lambda c: cells[idx[c]] if c in idx else None
-                    if not any(cells) or (get("description") or "").strip().lower().startswith("total"):
-                        continue
+                    if not any(cells) or not any((get(c) or "").strip() for c in ("date", "qty", "rate")):
+                        continue  # blank row or a "Total" row inside the table
                     rows.append(_row(p_no, len(rows) + 1, get("date"), get("description"), get("qty"), get("rate"),
                                      get("amount"), get("category")))
     parsed = bool(rows)
@@ -55,7 +63,9 @@ def read_bill_pdf(path) -> dict:
     return {"rows": rows, "stated_total": parse_money(totals[-1]) if totals else None, "lines": lines, "parsed": parsed or bool(rows)}
 
 
-def validate_rows(rows: list[dict], stated_total: float | None) -> list[dict]:
+def validate_rows(rows: list[dict], stated_total: float | None, error: str | None = None) -> list[dict]:
+    if error:
+        return [{"flag": "MISSING_FIELD", "detail": error, "source": "bill.pdf"}]
     errs = []
     for r in rows:
         src = r.get("source", f"row {r.get('row')}")
@@ -76,8 +86,8 @@ def validate_rows(rows: list[dict], stated_total: float | None) -> list[dict]:
     return errs
 
 
-def save_bill_csv(case_dir, rows: list[dict]) -> Path:
-    path = Path(case_dir) / "bill.csv"
+def save_bill_csv(case_dir, rows: list[dict], name: str = "bill.extracted.csv") -> Path:
+    path = Path(case_dir) / name
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["row", "date", "category", "description", "qty", "rate", "amount", "source"])

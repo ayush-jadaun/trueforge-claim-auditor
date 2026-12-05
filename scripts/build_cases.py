@@ -86,6 +86,16 @@ CASES = {
         claim=dict(room_days=0, insurer_settled_amount=3000),
         rows=[r("Pharmacy", 3000), r("Misc hospital service", 500)],
         expected=dict(status="stopped", action="human_review", flags=["UNCATEGORISED"])),
+    "c15-duplicate-copied-row-number": dict(
+        claim=dict(sum_insured=300000, sum_insured_remaining=300000, discharge_date="2026-03-14", room_days=4, insurer_settled_amount=40000),
+        rows=[r("Private Room Rent", 24000, 4), r("Nursing Charges", 4000, 4), r("Surgeon Fee", 20000), r("OT Charges", 10000),
+              r("Pharmacy", 15000), r("Ultrasound Abdomen", 3000), r("Syringe consumables", 2000),
+              {**r("Nursing Charges", 4000, 4), "row": 2}],
+        expected=dict(status="ok", payable=44100, shortfall=4100, action="grievance", flags=["DUPLICATE"])),
+    "c16-icu-bed-charges": dict(
+        claim=dict(room_days=0, icu_days=3, insurer_settled_amount=30000),
+        rows=[r("ICU Bed Charges", 36000, 3), r("Nursing Charges", 6000), r("Pharmacy", 8000)],
+        expected=dict(status="ok", payable=39600, shortfall=9600, action="grievance", flags=[])),
 }
 SAMPLES = {"sample-normal": "c01-normal-plus", "sample-pdf-bill": "c13-pdf-keyword-categories", "sample-missing-docs": "c10-missing-documents"}
 
@@ -102,7 +112,7 @@ def write_case(d: Path, cid: str, spec: dict):
         w = csv.DictWriter(f, fieldnames=["row", "date", "category", "description", "qty", "rate", "amount"])
         w.writeheader()
         for i, x in enumerate(rows, 1):
-            w.writerow({"row": i, **x})
+            w.writerow({"row": i, **x})  # a case may repeat a row number on purpose (c15)
     if spec.get("pdf"):
         make_bill_pdf(csv_path, d / "bill.pdf", with_category=spec["pdf"]["with_category"])
         csv_path.unlink()

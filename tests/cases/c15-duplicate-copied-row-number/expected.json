@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "payable": 44100,
+  "shortfall": 4100,
+  "action": "grievance",
+  "flags": [
+    "DUPLICATE"
+  ]
+}

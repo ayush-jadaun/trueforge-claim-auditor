@@ -20,4 +20,5 @@ def categorise(description: str, explicit: str | None) -> str | None:
         e = _norm(explicit)
         return e if e in CATEGORIES else None
     desc = _norm(description)
-    return next((cat for kw, cat in _keywords() if kw in desc), None)
+    # whole-word match (plural -s/-es allowed): "iol" must not match "Microbiology", "icu" must not match "Particulars"
+    return next((cat for kw, cat in _keywords() if re.search(rf"(?<![a-z0-9]){re.escape(kw)}(?:e?s)?(?![a-z0-9])", desc)), None)

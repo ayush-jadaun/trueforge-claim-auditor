@@ -1,6 +1,8 @@
 """Load a claim folder: claim.json + bill.csv (or bill.pdf awaiting extraction)."""
 import csv
+import io
 import json
+import math
 import re
 from datetime import date, datetime
 from pathlib import Path
@@ -15,16 +17,20 @@ CLAIM_FIELDS = (
 CLAIM_MONEY = ("sum_insured", "sum_insured_remaining", "bill_total_stated", "insurer_settled_amount")
 CLAIM_DATES = ("policy_start_date", "admission_date", "discharge_date")
 CLAIM_NUMS = ("patient_age", "room_days", "icu_days")
+EXTRACTED = "bill.extracted.csv"  # written by save_extracted_bill; bill.pdf stays the source of truth
+PROCEDURES = ("cataract", "knee_replacement", "hernia", "other")
+BOOLS = {"true": True, "yes": True, "1": True, "false": False, "no": False, "0": False}
 
 
 def parse_money(s) -> float | None:
     if isinstance(s, (int, float)) and not isinstance(s, bool):
-        return float(s)
-    t = re.sub(r"[₹,\s]|INR|Rs\.?", "", str(s or ""), flags=re.I)
+        return float(s) if math.isfinite(s) else None
+    t = re.sub(r"[₹,\s]|INR|Rs\.?|/-$", "", str(s or "").strip(), flags=re.I)
     try:
-        return float(t)
+        v = float(t)
     except ValueError:
         return None
+    return v if math.isfinite(v) else None
 
 
 def parse_date(s) -> date | None:
@@ -40,11 +46,20 @@ def _err(flag, detail, source):
     return {"flag": flag, "detail": detail, "source": source}
 
 
+def _parse_bool(v):
+    if isinstance(v, bool):
+        return v
+    return BOOLS.get(str(v).strip().lower())
+
+
 def _load_claim(path: Path, errors: list) -> dict:
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(_read_text(path))
     except (OSError, json.JSONDecodeError) as e:
         errors.append(_err("MISSING_FIELD", f"claim.json unreadable: {e}", "claim.json"))
+        return {}
+    if not isinstance(raw, dict):
+        errors.append(_err("MISSING_FIELD", "claim.json must be a JSON object", "claim.json"))
         return {}
     claim = dict(raw)
     for f in CLAIM_FIELDS:
@@ -54,31 +69,54 @@ def _load_claim(path: Path, errors: list) -> dict:
             continue
         if f in CLAIM_MONEY or f in CLAIM_NUMS:
             claim[f] = parse_money(v)
+            if claim[f] is not None and claim[f] < 0:
+                claim[f] = None
         elif f in CLAIM_DATES:
             claim[f] = parse_date(v)
+        elif f == "is_pre_existing":
+            claim[f] = _parse_bool(v)
+        elif f == "procedure":
+            p = re.sub(r"[\s-]+", "_", str(v).strip().lower())
+            claim[f] = p if p in PROCEDURES else None
+        elif f == "documents_submitted":
+            claim[f] = [str(x).strip().lower() for x in v] if isinstance(v, list) else None
         if claim[f] is None:
             errors.append(_err("MISSING_FIELD", f"claim.json field '{f}' invalid: {v!r}", f"claim.json:{f}"))
+    adm, dis = claim.get("admission_date"), claim.get("discharge_date")
+    if isinstance(adm, date) and isinstance(dis, date) and dis < adm:
+        errors.append(_err("MISSING_FIELD", f"discharge_date {dis} is before admission_date {adm}", "claim.json:discharge_date"))
     return claim
 
 
+def _read_text(path: Path) -> str:
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")  # Excel "CSV" on Windows
+
+
 def load_bill_rows(path: Path, errors: list) -> list[dict]:
+    """Rows are numbered by position (1 = first data row), so a copied 'row' value can never collide."""
     rows = []
-    with open(path, newline="", encoding="utf-8-sig") as f:
-        for i, r in enumerate(csv.DictReader(f), 1):
-            r = {(k or "").strip().lower(): (v or "").strip() for k, v in r.items()}
-            n = int(parse_money(r.get("row")) or i)
-            src = r.get("source") or f"bill.csv row {n}"
-            row = {"row": n, "description": r.get("description", ""), "source": src,
-                   "date": parse_date(r.get("date")), "qty": parse_money(r.get("qty")),
-                   "rate": parse_money(r.get("rate")), "amount": parse_money(r.get("amount"))}
-            for k in ("description", "date", "qty", "rate", "amount"):
-                if row[k] in (None, ""):
-                    errors.append(_err("MISSING_FIELD", f"row {n}: '{k}' missing or invalid", src))
-            row["category"] = categorise(row["description"], r.get("category"))
-            if row["category"] is None:
-                errors.append(_err("UNCATEGORISED", f"row {n}: cannot categorise '{row['description']}'"
-                                   + (f" (category '{r['category']}' not valid)" if r.get("category") else ""), src))
-            rows.append(row)
+    reader = csv.DictReader(io.StringIO(_read_text(path)))
+    for r in reader:
+        r = {(k or "").strip().lower(): (v if isinstance(v, str) else "").strip() for k, v in r.items()}
+        if not any(r.get(k) for k in ("date", "description", "qty", "rate", "amount")):
+            continue  # blank / Excel padding row
+        n = len(rows) + 1
+        src = r.get("source") or f"{path.name} row {n}"
+        row = {"row": n, "description": r.get("description", ""), "source": src,
+               "date": parse_date(r.get("date")), "qty": parse_money(r.get("qty")),
+               "rate": parse_money(r.get("rate")), "amount": parse_money(r.get("amount"))}
+        for k in ("description", "date", "qty", "rate", "amount"):
+            if row[k] in (None, ""):
+                errors.append(_err("MISSING_FIELD", f"row {n}: '{k}' missing or invalid", src))
+        row["category"] = categorise(row["description"], r.get("category"))
+        if row["category"] is None:
+            errors.append(_err("UNCATEGORISED", f"row {n}: cannot categorise '{row['description']}'"
+                               + (f" (category '{r['category']}' not valid)" if r.get("category") else ""), src))
+        rows.append(row)
     return rows
 
 
@@ -86,14 +124,17 @@ def load_case(case_dir: Path) -> dict:
     case_dir = Path(case_dir)
     errors: list = []
     claim = _load_claim(case_dir / "claim.json", errors)
-    csv_path, pdf_path = case_dir / "bill.csv", case_dir / "bill.pdf"
+    csv_path, pdf_path, ext_path = case_dir / "bill.csv", case_dir / "bill.pdf", case_dir / EXTRACTED
     rows, bill_source = [], None
     if csv_path.exists():
         bill_source = "csv"
         rows = load_bill_rows(csv_path, errors)
     elif pdf_path.exists():
         bill_source = "pdf"
-        errors.append(_err("NEEDS_EXTRACTION", "bill.pdf must be extracted (read_bill_pdf → save_extracted_bill)", "bill.pdf"))
+        if ext_path.exists() and ext_path.stat().st_mtime >= pdf_path.stat().st_mtime:
+            rows = load_bill_rows(ext_path, errors)
+        else:
+            errors.append(_err("NEEDS_EXTRACTION", "bill.pdf must be extracted (read_bill_pdf → save_extracted_bill)", "bill.pdf"))
     else:
         errors.append(_err("MISSING_FIELD", "no bill.csv or bill.pdf in case folder", "case folder"))
     return {"claim": claim, "rows": rows, "errors": errors, "bill_source": bill_source}

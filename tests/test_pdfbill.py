@@ -36,7 +36,7 @@ def test_tampered_total_and_unmapped(make_case, tmp_path):
 
 def test_save_bill_csv_loads_with_pdf_sources(make_case, tmp_path):
     case = make_case(BASE_ROWS)
-    pdf = tmp_path / "bill.pdf"
+    pdf = case / "bill.pdf"
     make_bill_pdf(case / "bill.csv", pdf, with_category=False)
     (case / "bill.csv").unlink()
     save_bill_csv(case, read_bill_pdf(pdf)["rows"])
