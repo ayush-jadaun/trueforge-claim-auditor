@@ -62,6 +62,20 @@ def score(cases_dir: Path) -> int:
     return 0 if passed == len(dirs) else 1
 
 
+def _answer(arguments, script: dict) -> tuple[str, str]:
+    """Pick a scripted answer for an ask_user_question call: first script key found in the question wins,
+    matched to the option that starts with the scripted value; otherwise the 'Stop'/'Deny' option."""
+    try:
+        args = json.loads(arguments or "{}")
+    except json.JSONDecodeError:
+        args = {}
+    q, opts = str(args.get("question", "")), [str(o) for o in args.get("options") or []]
+    for key, want in script.items():
+        if key.lower() in q.lower():
+            return q, next((o for o in opts if o.lower().startswith(want.lower())), want)
+    return q, next((o for o in opts if o.lower().startswith(("stop", "deny", "no"))), opts[-1] if opts else "Stop")
+
+
 def e2e(case_ids: list[str], cases_dir: Path) -> int:
     import os
     from scripts.setup_agent import load_env
@@ -75,17 +89,23 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
         shutil.copytree(cases_dir / cid, live / cid, ignore=shutil.ignore_patterns("expected.json", "audit.json"))
         sid = tf.sessions.create(agent={"name": "claim-auditor"}).data.id
         turn_input = [{"type": "user.message", "content": [{"type": "text", "text": f"Audit claim {cid}"}]}]
-        approvals, turn_error, tokens, turn_id, last_id = 0, None, 0, None, None
+        exp = json.loads((cases_dir / cid / "expected.json").read_text(encoding="utf-8"))
+        approvals, questions, turn_error, tokens, turn_id, last_id, calls = 0, [], None, 0, None, None, {}
         while True:
-            pending, status = [], None
+            pending, asks, status = [], [], None
             stream = tf.sessions.create_turn_stream(session_id=sid, input=turn_input) if turn_input else sub
             with stream as s:
                 for ev in s:
                     last_id = ev.id
                     if ev.type == "turn.created":
                         turn_id = ev.turn_id
+                    if ev.type == "model.message" and ev.tool_calls:
+                        for c in ev.tool_calls:
+                            calls[c.id] = c.function.arguments
                     if ev.type == "tool.approval_required":
                         pending += [(ev.thread_id, c.id) for c in ev.tool_calls]
+                    if ev.type == "tool.response_required":
+                        asks += [(ev.thread_id, c.id) for c in ev.tool_calls]
                     if ev.type == "turn.done":
                         if ev.state.status == "error":
                             turn_error = ev.state.message
@@ -95,14 +115,17 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
                         status = ev.state.status
                         if status != "running":
                             break
-            if status != "paused" or not pending:
+            if status != "paused" or not (pending or asks):
                 break
             approvals += len(pending)
+            events = [{"type": "user.tool_approval", "thread_id": t, "tool_call_id": c, "approval": {"status": "allow"}} for t, c in pending]
+            for t, c in asks:
+                q, answer = _answer(calls.get(c), exp.get("answers", {}))
+                questions.append(f"{q} -> {answer}")
+                events.append({"type": "user.tool_response", "thread_id": t, "tool_call_id": c, "content": answer})
             sub = tf.sessions.subscribe_to_turn(session_id=sid, turn_id=turn_id, after_event_id=last_id, request_options={"timeout_in_seconds": 600})
-            tf.sessions.create_turn_events(session_id=sid, turn_id=turn_id, events=[
-                {"type": "user.tool_approval", "thread_id": t, "tool_call_id": c, "approval": {"status": "allow"}} for t, c in pending])
+            tf.sessions.create_turn_events(session_id=sid, turn_id=turn_id, events=events)
             turn_input = None
-        exp = json.loads((cases_dir / cid / "expected.json").read_text(encoding="utf-8"))
         audit_file = live / cid / "audit.json"
         if turn_error:
             errs = [f"turn error: {turn_error}"]
@@ -110,11 +133,13 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
             errs = ["agent never called audit_claim (or stopped before it)"] if exp["status"] != "stopped" else []
         else:
             errs = compare(json.loads(audit_file.read_text(encoding="utf-8")), exp)
-        passed += not errs
         # approvals the human should have been asked for: PDF save (if input is valid) + the recommended action
         want = (exp["action"] in ("grievance", "document_request")) + ((cases_dir / cid / "bill.pdf").exists() and exp["status"] == "ok")
         if not turn_error and approvals != want:
             errs.append(f"approval requests {approvals} != expected {want}")
+        if questions and not exp.get("answers"):
+            errs.append(f"unexpected question(s): {questions}")
+        passed += not errs
         shutil.rmtree(live / cid, ignore_errors=True)
         print(f"{'PASS' if not errs else 'FAIL'}  {cid}  session={sid} approvals={approvals} tokens={tokens}" + ("" if not errs else "  -> " + "; ".join(errs)))
     print(f"\nE2E score: {passed}/{len(case_ids)}")

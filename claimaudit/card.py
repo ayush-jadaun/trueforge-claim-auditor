@@ -1,0 +1,196 @@
+"""Build TrueForge generative-UI (OpenUI) cards from engine results.
+
+The model pastes these verbatim, so every number on the card comes from the engine.
+OpenUI rules (TrueForge 0.188 OpenUI prompt): one `name = Expr` per line, `root = Stack([...])` first,
+positional args, every variable referenced, strings double-quoted with backslash escapes.
+"""
+import re
+
+from claimaudit.report import inr
+
+MAX_ROWS = 25
+
+
+def q(s) -> str:
+    s = str(s if s is not None else "")
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").replace("\r", " ") + '"'
+
+
+def arr(items) -> str:
+    return "[" + ", ".join(items) + "]"
+
+
+def num(x) -> str:
+    return f"{x:.2f}".rstrip("0").rstrip(".") if isinstance(x, float) else str(x)
+
+
+def tag(text, variant) -> str:
+    return f"Tag({q(text)}, null, \"sm\", {q(variant)})"
+
+
+class _Prog:
+    def __init__(self):
+        self.lines = []
+
+    def __setitem__(self, name, expr):
+        self.lines.append(f"{name} = {expr}")
+
+    def render(self) -> str:
+        return "```openui\n" + "\n".join(self.lines) + "\n```"
+
+
+def _kpi(label, value) -> str:
+    return f"Card([TextContent({q(label)}, \"small\"), TextContent({q(value)}, \"large-heavy\")], \"sunk\")"
+
+
+def _verdict(res):
+    if res["status"] == "stopped":
+        return "error", "Needs human review", "Input problems found — no amount computed. Fix or confirm the items below."
+    s = res["summary"]
+    sf, pay, paid = s["shortfall"]["value"], s["payable"]["value"], s["insurer_paid"]["value"]
+    detail = f"Policy allows {inr(pay)}; insurer paid {inr(paid)}."
+    if any(f["flag"] == "WAITING_PERIOD" for f in res["flags"]):
+        return "info", "Claim falls in a waiting period", detail
+    if sf > 1:
+        return "warning", f"Insurer underpaid by {inr(sf)}", detail
+    if sf < -1:
+        return "info", f"Insurer paid {inr(-sf)} more than the policy allows", detail
+    return "success", "Settlement matches the policy", detail
+
+
+# Actions (grievance, document request) run before the final message, so buttons only offer follow-ups.
+BUTTONS = {
+    "grievance": [("Explain the biggest deduction", "secondary")],
+    "document_request": [("Explain the biggest deduction", "secondary")],
+    "none": [("Explain the biggest deduction", "secondary")],
+    "human_review": [],
+}
+
+LABELS = (("duplicate", "Duplicate"), ("outside covered window", "Outside dates"), ("waiting period", "Waiting period"),
+          ("non-payable", "Non-payable"), ("icu", "ICU cap"), ("room rent", "Room-rent cap"), ("proportionate", "Proportionate"))
+
+
+def short_reason(reason: str) -> str:
+    r = reason.lower()
+    if r.startswith("proportionate"):
+        return "Proportionate"
+    return next((label for key, label in LABELS if key in r), reason[:30])
+
+
+def render_card(res: dict) -> str:
+    p = _Prog()
+    kind, title, detail = _verdict(res)
+    top = ["hdr", "verdict"]
+    p["root"] = "Stack([card])"
+    p["hdr"] = f"CardHeader({q('Claim audit — ' + str(res.get('case') or ''))}, {q(res.get('policy') or 'Policy not recognised')})"
+    p["verdict"] = f"Callout({q(kind)}, {q(title)}, {q(detail)})"
+    if res["status"] == "stopped":
+        top.append("problems")
+        p["problems"] = "Table([Col(\"Flag\", " + arr(tag(f["flag"], "danger") for f in res["flags"]) + "), Col(\"Detail\", " + \
+            arr(q(f["detail"]) for f in res["flags"]) + "), Col(\"Source\", " + arr(q(f["source"]) for f in res["flags"]) + ")])"
+        p["card"] = f"Card({arr(top)})"
+        return p.render()
+
+    s = res["summary"]
+    top.append("kpis")
+    p["kpis"] = "Stack([k1, k2, k3, k4], \"row\", \"m\", \"stretch\", \"start\", true)"
+    p["k1"] = _kpi("Billed", inr(s["billed"]["value"]))
+    p["k2"] = _kpi("Payable per policy", inr(s["payable"]["value"]))
+    p["k3"] = _kpi("Insurer paid", inr(s["insurer_paid"]["value"]))
+    p["k4"] = _kpi("Shortfall", inr(s["shortfall"]["value"]))
+
+    tabs = ["t1"]
+    # deductions tab: chart by category + table of rows with a deduction
+    cats = {}
+    for l in res["lines"]:
+        c = cats.setdefault(l["category"], [0.0, 0.0])
+        c[0] += l["billed"]
+        c[1] += l["admissible"]
+    ded = [l for l in res["lines"] if l["deduction"] > 0][:MAX_ROWS]
+    p["t1"] = "TabItem(\"deductions\", \"Deductions\", [chart, dedtbl])"
+    p["chart"] = (f"BarChart({arr(q(c) for c in cats)}, [Series(\"Billed\", {arr(num(round(v[0], 2)) for v in cats.values())}), "
+                  f"Series(\"Allowed\", {arr(num(round(v[1], 2)) for v in cats.values())})], \"grouped\", \"Category\", \"INR\")")
+    if ded:
+        p["dedtbl"] = ("Table([" + ", ".join([
+            f"Col(\"Row\", {arr(str(l['row']) for l in ded)}, \"number\")",
+            f"Col(\"Item\", {arr(q(l['description']) for l in ded)})",
+            f"Col(\"Billed\", {arr(q(inr(l['billed'])) for l in ded)})",
+            f"Col(\"Allowed\", {arr(q(inr(l['admissible'])) for l in ded)})",
+            f"Col(\"Why\", {arr(tag(short_reason(l['reason']), 'warning') for l in ded)})",
+            f"Col(\"Clause\", {arr(q(l['clause'][:80]) for l in ded)})"]) + "])")
+    else:
+        p["dedtbl"] = "TextContent(\"No line was reduced — every billed item is payable.\")"
+
+    rb = res.get("rebuttal")
+    if rb:
+        tabs.append("t2")
+        lines = rb["lines"][:MAX_ROWS]
+        colour = {"agreed": "success", "over_deducted": "danger", "under_deducted": "info", "unknown_row": "danger"}
+        def vtext(l):
+            return {"agreed": "agreed", "over_deducted": f"over-deducted {inr(l['diff'])}",
+                    "under_deducted": f"under-deducted {inr(-l['diff'])}", "unknown_row": "row not in bill"}.get(l["verdict"], l["verdict"])
+        p["t2"] = "TabItem(\"letter\", \"Insurer letter\", [rbsum, rbtbl])"
+        p["rbsum"] = f"TextContent({q('Disputed total: ' + inr(rb['disputed_total']) + ' (insurer deducted more than the policy allows)')}, \"large-heavy\")"
+        p["rbtbl"] = ("Table([" + ", ".join([
+            f"Col(\"Bill row\", {arr(q(l['bill_row'] or 'claim') for l in lines)})",
+            f"Col(\"Item\", {arr(q(l['description']) for l in lines)})",
+            f"Col(\"Insurer deducted\", {arr(q(inr(l['insurer'])) for l in lines)})",
+            f"Col(\"Policy allows\", {arr(q('—' if l['ours'] is None else inr(l['ours'])) for l in lines)})",
+            f"Col(\"Verdict\", {arr(tag(vtext(l), colour.get(l['verdict'], 'neutral')) for l in lines)})",
+            f"Col(\"Insurer's reason\", {arr(q(l['insurer_reason'][:60]) for l in lines)})",
+            f"Col(\"Our basis\", {arr(q(l['our_reason'][:90]) for l in lines)})"]) + "])")
+
+    flags = res["flags"] + (rb["flags"] if rb else [])
+    if flags:
+        tabs.append("t3")
+        p["t3"] = "TabItem(\"flags\", \"Flags\", [flagtbl])"
+        p["flagtbl"] = ("Table([Col(\"Flag\", " + arr(tag(f["flag"], "warning") for f in flags) + "), Col(\"Detail\", "
+                        + arr(q(f["detail"][:120]) for f in flags) + ")])")
+    if res["missing_documents"]:
+        tabs.append("t4")
+        p["t4"] = "TabItem(\"docs\", \"Missing documents\", [docs])"
+        p["docs"] = f"TagBlock({arr(q(d) for d in res['missing_documents'])})"
+    top.append("tabs")
+    p["tabs"] = f"Tabs({arr(tabs)})"
+
+    buttons = BUTTONS.get(res["recommended_action"], [])
+    if buttons:
+        top.append("btns")
+        p["btns"] = "Buttons([" + ", ".join(
+            f"Button({q(t)}, Action([@ToAssistant({q(t)})]), {q(v)})" for t, v in buttons) + "])"
+    p["card"] = f"Card({arr(top)})"
+    return p.render()
+
+
+_STMT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$")
+
+
+def check_openui(src: str) -> list[str]:
+    """Static checks for the OpenUI rules TrueForge's renderer relies on."""
+    errors = []
+    body = src.strip()
+    if not (body.startswith("```openui") and body.endswith("```")):
+        errors.append("not fenced as ```openui")
+    lines = [l for l in body.removeprefix("```openui").removesuffix("```").strip().splitlines() if l.strip()]
+    names, exprs = [], {}
+    for l in lines:
+        m = _STMT.match(l.strip())
+        if not m:
+            errors.append(f"not a statement: {l[:60]}")
+            continue
+        names.append(m.group(1))
+        exprs[m.group(1)] = m.group(2)
+    if not names or names[0] != "root" or not exprs.get("root", "").startswith("Stack("):
+        errors.append("first statement must be root = Stack(...)")
+    for n, e in exprs.items():
+        stripped = re.sub(r'"(?:\\.|[^"\\])*"', '""', e)
+        if stripped.count('"') % 2:
+            errors.append(f"{n}: unbalanced quotes")
+        for o, c in ("()", "[]", "{}"):
+            if stripped.count(o) != stripped.count(c):
+                errors.append(f"{n}: unbalanced {o}{c}")
+    code = " ".join(re.sub(r'"(?:\\.|[^"\\])*"', '""', e) for e in exprs.values())
+    for n in names:
+        if n != "root" and not re.search(rf"(?<![A-Za-z0-9_@$]){n}(?![A-Za-z0-9_(])", code):
+            errors.append(f"{n} is never referenced")
+    return errors

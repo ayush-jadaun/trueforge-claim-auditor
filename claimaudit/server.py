@@ -17,6 +17,7 @@ from claimaudit.categories import categorise
 from claimaudit.pipeline import run_case
 from claimaudit.loader import load_case
 from claimaudit.policy import load_policy
+from claimaudit.card import render_card
 from claimaudit.report import render_markdown, write_audit_json
 
 mcp = MCPServer("claim-auditor", instructions="Health insurance claim audit tools. All money figures come from these tools.")
@@ -79,7 +80,7 @@ def get_policy(policy_id: str) -> dict:
 def audit_claim(case_id: str) -> dict:
     """Run the deterministic audit. Returns a markdown report where every figure cites its bill row and policy clause,
     plus status, recommended_action, payable and shortfall. If status is 'stopped', do NOT take any action: show the flags
-    and ask the human. Show the 'report' to the user verbatim."""
+    and ask the human. Paste 'card' (a ready-made visual card) verbatim, then the 'report' verbatim."""
     d = _case_dir(case_id)
     if not d:
         return _bad(case_id)
@@ -90,7 +91,7 @@ def audit_claim(case_id: str) -> dict:
             "payable": s.get("payable", {}).get("value"), "shortfall": s.get("shortfall", {}).get("value"),
             "flags": [f["flag"] for f in res["flags"]], "missing_documents": res["missing_documents"],
             "disputed_total": (res.get("rebuttal") or {}).get("disputed_total"),
-            "report": render_markdown(res)}
+            "card": render_card(res), "report": render_markdown(res)}
 
 
 @mcp.tool(annotations=READ)
