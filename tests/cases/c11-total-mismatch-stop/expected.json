@@ -1,0 +1,7 @@
+{
+  "status": "stopped",
+  "action": "human_review",
+  "flags": [
+    "TOTAL_MISMATCH"
+  ]
+}

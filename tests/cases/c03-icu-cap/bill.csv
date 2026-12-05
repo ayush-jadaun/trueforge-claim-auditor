@@ -1,0 +1,6 @@
+row,date,category,description,qty,rate,amount
+1,2026-03-11,,ICU Charges,2,14000.0,28000
+2,2026-03-11,,Room Rent,2,4000.0,8000
+3,2026-03-11,,Nursing Charges,1,6000.0,6000
+4,2026-03-11,,Pharmacy,1,9000.0,9000
+5,2026-03-11,,MRI Brain,1,7000.0,7000

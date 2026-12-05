@@ -1,0 +1,123 @@
+"""Score the test set: python -m claimaudit.score [--cases tests/cases] [--e2e CASE_ID ...]
+
+Default mode runs the same tool pipeline the agent uses (PDF: read -> validate -> save; then audit) and compares with
+expected.json. --e2e runs the named cases through a real TrueForge session (auto-approving gated tools) and checks the
+audit.json the agent's audit_claim call wrote."""
+import argparse
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+from claimaudit import pdfbill
+from claimaudit.engine import audit
+from claimaudit.loader import load_case
+from claimaudit.policy import load_policy
+
+TOL = 1.0
+
+
+def run_pipeline(case_dir: Path) -> dict:
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp) / case_dir.name
+        shutil.copytree(case_dir, d)
+        if (d / "bill.pdf").exists() and not (d / "bill.csv").exists():
+            parsed = pdfbill.read_bill_pdf(d / "bill.pdf")
+            problems = pdfbill.validate_rows(parsed["rows"], parsed["stated_total"])
+            if problems:
+                return {"status": "stopped", "recommended_action": "human_review", "flags": problems, "summary": {}, "missing_documents": []}
+            pdfbill.save_bill_csv(d, parsed["rows"])
+        case = load_case(d)
+        return audit(case, load_policy(case["claim"].get("policy_id")))
+
+
+def compare(res: dict, exp: dict) -> list[str]:
+    errs = []
+    if res["status"] != exp["status"]:
+        errs.append(f"status {res['status']} != {exp['status']}")
+    if res["recommended_action"] != exp["action"]:
+        errs.append(f"action {res['recommended_action']} != {exp['action']}")
+    for k in ("payable", "shortfall"):
+        if k in exp:
+            got = res["summary"].get(k, {}).get("value")
+            if got is None or abs(got - exp[k]) > TOL:
+                errs.append(f"{k} {got} != {exp[k]}")
+    got_flags = sorted(f["flag"] for f in res["flags"])
+    if got_flags != sorted(exp["flags"]) and not (exp["status"] == "stopped" and set(exp["flags"]) <= set(got_flags)):
+        errs.append(f"flags {got_flags} != {sorted(exp['flags'])}")
+    if "missing_documents" in exp and sorted(res["missing_documents"]) != sorted(exp["missing_documents"]):
+        errs.append(f"missing_documents {res['missing_documents']} != {exp['missing_documents']}")
+    return errs
+
+
+def score(cases_dir: Path) -> int:
+    dirs = sorted(d for d in cases_dir.iterdir() if (d / "expected.json").exists())
+    passed = 0
+    for d in dirs:
+        exp = json.loads((d / "expected.json").read_text(encoding="utf-8"))
+        errs = compare(run_pipeline(d), exp)
+        passed += not errs
+        print(f"{'PASS' if not errs else 'FAIL'}  {d.name}" + ("" if not errs else "  -> " + "; ".join(errs)))
+    print(f"\nScore: {passed}/{len(dirs)}")
+    return 0 if passed == len(dirs) else 1
+
+
+def e2e(case_ids: list[str], cases_dir: Path) -> int:
+    import os
+    from scripts.setup_agent import load_env
+    from trueforge_sdk import TrueForge
+    load_env()
+    tf = TrueForge(base_url=os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790"), token=os.getenv("TRUEFORGE_TOKEN") or None, timeout=600)
+    live = Path(os.getenv("CASES_DIR", "cases"))
+    passed = 0
+    for cid in case_ids:
+        shutil.rmtree(live / cid, ignore_errors=True)
+        shutil.copytree(cases_dir / cid, live / cid, ignore=shutil.ignore_patterns("expected.json", "audit.json"))
+        sid = tf.sessions.create(agent={"name": "claim-auditor"}).data.id
+        turn_input = [{"type": "user.message", "content": [{"type": "text", "text": f"Audit claim {cid}"}]}]
+        approvals = 0
+        while True:
+            pending, turn_id, last_id, status = [], None, None, None
+            stream = tf.sessions.create_turn_stream(session_id=sid, input=turn_input) if turn_input else sub
+            with stream as s:
+                for ev in s:
+                    last_id = ev.id
+                    if ev.type == "turn.created":
+                        turn_id = ev.turn_id
+                    if ev.type == "tool.approval_required":
+                        pending += [(ev.thread_id, c.id) for c in ev.tool_calls]
+                    if ev.type in ("turn.update", "turn.done"):
+                        status = ev.state.status
+                        if status != "running":
+                            break
+            if status != "paused" or not pending:
+                break
+            approvals += len(pending)
+            sub = tf.sessions.subscribe_to_turn(session_id=sid, turn_id=turn_id, after_event_id=last_id, request_options={"timeout_in_seconds": 600})
+            tf.sessions.create_turn_events(session_id=sid, turn_id=turn_id, events=[
+                {"type": "user.tool_approval", "thread_id": t, "tool_call_id": c, "approval": {"status": "allow"}} for t, c in pending])
+            turn_input = None
+        exp = json.loads((cases_dir / cid / "expected.json").read_text(encoding="utf-8"))
+        audit_file = live / cid / "audit.json"
+        if not audit_file.exists():
+            errs = ["agent never called audit_claim (or stopped before it)"] if exp["status"] != "stopped" else []
+        else:
+            errs = compare(json.loads(audit_file.read_text(encoding="utf-8")), exp)
+        passed += not errs
+        print(f"{'PASS' if not errs else 'FAIL'}  {cid}  session={sid} approvals={approvals}" + ("" if not errs else "  -> " + "; ".join(errs)))
+    print(f"\nE2E score: {passed}/{len(case_ids)}")
+    return 0 if passed == len(case_ids) else 1
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cases", default="tests/cases")
+    ap.add_argument("--e2e", nargs="+", metavar="CASE_ID")
+    a = ap.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(e2e(a.e2e, Path(a.cases)) if a.e2e else score(Path(a.cases)))
+
+
+if __name__ == "__main__":
+    main()

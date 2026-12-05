@@ -1,0 +1,7 @@
+row,date,category,description,qty,rate,amount
+1,2026-03-11,,Room Rent,3,6000.0,18000
+2,2026-03-11,,Nursing Charges,3,1500.0,4500
+3,2026-03-11,,Consultation,3,1000.0,3000
+4,2026-03-11,,Pharmacy,1,12500.0,12500
+5,2026-03-11,,Blood Test CBC,1,1200.0,1200
+6,2026-03-11,,Admission Kit,1,800.0,800

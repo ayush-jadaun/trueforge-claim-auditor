@@ -1,0 +1,10 @@
+{
+  "status": "ok",
+  "payable": 0,
+  "shortfall": -7000,
+  "action": "none",
+  "flags": [
+    "WAITING_PERIOD",
+    "OVERPAID"
+  ]
+}

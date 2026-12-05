@@ -1,0 +1,10 @@
+{
+  "status": "ok",
+  "payable": 16200,
+  "shortfall": 0,
+  "action": "none",
+  "flags": [
+    "OUT_OF_WINDOW",
+    "OUT_OF_WINDOW"
+  ]
+}

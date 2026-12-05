@@ -1,0 +1,14 @@
+{
+  "status": "ok",
+  "payable": 18000,
+  "shortfall": 6000,
+  "action": "document_request",
+  "flags": [
+    "MISSING_DOCUMENTS"
+  ],
+  "missing_documents": [
+    "discharge_summary",
+    "investigation_reports",
+    "pharmacy_bills"
+  ]
+}

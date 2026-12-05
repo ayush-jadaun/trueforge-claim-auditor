@@ -1,0 +1,25 @@
+{
+  "claim_id": "C11-TOTAL-MISMATCH-STOP",
+  "policy_id": "basic",
+  "patient_age": 45,
+  "sum_insured": 500000,
+  "sum_insured_remaining": 500000,
+  "policy_start_date": "2022-01-01",
+  "admission_date": "2026-03-10",
+  "discharge_date": "2026-03-13",
+  "room_days": 0,
+  "icu_days": 0,
+  "procedure": "other",
+  "is_pre_existing": false,
+  "documents_submitted": [
+    "claim_form",
+    "discharge_summary",
+    "final_bill",
+    "payment_receipt",
+    "investigation_reports",
+    "pharmacy_bills",
+    "id_proof"
+  ],
+  "bill_total_stated": 7000,
+  "insurer_settled_amount": 5000
+}
