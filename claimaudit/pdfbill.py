@@ -1,0 +1,110 @@
+"""PDF hospital bill intake (rubric layout) and a generator for sample/judge PDFs.
+
+Layout: one table with header Date | Description | Qty | Rate | Amount [| Category],
+followed by a line starting with "Total" (or "Grand Total") and the bill total.
+Categories are never chosen by the model: Category column if present, else keyword table.
+"""
+import csv
+import re
+from pathlib import Path
+
+import pdfplumber
+from fpdf import FPDF
+
+from claimaudit.categories import categorise
+from claimaudit.loader import load_bill_rows, parse_date, parse_money
+
+COLS = ["date", "description", "qty", "rate", "amount", "category"]
+TOTAL_RE = re.compile(r"^\s*(?:grand\s+)?total\b[^0-9]*([\d,]+(?:\.\d+)?)", re.I | re.M)
+LINE_RE = re.compile(r"^(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}-\d{2}-\d{2})\s+(.+?)\s+([\d.]+)\s+([\d,]+\.?\d*)\s+([\d,]+\.?\d*)(?:\s+([a-z_]+))?$")
+
+
+def _row(page_no, i, date, desc, qty, rate, amount, category=None):
+    desc = " ".join((desc or "").split())
+    return {"row": i, "date": (date or "").strip(), "description": desc, "qty": parse_money(qty), "rate": parse_money(rate),
+            "amount": parse_money(amount), "category": categorise(desc, category or None),
+            "category_given": (category or "").strip(), "source": f"bill.pdf p.{page_no} table row {i}"}
+
+
+def read_bill_pdf(path) -> dict:
+    rows, lines, text_all = [], [], []
+    with pdfplumber.open(path) as pdf:
+        for p_no, page in enumerate(pdf.pages, 1):
+            text = page.extract_text() or ""
+            text_all.append(text)
+            lines += [{"page": p_no, "line": n, "text": t} for n, t in enumerate(text.splitlines(), 1)]
+            for table in page.extract_tables():
+                header = [(c or "").strip().lower() for c in table[0]]
+                if "description" not in header or "amount" not in header:
+                    continue
+                idx = {c: header.index(c) for c in COLS if c in header}
+                for cells in table[1:]:
+                    get = lambda c: cells[idx[c]] if c in idx else None
+                    if not any(cells) or (get("description") or "").strip().lower().startswith("total"):
+                        continue
+                    rows.append(_row(p_no, len(rows) + 1, get("date"), get("description"), get("qty"), get("rate"),
+                                     get("amount"), get("category")))
+    parsed = bool(rows)
+    if not parsed:  # fallback: plain text lines
+        for ln in lines:
+            m = LINE_RE.match(ln["text"].strip())
+            if m:
+                rows.append(_row(ln["page"], len(rows) + 1, *m.groups()))
+                rows[-1]["source"] = f"bill.pdf p.{ln['page']} line {ln['line']}"
+    totals = TOTAL_RE.findall("\n".join(text_all))
+    return {"rows": rows, "stated_total": parse_money(totals[-1]) if totals else None, "lines": lines, "parsed": parsed or bool(rows)}
+
+
+def validate_rows(rows: list[dict], stated_total: float | None) -> list[dict]:
+    errs = []
+    for r in rows:
+        src = r.get("source", f"row {r.get('row')}")
+        if not r.get("description") or parse_date(r.get("date")) is None or None in (r.get("qty"), r.get("rate"), r.get("amount")):
+            errs.append({"flag": "MISSING_FIELD", "detail": f"row {r.get('row')}: date/description/qty/rate/amount missing or invalid", "source": src})
+            continue
+        if abs(r["qty"] * r["rate"] - r["amount"]) > 1:
+            errs.append({"flag": "LINE_MISMATCH", "detail": f"row {r['row']}: qty x rate != amount", "source": src})
+        if categorise(r["description"], r.get("category_given") or None) is None:
+            errs.append({"flag": "UNCATEGORISED", "detail": f"row {r['row']}: cannot categorise '{r['description']}'", "source": src})
+    if not rows:
+        errs.append({"flag": "MISSING_FIELD", "detail": "no bill rows found in PDF", "source": "bill.pdf"})
+    total = sum(r["amount"] or 0 for r in rows)
+    if stated_total is None:
+        errs.append({"flag": "MISSING_FIELD", "detail": "no 'Total' line found in PDF", "source": "bill.pdf"})
+    elif abs(total - stated_total) > 1:
+        errs.append({"flag": "TOTAL_MISMATCH", "detail": f"rows sum to {total:,.2f} but PDF Total is {stated_total:,.2f}", "source": "bill.pdf Total line"})
+    return errs
+
+
+def save_bill_csv(case_dir, rows: list[dict]) -> Path:
+    path = Path(case_dir) / "bill.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["row", "date", "category", "description", "qty", "rate", "amount", "source"])
+        for r in rows:
+            w.writerow([r["row"], r["date"], r.get("category_given") or r.get("category") or "", r["description"],
+                        r["qty"], r["rate"], r["amount"], r["source"]])
+    return path
+
+
+def make_bill_pdf(csv_path, pdf_path, with_category: bool = True, total_override: float | None = None,
+                  hospital: str = "Demo City Hospital (synthetic)") -> None:
+    errs: list = []
+    rows = load_bill_rows(Path(csv_path), errs)
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 14)
+    pdf.cell(0, 10, hospital + " - Final Bill", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", size=8)
+    head = ["Date", "Description", "Qty", "Rate", "Amount"] + (["Category"] if with_category else [])
+    widths = (22, 70, 12, 26, 28, 32) if with_category else (24, 90, 14, 30, 32)
+    with pdf.table(col_widths=widths, text_align="LEFT") as t:
+        t.row(head)
+        for r in rows:
+            cells = [r["date"].strftime("%d/%m/%Y"), r["description"], f"{r['qty']:g}", f"{r['rate']:.2f}", f"{r['amount']:.2f}"]
+            t.row(cells + ([r["category"] or ""] if with_category else []))
+    total = total_override if total_override is not None else sum(r["amount"] for r in rows)
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.ln(4)
+    pdf.cell(0, 8, f"Total: {total:.2f}", new_x="LMARGIN", new_y="NEXT")
+    pdf.output(str(pdf_path))
