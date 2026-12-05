@@ -15,8 +15,9 @@ from mcp.types import ToolAnnotations
 from claimaudit import pdfbill
 from claimaudit.categories import categorise
 from claimaudit.pipeline import run_case
-from claimaudit.loader import load_case
-from claimaudit.policy import load_policy
+from claimaudit.loader import load_bill_rows, load_case
+from claimaudit.overrides import apply_overrides, save_override, suggest_categories as _suggest
+from claimaudit.policy import CATEGORIES, load_policy
 from claimaudit.card import render_card
 from claimaudit.report import render_markdown, write_audit_json
 
@@ -118,7 +119,7 @@ def read_bill_pdf(case_id: str) -> dict:
         return _bad(case_id)
     if not (d / "bill.pdf").exists():
         return {"error": "this case has no bill.pdf"}
-    out = pdfbill.read_bill_pdf(d / "bill.pdf")
+    out = _parsed_pdf(d)
     problems = pdfbill.validate_rows(out["rows"], out["stated_total"], out.get("error"))
     res = {"rows": out["rows"], "row_count": len(out["rows"]), "rows_total": round(sum(r["amount"] or 0 for r in out["rows"]), 2),
            "pdf_total": out["stated_total"], "problems": problems}
@@ -139,7 +140,7 @@ def save_extracted_bill(case_id: str, rows: list[dict] | None = None) -> dict:
         return {"error": "this case already has bill.csv; no PDF extraction needed"}
     if not (d / "bill.pdf").exists():
         return {"error": "this case has no bill.pdf"}
-    parsed = pdfbill.read_bill_pdf(d / "bill.pdf")
+    parsed = _parsed_pdf(d)
     if rows:
         clean = []
         for i, r in enumerate(rows, 1):
@@ -156,6 +157,52 @@ def save_extracted_bill(case_id: str, rows: list[dict] | None = None) -> dict:
         return {"error": "rows failed validation; nothing saved", "problems": problems}
     path = pdfbill.save_bill_csv(d, rows)
     return {"saved": f"{case_id}/{path.name}", "row_count": len(rows), "total": round(sum(r["amount"] for r in rows), 2)}
+
+
+def _parsed_pdf(d: Path) -> dict:
+    """PDF rows with any human category overrides applied (so validation and saving see them)."""
+    out = pdfbill.read_bill_pdf(d / "bill.pdf")
+    if out["rows"]:
+        apply_overrides(out["rows"], d, [])
+    return out
+
+
+def _raw_rows(d: Path) -> list[dict]:
+    if (d / "bill.csv").exists():
+        return load_bill_rows(d / "bill.csv", [])
+    if (d / "bill.pdf").exists():
+        return pdfbill.read_bill_pdf(d / "bill.pdf")["rows"]
+    return []
+
+
+@mcp.tool(annotations=READ)
+def suggest_categories(case_id: str) -> dict:
+    """For each bill row the keyword table could not categorise, list up to 4 likely categories (best first).
+    Use with ask_user_question: one question per row, options = these categories plus "Stop — I'll fix the bill"."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    rows = [r for r in _raw_rows(d) if r.get("category") is None]
+    return {"rows": [{"row": r["row"], "description": r["description"], "amount": r["amount"], "source": r["source"],
+                      "options": _suggest(r["description"])} for r in rows], "all_categories": list(CATEGORIES)}
+
+
+@mcp.tool(annotations=GATED)
+def set_row_category(case_id: str, row: int, category: str) -> dict:
+    """REQUIRES HUMAN APPROVAL. Record the category the human chose for an UNCATEGORISED bill row (saved in
+    overrides.json and cited as 'set by human'). Only allowed for rows the keyword table could not categorise."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    if category not in CATEGORIES:
+        return {"error": f"'{category}' is not a category; valid: {', '.join(CATEGORIES)}"}
+    raw = {r["row"]: r for r in _raw_rows(d)}
+    if row not in raw:
+        return {"error": f"bill has no row {row}"}
+    if raw[row].get("category") is not None:
+        return {"error": f"row {row} is already categorised as '{raw[row]['category']}'; only uncategorised rows can be set"}
+    save_override(d, row, category)
+    return {"saved": True, "row": row, "category": category, "description": raw[row]["description"], "file": f"{case_id}/overrides.json"}
 
 
 @mcp.tool(annotations=GATED)

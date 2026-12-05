@@ -1,0 +1,11 @@
+{
+  "status": "ok",
+  "payable": 3150,
+  "shortfall": 150,
+  "action": "grievance",
+  "flags": [],
+  "answers": {
+    "Misc hospital service": "other_medical"
+  },
+  "approvals": 2
+}

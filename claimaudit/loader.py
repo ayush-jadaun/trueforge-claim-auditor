@@ -114,8 +114,8 @@ def load_bill_rows(path: Path, errors: list) -> list[dict]:
                 errors.append(_err("MISSING_FIELD", f"row {n}: '{k}' missing or invalid", src))
         row["category"] = categorise(row["description"], r.get("category"))
         if row["category"] is None:
-            errors.append(_err("UNCATEGORISED", f"row {n}: cannot categorise '{row['description']}'"
-                               + (f" (category '{r['category']}' not valid)" if r.get("category") else ""), src))
+            errors.append({**_err("UNCATEGORISED", f"row {n}: cannot categorise '{row['description']}'"
+                               + (f" (category '{r['category']}' not valid)" if r.get("category") else ""), src), "row": n})
         rows.append(row)
     return rows
 
@@ -137,4 +137,7 @@ def load_case(case_dir: Path) -> dict:
             errors.append(_err("NEEDS_EXTRACTION", "bill.pdf must be extracted (read_bill_pdf → save_extracted_bill)", "bill.pdf"))
     else:
         errors.append(_err("MISSING_FIELD", "no bill.csv or bill.pdf in case folder", "case folder"))
+    if rows:
+        from claimaudit.overrides import apply_overrides  # local import: overrides imports policy, which loader must not cycle on
+        apply_overrides(rows, case_dir, errors)
     return {"claim": claim, "rows": rows, "errors": errors, "bill_source": bill_source}

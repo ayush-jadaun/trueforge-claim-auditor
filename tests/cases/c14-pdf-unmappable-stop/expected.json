@@ -3,5 +3,8 @@
   "action": "human_review",
   "flags": [
     "UNCATEGORISED"
-  ]
+  ],
+  "answers": {
+    "": "Stop"
+  }
 }

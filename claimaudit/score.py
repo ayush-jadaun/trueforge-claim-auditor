@@ -22,6 +22,8 @@ def run_pipeline(case_dir: Path) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp) / case_dir.name
         shutil.copytree(case_dir, d)
+        if (d / "overrides.offline.json").exists():  # the scripted human answer (see expected.json "answers")
+            (d / "overrides.offline.json").rename(d / "overrides.json")
         if (d / "bill.pdf").exists() and not (d / "bill.csv").exists():
             parsed = pdfbill.read_bill_pdf(d / "bill.pdf")
             problems = pdfbill.validate_rows(parsed["rows"], parsed["stated_total"])
@@ -86,7 +88,7 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
     passed = 0
     for cid in case_ids:
         shutil.rmtree(live / cid, ignore_errors=True)
-        shutil.copytree(cases_dir / cid, live / cid, ignore=shutil.ignore_patterns("expected.json", "audit.json"))
+        shutil.copytree(cases_dir / cid, live / cid, ignore=shutil.ignore_patterns("expected.json", "audit.json", "overrides.offline.json"))
         sid = tf.sessions.create(agent={"name": "claim-auditor"}).data.id
         turn_input = [{"type": "user.message", "content": [{"type": "text", "text": f"Audit claim {cid}"}]}]
         exp = json.loads((cases_dir / cid / "expected.json").read_text(encoding="utf-8"))
@@ -119,6 +121,10 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
                 break
             approvals += len(pending)
             events = [{"type": "user.tool_approval", "thread_id": t, "tool_call_id": c, "approval": {"status": "allow"}} for t, c in pending]
+            if any(c not in calls for _, c in asks):  # streamed messages arrive as deltas; read the merged ones
+                for ev in tf.sessions.list_turn_events(session_id=sid, turn_id=turn_id, order="asc"):
+                    if ev.type == "model.message" and ev.tool_calls:
+                        calls.update({tc.id: tc.function.arguments for tc in ev.tool_calls})
             for t, c in asks:
                 q, answer = _answer(calls.get(c), exp.get("answers", {}))
                 questions.append(f"{q} -> {answer}")
@@ -134,7 +140,7 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
         else:
             errs = compare(json.loads(audit_file.read_text(encoding="utf-8")), exp)
         # approvals the human should have been asked for: PDF save (if input is valid) + the recommended action
-        want = (exp["action"] in ("grievance", "document_request")) + ((cases_dir / cid / "bill.pdf").exists() and exp["status"] == "ok")
+        want = exp.get("approvals") if "approvals" in exp else (exp["action"] in ("grievance", "document_request")) + ((cases_dir / cid / "bill.pdf").exists() and exp["status"] == "ok")
         if not turn_error and approvals != want:
             errs.append(f"approval requests {approvals} != expected {want}")
         if questions and not exp.get("answers"):

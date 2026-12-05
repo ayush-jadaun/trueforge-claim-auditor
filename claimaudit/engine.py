@@ -6,7 +6,7 @@ Order (fixed): validate -> duplicates -> date window -> waiting periods -> non-p
 """
 from datetime import date, timedelta
 
-STOP_FLAGS = {"MISSING_FIELD", "UNCATEGORISED", "NEEDS_EXTRACTION", "UNKNOWN_POLICY", "TOTAL_MISMATCH", "LINE_MISMATCH"}
+STOP_FLAGS = {"MISSING_FIELD", "UNCATEGORISED", "NEEDS_EXTRACTION", "UNKNOWN_POLICY", "TOTAL_MISMATCH", "LINE_MISMATCH", "BAD_OVERRIDE"}
 PROPORTIONATE = {"nursing", "doctor_fee", "surgeon_fee", "ot_charges", "other_medical"}
 TOL = 1.0
 
@@ -91,7 +91,7 @@ def audit(case: dict, policy: dict | None) -> dict:
     seen, counted = {}, []
     for r in rows:
         line = {"row": r["row"], "description": r["description"], "category": r["category"], "billed": _r(r["amount"]),
-                "admissible": _r(r["amount"]), "deduction": 0.0, "reason": "", "clause": "", "source": r["source"]}
+                "admissible": _r(r["amount"]), "deduction": 0.0, "reason": "", "clause": "", "source": r["source"], "category_source": r.get("category_source", "")}
         key = (r["date"], " ".join(r["description"].lower().split()), r["amount"])
         if key in seen:
             line.update(admissible=0.0, reason=f"duplicate of row {seen[key]}", clause="Duplicate billing is not payable")

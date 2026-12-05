@@ -38,7 +38,7 @@ def render_markdown(res: dict) -> str:
         out += ["", "### Line by line", "| Row | Item | Category | Billed | Admissible | Deducted | Reason | Clause | Source |",
                 "|---|---|---|---|---|---|---|---|---|"]
         for l in res["lines"]:
-            out.append(f"| {l['row']} | {_cell(l['description'])} | {l['category']} | {inr(l['billed'])} | {inr(l['admissible'])} | "
+            out.append(f"| {l['row']} | {_cell(l['description'])} | {l['category']}{' (set by human)' if l.get('category_source') else ''} | {inr(l['billed'])} | {inr(l['admissible'])} | "
                        f"{inr(l['deduction'])} | {l['reason'] or '—'} | {l['clause'] or '—'} | {l['source']} |")
     if res["flags"]:
         out += ["", "### Flags"] + [f"- **{f['flag']}** — {f['detail']} ({f['source']})" for f in res["flags"]]

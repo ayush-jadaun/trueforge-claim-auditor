@@ -85,7 +85,7 @@ CASES = {
         pdf=dict(with_category=False),
         claim=dict(room_days=0, insurer_settled_amount=3000),
         rows=[r("Pharmacy", 3000), r("Misc hospital service", 500)],
-        expected=dict(status="stopped", action="human_review", flags=["UNCATEGORISED"])),
+        expected=dict(status="stopped", action="human_review", flags=["UNCATEGORISED"], answers={"": "Stop"})),
     "c15-duplicate-copied-row-number": dict(
         claim=dict(sum_insured=300000, sum_insured_remaining=300000, discharge_date="2026-03-14", room_days=4, insurer_settled_amount=40000),
         rows=[r("Private Room Rent", 24000, 4), r("Nursing Charges", 4000, 4), r("Surgeon Fee", 20000), r("OT Charges", 10000),
@@ -96,6 +96,12 @@ CASES = {
         claim=dict(room_days=0, icu_days=3, insurer_settled_amount=30000),
         rows=[r("ICU Bed Charges", 36000, 3), r("Nursing Charges", 6000), r("Pharmacy", 8000)],
         expected=dict(status="ok", payable=39600, shortfall=9600, action="grievance", flags=[])),
+    "c17-unknown-item-human-category": dict(
+        claim=dict(room_days=0, insurer_settled_amount=3000),
+        rows=[r("Pharmacy", 3000), r("Misc hospital service", 500)],
+        expected=dict(status="ok", payable=3150, shortfall=150, action="grievance", flags=[],
+                      answers={"Misc hospital service": "other_medical"}, approvals=2),
+        overrides=[{"row": 2, "category": "other_medical", "set_by": "human"}]),
 }
 SAMPLES = {"sample-normal": "c01-normal-plus", "sample-pdf-bill": "c13-pdf-keyword-categories", "sample-missing-docs": "c10-missing-documents"}
 
@@ -116,6 +122,8 @@ def write_case(d: Path, cid: str, spec: dict):
     if spec.get("pdf"):
         make_bill_pdf(csv_path, d / "bill.pdf", with_category=spec["pdf"]["with_category"])
         csv_path.unlink()
+    if spec.get("overrides"):  # offline scorer applies the human's answer the way set_row_category would
+        (d / "overrides.offline.json").write_text(json.dumps(spec["overrides"], indent=2), encoding="utf-8")
     if "expected" in spec:
         (d / "expected.json").write_text(json.dumps(spec["expected"], indent=2), encoding="utf-8")
 

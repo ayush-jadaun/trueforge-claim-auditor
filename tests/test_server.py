@@ -56,6 +56,6 @@ def test_check_documents(env):
 
 def test_gated_tools_annotated_destructive():
     tools = {t.name: t for t in server.mcp._tool_manager.list_tools()}
-    for name in ("save_extracted_bill", "submit_grievance", "send_document_request"):
+    for name in ("save_extracted_bill", "set_row_category", "submit_grievance", "send_document_request"):
         assert tools[name].annotations.destructive_hint is True
     assert tools["audit_claim"].annotations.read_only_hint is True
