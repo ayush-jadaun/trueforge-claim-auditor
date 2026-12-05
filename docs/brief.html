@@ -17,13 +17,15 @@ p,ul{margin:2px 0}ul{padding-left:16px}table{border-collapse:collapse;width:100%
 <li><b>MCP server</b> (Python, streamable HTTP) with 9 tools: read tools (<code>get_claim, get_policy, read_bill_pdf, audit_claim, check_documents, list_cases</code>) and 3 action tools.</li>
 <li><b>Human approval</b>: <code>save_extracted_bill</code>, <code>submit_grievance</code>, <code>send_document_request</code> are listed in <code>require_approval_for_tools</code> by name (and annotated destructive). Actions go to a mock insurer portal / mock email outbox. Action tools re-run the audit and refuse if it does not support the action.</li>
 <li><b>Numbers never come from the model.</b> A deterministic rules engine does all maths in a fixed 12-step order; categories come from a published keyword table, so judges can compute the same answer by hand.</li>
+<li><b>Beyond the audit</b>: rebuts the insurer's settlement letter line by line (agreed / over-deducted / inconsistent letter); escalates a rejected grievance to Bima Bharosa or the Insurance Ombudsman with deadlines from IRDAI's 14-day rule and Ombudsman Rules 14(3)–(5); imports a policy wording PDF where code verifies every rule's quote against the PDF before a human approves it.</li>
+<li><b>TrueForge depth</b>: tool-generated generative-UI cards (numbers can't drift), <code>ask_user_question</code> for unknown bill items and escalation route, a batch agent that fans out one sub-agent per claim with gated tools disabled by config, and an hourly schedule as an inbox watcher.</li>
 <li><b>Safe on bad input</b>: total mismatch, qty×rate errors, unmappable items, missing fields or unknown policy stop the run with flags and no amount; duplicates, out-of-window rows, waiting periods, overpayment and missing documents are flagged.</li>
 </ul>
 
 <h2>Test results</h2>
 <table><tr><th>Suite</th><th>Result</th></tr>
-<tr><td>16 hand-computed cases (<code>python -m claimaudit.score</code>): normal, room-rent proportionate, ICU cap, sub-limit, senior co-pay, SI cap, duplicate, out-of-window, waiting+overpaid, missing documents, total-mismatch stop, 3 PDF cases, copied duplicate row, ICU bed charges</td><td><b>16/16</b></td></tr>
-<tr><td>Unit tests (<code>pytest</code>): engine, loader, PDF intake, MCP server guards</td><td><b>63/63</b></td></tr>
+<tr><td>23 hand-computed cases (<code>python -m claimaudit.score</code>): bill audits incl. PDFs and hard cases, unknown item with human category, 3 settlement letters, 3 escalation outcomes</td><td><b>23/23</b></td></tr>
+<tr><td>Unit tests (<code>pytest</code>): engine, loader, PDF intake, MCP server guards</td><td><b>111/111</b></td></tr>
 <tr><td>End-to-end through TrueForge (<code>--e2e</code>, auto-approve)</td><td><b>10/10</b> (real TrueForge sessions, DeepSeek V4.1 Flash; correct approvals requested: 0 on stop/no-action cases, 1–2 otherwise)</td></tr>
 </table>
 

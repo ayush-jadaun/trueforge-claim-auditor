@@ -132,4 +132,65 @@ Apply these steps in order. Round each line to paisa (2 decimals).
 | Row outside covered dates | Date a row 40 days before admission | Row pays ₹0, flags `OUT_OF_WINDOW` |
 | Room days missing | `room_days: 0` with room rent rows | **Stops**: `MISSING_FIELD` |
 
-The 16 cases in `tests/cases/` cover every row of this table. Run them with `python -m claimaudit.score`.
+The 23 cases in `tests/cases/` cover every row of this table, plus settlement letters (c18–c20), escalation (c21–c23) and a human-chosen category (c17). Run them with `python -m claimaudit.score`.
+
+## 7. Optional: the insurer's settlement letter (line-by-line rebuttal)
+
+Add **`settlement.csv`** with columns `bill_row,description,amount_deducted,reason`. Alternatively, add **`settlement.pdf`** with a table `Bill Row | Description | Deducted | Reason` and a line `Amount Paid: <x>`. Make the PDF with `claimaudit.settlement.make_settlement_pdf`, or see `tests/cases/c19-*`.
+
+- **Which row a line refers to.** `bill_row` refers to the bill row by position. Text such as "Row 3" is read as 3. A blank or `0` means a claim-level deduction, matched by the words in its reason: `co-pay`/`copay`, `sub-limit`, or `sum insured`.
+
+**Hand rules** (the payable and shortfall from §4 do not change):
+1. **Summing.** Several letter lines for the same bill row are added together. `ours` = the policy's deduction for that row (billed − admissible from §4); for a claim-level line, `ours` is our co-pay, sub-limit cut or sum-insured cut. `diff = insurer − ours`.
+2. **Verdict for each line:**
+   - `|diff| ≤ ₹1` → **agreed**
+   - `diff > ₹1` → **over-deducted by diff** (disputed)
+   - `diff < −₹1` → **under-deducted** (noted, not disputed)
+   - the row does not exist in the bill → **row not in bill** + flag `UNKNOWN_ROW` (its amount counts as disputed)
+   - a claim-level reason that matches nothing → `ours = 0` + flag `UNMATCHED_CLAIM_LEVEL`
+3. **Disputed total** = the sum of every over-deducted `diff`, plus row-not-in-bill amounts.
+4. **Flag `LETTER_INCONSISTENT`** if `bill total − Σ amount_deducted` differs from `insurer_settled_amount` by more than ₹1, meaning the letter's own arithmetic is wrong.
+5. **Flag `PAID_MISMATCH`** if the PDF's `Amount Paid` differs from claim.json. claim.json is used.
+
+**Example** (`c19`):
+- The letter also deducts pharmacy ₹7,500 "proportionate" and syringes ₹2,000 "consumables not payable".
+- The policy never reduces pharmacy or consumables, so both lines are **over-deducted**.
+- **Disputed ₹9,500**, which equals the shortfall.
+
+## 8. Optional: escalation after the grievance
+
+Add **`insurer_reply.json`**: `grievance_reference, grievance_date, reply_date (null if no reply), decision (rejected|partial|accepted|none), amount_paid_on_grievance, court_case_pending, as_of`. `as_of` is the date of the check, so the answer is reproducible.
+
+Once this file exists, the audit's next step is **`escalate`**, and a second grievance is refused.
+
+**Hand rules:**
+- `remaining = shortfall − amount_paid_on_grievance`. If ≤ ₹1 → **resolved**. If there is no shortfall → **nothing to escalate**. `accepted` with remaining > ₹1 counts as `partial`.
+- **No reply, fewer than 14 days since the grievance** → **wait**; follow up on grievance date + 14 days. This is IRDAI's 14-day turnaround (Master Circular 2024).
+- **No reply, 14 days or more but less than one month** → **Bima Bharosa** only. The Ombudsman becomes possible from grievance date + 1 month.
+- **No reply after one month, or rejected / partial** → **Ombudsman** (Rule 14(3)) and Bima Bharosa. The deadline is one year from the reply, or from grievance date + 1 month if there was no reply.
+- **Past that one-year deadline** → **late**; only possible if the Ombudsman condones the delay (Rule 14(4)). No action.
+- **`court_case_pending: true`** → **not maintainable** (Rule 14(5)).
+- **Remaining above ₹50,00,000** → the Ombudsman is not eligible (Rule 17(3), as amended 2023); Bima Bharosa is still available.
+- **When both routes are eligible**, the agent asks you which to file. Every filing needs approval.
+
+**Example** (`c21`): the grievance was rejected on 2026-04-10 and the check is made on 2026-04-12, so the result is **ombudsman**, remaining ₹4,100, deadline **2027-04-10**.
+
+## 9. Unknown bill items (human picks the category)
+
+If the only problem is up to 3 rows that no keyword matches, the agent asks you, one question per row, to pick a category. The options are the 4 categories whose keywords share the most words with the description, plus **Stop**.
+
+- **If you pick a category:** after you approve, it is saved to `overrides.json` and the report shows it as "set by human". The audit then follows §4 with that category.
+- **If you pick Stop:** the hard case is handled safely, with no amount.
+
+Rows that already have a category cannot be overridden.
+
+## 10. Policy wording import (demonstration feature)
+
+`Import policy metro-care.pdf` reads a policy wording PDF from `policies/wordings/`. The model drafts the rules, and **code checks that every rule's quote appears word for word in the PDF and contains the rule's number**; anything that fails is rejected. You approve the pack before it is saved, under a new id. It can never overwrite `basic`, `plus` or `senior`.
+
+`cases/sample-policy-pdf` uses the imported `metro-care` policy: a fixed ₹4,000/day room cap and no co-pay under 65. With the c02 bill:
+- the room-rent ratio is 4,000 ÷ 6,000;
+- payable is **₹58,666.67**;
+- the shortfall is **₹18,666.67**.
+
+The scored live run should still use the 3 shipped policies.

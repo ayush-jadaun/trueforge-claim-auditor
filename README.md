@@ -4,6 +4,15 @@ The hospital bill was ₹2.4 lakh and the insurer paid ₹1.6 lakh. **Was that r
 
 All maths is done by a deterministic rules engine exposed as MCP tools. The model orchestrates the steps, explains the result and drafts letters, and it never computes a number.
 
+**What it does**
+- **Audits the claim:** shows a visual card in the TrueForge chat (KPI tiles, a billed-vs-allowed chart, a deductions table) plus the full sourced report.
+- **Rebuts the insurer's settlement letter** line by line: agreed, **over-deducted by ₹X**, under-deducted, or the letter's own arithmetic doesn't add up.
+- **Acts with approval:** files a grievance or a missing-documents request, but only after you approve it in TrueForge.
+- **Escalates when the insurer refuses or stays silent:** Bima Bharosa or the Insurance Ombudsman, with deadlines from IRDAI's 14-day rule and Ombudsman Rules 14(3)/(4)/(5), and the ₹50 lakh limit.
+- **Asks you about bill items it doesn't recognise:** you pick the category from options, and it is cited as "set by human".
+- **Imports a real policy wording PDF:** the model drafts the rules, code verifies that every rule's quote is word for word in the PDF and contains the rule's number, and you approve before it is used.
+- **Batch mode:** a second agent audits all new claims in parallel, using one sub-agent per claim. It can't take actions, and TrueForge enforces that. It can also run on an hourly schedule as an inbox watcher.
+
 ## Input card
 
 The agent takes one claim folder `cases/<case_id>/` containing:
@@ -18,6 +27,9 @@ Full format, hand-calculation rules and hard cases are in **[RUBRIC.md](RUBRIC.m
 - `sample-normal`: CSV bill, underpaid
 - `sample-pdf-bill`: PDF bill, room-rent proportionate deduction
 - `sample-missing-docs`: hard case, documents missing
+- `sample-policy-pdf`: audited against a policy imported from `policies/wordings/metro-care.pdf` (run `Import policy metro-care.pdf` first)
+
+Optional extra inputs in a case folder: `settlement.csv`/`settlement.pdf` (the insurer's deduction sheet) and `insurer_reply.json` (the insurer's answer to the grievance). See RUBRIC §7–§8.
 
 ## Setup (8 commands)
 
@@ -30,8 +42,8 @@ pip install -e .
 cp .env.example .env                                  # then set MODEL_NAME (see step below)
 python -m claimaudit.server                           # terminal 1: MCP tools on http://127.0.0.1:8000/mcp
 OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' npx -y @truefoundry/trueforge@0.188.0   # terminal 2
-python scripts/setup_agent.py                         # registers the MCP connector + creates agent "claim-auditor"
-python -m claimaudit.score                            # runs the 16-case test set and prints the score
+python scripts/setup_agent.py --schedule              # MCP connector + agents claim-auditor and claim-auditor-batch + paused hourly schedule
+python -m claimaudit.score                            # runs the 23-case test set and prints the score
 ```
 
 **Before step 7**, register a model in TrueForge. Either fill the provider keys in `.env` and run `python scripts/setup_models.py`, or add the provider in **Settings → Models** at http://localhost:8790. Then put the model name (for example `azure-foundry/deepseek-v4-1-flash-2`) in `MODEL_NAME`. Every model call goes through TrueForge.
@@ -50,6 +62,12 @@ Notes:
 
 For a judge's new case, put the folder in `cases/` and type `Audit claim <folder name>`. To replay the PDF step on a case that was already extracted, delete its `bill.extracted.csv`.
 
+**Other things to try:**
+- `Import policy metro-care.pdf`, then `Audit claim sample-policy-pdf`.
+- `python scripts/mock_insurer.py sample-normal --decision rejected` (after a grievance), then `The insurer replied to my grievance for claim sample-normal`.
+- In the **claim-auditor-batch** agent: `Audit all new claims`. Or in **Schedules**, open *claim-inbox-watcher* and click **Run now**.
+- To replay any run from the command line, with auto-approval: `python scripts/live_run.py "Audit claim sample-normal"`.
+
 | Tool | What it does | Approval |
 |---|---|---|
 | `list_cases`, `get_claim`, `get_policy`, `check_documents` | Read inputs and policy rules | no |
@@ -58,12 +76,20 @@ For a judge's new case, put the folder in `cases/` and type `Audit claim <folder
 | `save_extracted_bill` | Saves the parsed PDF rows as `bill.extracted.csv` (the PDF stays the source) | **yes** |
 | `submit_grievance` | Mock insurer grievance portal; only allowed when the audit says underpaid | **yes** |
 | `send_document_request` | Mock email to the hospital for missing documents | **yes** |
+| `suggest_categories` / `set_row_category` | Options for an unknown bill item / save the human's choice (`overrides.json`) | no / **yes** |
+| `check_escalation` | Wait, Bima Bharosa or Ombudsman, with rule and deadline, plus a timeline card | no |
+| `file_bima_bharosa_complaint`, `file_ombudsman_complaint` | Mock escalation filings; refused unless eligible | **yes** |
+| `list_policy_wordings`, `read_policy_pdf` | Read a policy wording PDF as numbered lines | no |
+| `save_policy_pack` | Verify every rule's quote against the PDF, then save as a new policy | **yes** |
+| `batch_summary` | Audit several cases; summary card (batch agent) | no |
+
+Gated tools are listed by name in `require_approval_for_tools`. In the batch agent they are in `disable_tools`, so it can only audit.
 
 ## Tests
 
-- `python -m claimaudit.score` runs the 16 cases in `tests/cases/` and prints PASS/FAIL per case and `Score: n/N`. Expected answers were worked out by hand using RUBRIC.md.
+- `python -m claimaudit.score` runs the 23 cases in `tests/cases/` and prints PASS/FAIL per case and `Score: n/N`. Expected answers were worked out by hand using RUBRIC.md.
 - `python -m claimaudit.score --e2e c02-room-rent-proportionate` runs a case through a real TrueForge session, auto-approving gated tools, and checks the result.
-- `pytest` runs the unit tests (engine, loader, PDF intake, MCP server).
+- `pytest` runs the unit tests (engine, loader, PDF intake, settlement rebuttal, cards, overrides, batch, policy import, escalation, MCP server).
 
 ## Models, tools and reuse
 

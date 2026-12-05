@@ -23,7 +23,8 @@ code{font-size:0.9em;background:#e2e8f0;padding:1px 6px;border-radius:4px}.dark 
 <div class="box"><b>2 · Audit</b><code>audit_claim</code><br>Deterministic 12-step engine; every ₹ cites bill row + policy clause</div>
 <div class="box"><b>3 · Explain</b>Model shows the report verbatim and explains the main deductions in plain words</div>
 <div class="box"><b>4 · Act (approval)</b><code>submit_grievance</code> / <code>send_document_request</code> wait for a human in TrueForge</div></div>
-<p style="margin-top:34px">MCP server (9 tools) · TrueForge agent via SDK · gated tools listed by name in <code>require_approval_for_tools</code> · model never computes a number</p></section>
+<p style="margin-top:26px">Then: <b>rebut the insurer's letter</b> line by line → grievance → insurer rejects → <b>Ombudsman / Bima Bharosa</b> with deadlines. Plus <b>policy PDF import</b> (quotes verified by code) and a <b>batch agent</b> with one sub-agent per claim on an hourly schedule.</p>
+<p style="margin-top:6px;font-size:22px">18 MCP tools · 7 approval-gated · generative-UI cards built by the tools · ask_user_question · sub-agents · schedules · model never computes a number</p></section>
 
 <section><h2>Trust and safety</h2><table>
 <tr><th>Situation</th><th>What the agent does</th></tr>
@@ -35,8 +36,8 @@ code{font-size:0.9em;background:#e2e8f0;padding:1px 6px;border-radius:4px}.dark 
 <tr><td>Any send / save</td><td>Waits for TrueForge approval; tool re-checks the audit</td></tr></table></section>
 
 <section><h2>Results</h2><div class="row">
-<div class="box"><b>Test set</b><span style="font-size:60px;font-weight:700">16/16</span><br>hand-computed cases incl. 3 PDF bills and 4 hard cases</div>
-<div class="box"><b>Unit tests</b><span style="font-size:60px;font-weight:700">63/63</span><br>engine, loader, PDF, server guards</div>
+<div class="box"><b>Test set</b><span style="font-size:60px;font-weight:700">23/23</span><br>hand-computed cases: bills, PDFs, hard cases, letters, escalation</div>
+<div class="box"><b>Unit tests</b><span style="font-size:60px;font-weight:700">111/111</span><br>engine, loader, PDF, server guards</div>
 <div class="box"><b>Live agent runs</b><span style="font-size:60px;font-weight:700">10/10</span><br>end-to-end in TrueForge · DeepSeek V4.1 Flash · ≈17k tokens per claim</div></div>
 <p style="margin-top:30px">Judges can compute every answer by hand from <code>RUBRIC.md</code> — totals within ₹1.</p></section>
 
