@@ -181,7 +181,7 @@ def main():
     ap.add_argument("--cases", default="tests/cases")
     ap.add_argument("--e2e", nargs="+", metavar="CASE_ID")
     a = ap.parse_args()
-    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     sys.exit(e2e(a.e2e, Path(a.cases)) if a.e2e else score(Path(a.cases)))
 
 

@@ -34,7 +34,7 @@ def manifest(model: str, connector: str, batch: bool = False) -> T.AgentSpec:
 
 
 def upsert_agent(tf, name: str, desc: str, spec) -> None:
-    existing = [a for a in tf.agents.list(agent_name=name)]
+    existing = [a for a in tf.agents.list(agent_name=name) if a.name == name]  # the server filter matches substrings
     if existing:
         tf.agents.update(agent_id=existing[0].id, manifest=spec, description=desc)
         print(f"updated agent {name}")
