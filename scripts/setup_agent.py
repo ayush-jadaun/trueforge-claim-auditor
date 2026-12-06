@@ -8,6 +8,7 @@ from trueforge_sdk import TrueForge
 from trueforge_sdk import types as T
 
 ROOT = Path(__file__).resolve().parent.parent
+PRELOAD = os.getenv("PRELOAD_TOOLS", "0") == "1"  # default: deferred tool loading (measured: ~17% fewer tokens)
 GATED = ["save_extracted_bill", "set_row_category", "save_policy_pack", "submit_grievance", "send_document_request",
          "file_bima_bharosa_complaint", "file_ombudsman_complaint"]
 
@@ -24,8 +25,8 @@ def load_env():
 
 def manifest(model: str, connector: str, batch: bool = False) -> T.AgentSpec:
     """batch=True: the inbox/batch agent. Every gated tool is disabled, so TrueForge itself guarantees it can only audit."""
-    server = (T.McpServer(name=connector, enable_tools=["@all"], disable_tools=GATED, preload=True) if batch else
-              T.McpServer(name=connector, enable_tools=["@all"], require_approval_for_tools=GATED, preload=True))
+    server = (T.McpServer(name=connector, enable_tools=["@all"], disable_tools=GATED, preload=PRELOAD) if batch else
+              T.McpServer(name=connector, enable_tools=["@all"], require_approval_for_tools=GATED, preload=PRELOAD))
     return T.AgentSpec(
         model=T.FixedModel(type="fixed", name=model, params={"temperature": 0}),
         instructions=(ROOT / "agent" / ("batch_instructions.md" if batch else "instructions.md")).read_text(encoding="utf-8"),

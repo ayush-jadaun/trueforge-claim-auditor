@@ -12,7 +12,7 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from claimaudit import escalation, pdfbill, policy_ingest
+from claimaudit import escalation, guidance, pdfbill, policy_ingest
 from claimaudit.categories import categorise
 from claimaudit.pipeline import run_case
 from claimaudit.loader import load_bill_rows, load_case
@@ -217,7 +217,8 @@ def suggest_categories(case_id: str) -> dict:
         return _bad(case_id)
     rows = [r for r in _raw_rows(d) if r.get("category") is None]
     return {"rows": [{"row": r["row"], "description": r["description"], "amount": r["amount"], "source": r["source"],
-                      "options": _suggest(r["description"])} for r in rows], "all_categories": list(CATEGORIES)}
+                      "options": _suggest(r["description"])} for r in rows], "all_categories": list(CATEGORIES),
+            "next_steps": guidance.UNKNOWN_ITEMS}
 
 
 @mcp.tool(annotations=GATED)
@@ -263,7 +264,8 @@ def read_policy_pdf(file: str) -> dict:
     p = _wording(file)
     if not p:
         return {"error": f"unknown wording '{file}'. Use list_policy_wordings."}
-    return {"file": file, "lines": policy_ingest.read_policy_lines(p), "pack_format": policy_ingest.__doc__}
+    return {"file": file, "lines": policy_ingest.read_policy_lines(p), "pack_format": policy_ingest.__doc__,
+            "next_steps": guidance.POLICY_IMPORT}
 
 
 @mcp.tool(annotations=GATED)
@@ -325,7 +327,7 @@ def check_escalation(case_id: str) -> dict:
     if not d:
         return _bad(case_id)
     e = escalation.check_escalation(d, _run(d))
-    return {**e, "card": render_escalation_card(case_id, e)}
+    return {**e, "card": render_escalation_card(case_id, e), "next_steps": guidance.ESCALATION}
 
 
 def _escalate(case_id: str, route: str, kind: str, prefix: str, text: str) -> dict:
