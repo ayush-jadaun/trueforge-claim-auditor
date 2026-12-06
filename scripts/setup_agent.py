@@ -25,7 +25,8 @@ def load_env():
 
 def manifest(model: str, connector: str, batch: bool = False) -> T.AgentSpec:
     """batch=True: the inbox/batch agent. Every gated tool is disabled, so TrueForge itself guarantees it can only audit."""
-    server = (T.McpServer(name=connector, enable_tools=["@all"], disable_tools=GATED, preload=PRELOAD) if batch else
+    # batch agent stays preloaded, so there is no deferred call_tool path that could route around disable_tools
+    server = (T.McpServer(name=connector, enable_tools=["@all"], disable_tools=GATED, preload=True) if batch else
               T.McpServer(name=connector, enable_tools=["@all"], require_approval_for_tools=GATED, preload=PRELOAD))
     return T.AgentSpec(
         model=T.FixedModel(type="fixed", name=model, params={"temperature": 0}),

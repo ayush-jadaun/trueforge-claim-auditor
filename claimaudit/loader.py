@@ -118,6 +118,9 @@ def load_bill_rows(path: Path, errors: list) -> list[dict]:
     if not table:
         return rows
     cols = map_headers(table[0])  # "Particulars", "Amount (Rs.)", "Units", "Sl. No." ... -> canonical names
+    if "description" not in cols or "amount" not in cols:
+        errors.append(_err("MISSING_FIELD", f"{path.name}: bill columns not recognised (saw {', '.join(h for h in table[0] if h)})", path.name))
+        return rows
     for cells in table[1:]:
         r = {c: (cells[i].strip() if i < len(cells) else "") for c, i in cols.items()}
         if not any(r.get(k) for k in ("date", "description", "qty", "rate", "amount")):

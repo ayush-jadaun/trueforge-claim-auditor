@@ -7,13 +7,15 @@ SYNONYMS = {
                     "service description", "details", "narration", "test name", "treatment"],
     "qty": ["qty", "quantity", "units", "unit", "no of units", "nos", "days", "count"],
     "rate": ["rate", "unit price", "price", "unit rate", "rate per unit", "unit cost", "tariff", "mrp"],
-    "date": ["date", "service date", "bill date", "date of service", "txn date", "transaction date"],
+    "date": ["date", "service date", "bill date", "date of service", "txn date", "transaction date"],  # ranked below
     "category": ["category", "head", "bill head", "type", "group"],
     "row": ["row", "sl no", "s no", "sno", "sr no", "serial no", "no", "line", "line no", "#"],
     "source": ["source"],
 }
 # Amount: when several columns qualify, the more final one wins (net/total over gross)
 AMOUNT_PRIORITY = ["net amount", "total amount", "amount payable", "line total", "net", "total", "amount", "value", "gross amount", "gross"]
+# Date: the date the service was given decides duplicates and the covered window, not the date the bill was printed
+DATE_PRIORITY = ["service date", "date of service", "date", "txn date", "transaction date", "bill date"]
 NOISE = re.compile(r"\b(rs|inr|rupees|in)\b|₹")
 
 
@@ -32,23 +34,26 @@ def canonical(header: str) -> str | None:
 
 def map_headers(headers: list[str]) -> dict[str, int]:
     out: dict[str, int] = {}
-    best_amount = None
+    best = {}
     for i, h in enumerate(headers):
         n, c = _norm(h), canonical(h)
-        if c == "amount":
-            rank = AMOUNT_PRIORITY.index(n)
-            if best_amount is None or rank < best_amount[0]:
-                best_amount = (rank, i)
+        ranking = AMOUNT_PRIORITY if c == "amount" else DATE_PRIORITY if c == "date" else None
+        if ranking:
+            rank = ranking.index(n)
+            if c not in best or rank < best[c][0]:
+                best[c] = (rank, i)
         elif c and c not in out:
             out[c] = i
-    if best_amount:
-        out["amount"] = best_amount[1]
+    out.update({c: i for c, (_, i) in best.items()})
     return out
 
 
 def fix_for(flag: dict) -> str:
     f, d = flag["flag"], flag.get("detail", "")
     if f == "MISSING_FIELD":
+        if "columns not recognised" in d:
+            return ("Name the bill columns with accepted headers: a description column (Description / Particulars / Item / Service) "
+                    "and an amount column (Amount / Net Amount / Total); optional Date, Qty, Rate, Category (RUBRIC.md §1).")
         if "no bill" in d:
             return "Add bill.csv or bill.pdf to the case folder."
         if "room_days" in d or "icu_days" in d:

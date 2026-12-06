@@ -17,7 +17,7 @@ from claimaudit.loader import load_bill_rows, parse_date, parse_money, qty_rate
 
 COLS = ["date", "description", "qty", "rate", "amount", "category"]
 TOTAL_RE = re.compile(r"^[ \t]*(?:grand[ \t]+total|net[ \t]+payable|net[ \t]+amount|total[ \t]+amount|bill[ \t]+amount|"
-                      r"amount[ \t]+payable|total)\b[^0-9\n]*([\d,]+(?:\.\d+)?)", re.I | re.M)
+                      r"amount[ \t]+payable|total)\b[^\n]*?(?<![\d.,])(\d[\d,]*(?:\.\d+)?)(?![\d.,]|\s*%)", re.I | re.M)  # skip "18%"
 TOTAL_ROW = re.compile(r"^(?:sub[ -]?)?(?:grand )?total\b|^net (?:payable|amount)\b|^amount payable\b", re.I)
 LINE_RE = re.compile(r"^(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}-\d{2}-\d{2})\s+(.+?)\s+([\d.]+)\s+([\d,]+\.?\d*)\s+([\d,]+\.?\d*)(?:\s+([a-z_]+))?$")
 

@@ -13,7 +13,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from claimaudit.loader import _read_text, load_bill_rows
+from claimaudit.loader import _read_text, load_bill_rows, parse_money
 from claimaudit.pipeline import run_case
 from claimaudit.policy import load_policy
 
@@ -24,13 +24,14 @@ def _run(est: dict, rows: list[dict], tmp: Path, name: str) -> dict:
     d = tmp / name
     d.mkdir()
     claim = {**est, "claim_id": "ESTIMATE", "insurer_settled_amount": 0, "documents_submitted": list(DOCS_ALL),
-             "bill_total_stated": round(sum(r["amount"] for r in rows), 2)}
+             "bill_total_stated": round(sum(r["amount"] or 0 for r in rows), 2)}
     (d / "claim.json").write_text(json.dumps(claim, default=str), encoding="utf-8")
     with open(d / "bill.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["date", "category", "description", "qty", "rate", "amount", "source"])
         for r in rows:
-            w.writerow([r["date"], r.get("category") or "", r["description"], r["qty"], r["rate"], r["amount"], r["source"]])
+            w.writerow(["" if r[k] is None else r[k] for k in ("date",)] + [r.get("category") or "", r["description"]]
+                       + ["" if r[k] is None else r[k] for k in ("qty", "rate", "amount")] + [r["source"]])
     return run_case(d)
 
 
@@ -41,6 +42,9 @@ def estimate(case_dir) -> dict:
     except (OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
         return {"status": "stopped", "flags": [{"flag": "MISSING_FIELD", "detail": f"estimate.json unreadable: {e}", "source": "estimate.json",
                                                 "fix": "Add a valid estimate.json (see RUBRIC.md §11)."}]}
+    if not isinstance(est, dict):
+        return {"status": "stopped", "flags": [{"flag": "MISSING_FIELD", "detail": "estimate.json must be a JSON object", "source": "estimate.json",
+                                                "fix": "Write estimate.json as an object with the fields in RUBRIC.md §11."}]}
     errors: list = []
     if not (case_dir / "quote.csv").exists():
         return {"status": "stopped", "flags": [{"flag": "MISSING_FIELD", "detail": "no quote.csv", "source": "case folder",
@@ -73,13 +77,19 @@ def estimate(case_dir) -> dict:
         days = float(est.get("room_days") or 0)
         if not cap_cfg:
             out["tips"].append("Your policy has no room-rent limit, so the room you choose does not reduce the cover.")
+        elif "WAITING_PERIOD" in flags:
+            pass  # nothing is covered either way, so room choice changes nothing the insurer pays
         elif room_rows and days:
-            cap = float(cap_cfg["fixed"]) if "fixed" in cap_cfg else float(est["sum_insured"]) * cap_cfg["pct_of_si"] / 100
-            per_day = sum(r["amount"] for r in room_rows) / days
+            si = parse_money(est.get("sum_insured")) or 0
+            cap = float(cap_cfg["fixed"]) if "fixed" in cap_cfg else si * cap_cfg["pct_of_si"] / 100
+            # same room rows the engine counts (RUBRIC §4 step 6): not duplicates, inside the covered window
+            counted = {l["row"] for l in res["lines"] if l["category"] == "room_rent"
+                       and not l["reason"].startswith(("duplicate", "dated"))}
+            per_day = sum(r["amount"] for r in room_rows if r["row"] in counted) / days
             if per_day > cap:
                 eligible = [dict(r) for r in rows]
-                for r in eligible:  # same quote, room rent brought down to the cap
-                    if r["category"] == "room_rent":
+                for r in eligible:  # same quote, payable room rent brought down to the cap
+                    if r["category"] == "room_rent" and r["row"] in counted:
                         r["amount"] = round(r["amount"] * cap / per_day, 2)
                         r["rate"] = round(r["amount"] / r["qty"], 2) if r["qty"] else r["amount"]
                 alt = _run(est, eligible, tmp, "what-if")

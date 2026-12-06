@@ -264,7 +264,7 @@ def read_policy_pdf(file: str) -> dict:
     every rule needs its value plus the verbatim 'quote' it came from."""
     p = _wording(file)
     if not p:
-        return {"error": f"unknown wording '{file}'. Use list_policy_wordings."}
+        return {"error": f"unknown wording '{file}'. Available: {', '.join(sorted(f.name for f in WORDINGS.glob('*.pdf')))}"}
     return {"file": file, "lines": policy_ingest.read_policy_lines(p), "pack_format": policy_ingest.__doc__,
             "next_steps": guidance.POLICY_IMPORT}
 
@@ -370,6 +370,10 @@ def estimate_out_of_pocket(case_id: str) -> dict:
         return {"error": "this case has no estimate.json (see RUBRIC.md §11)"}
     e = estimate.estimate(d)
     slim = {k: v for k, v in e.items() if k != "lines"}
+    if e["status"] != "ok":
+        return {**slim, "card": render_estimate_card(case_id, e),
+                "next_steps": "The estimate cannot be made yet. Output the card exactly as given, list each problem with its fix, and stop "
+                              "(do not call other tools). End with `Result: estimate not possible | Action: none`."}
     return {**slim, "card": render_estimate_card(case_id, e),
             "next_steps": "Output the card exactly as given, then 2-4 plain sentences on the main reasons the insurer would not pay in full "
                           "and the room tip (only figures from this result), then `Result: you would pay <you_pay> | Action: none`."}
