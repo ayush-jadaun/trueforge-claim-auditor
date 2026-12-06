@@ -14,23 +14,23 @@ p,ul{margin:2px 0}ul{padding-left:16px}table{border-collapse:collapse;width:100%
 <h2>How it works on TrueForge</h2>
 <ul>
 <li><b>Agent loop in a TrueForge session</b> (agent <code>claim-auditor</code>, created via <code>trueforge-sdk</code>); turns, tool calls and approvals visible in the TrueForge UI.</li>
-<li><b>MCP server</b> (Python, streamable HTTP) with 18 tools: 11 read tools (audit, PDF and policy reading, letter rebuttal, escalation check, batch summary) and 7 action tools.</li>
+<li><b>MCP server</b> (Python, streamable HTTP) with 19 tools: 12 read tools (audit, PDF and policy reading, letter rebuttal, escalation check, pre-admission estimate, batch summary) and 7 action tools.</li>
 <li><b>Human approval</b>: all 7 action tools (save extracted bill, set category, save policy pack, grievance, document request, Bima Bharosa and Ombudsman filings) are listed by name in <code>require_approval_for_tools</code>; a test fails if any destructive tool is not. Actions go to a mock outbox, and each tool re-checks the audit and refuses if it does not support the action.</li>
 <li><b>Numbers never come from the model.</b> A deterministic rules engine does all maths in a fixed 12-step order; categories come from a published keyword table, so judges can compute the same answer by hand.</li>
-<li><b>Beyond the audit</b>: rebuts the insurer's settlement letter line by line (agreed / over-deducted / inconsistent letter); escalates a rejected grievance to Bima Bharosa or the Insurance Ombudsman with deadlines from IRDAI's 14-day rule and Ombudsman Rules 14(3)–(5); imports a policy wording PDF where code verifies every rule's quote against the PDF before a human approves it.</li>
+<li><b>Beyond the audit</b>: a pre-admission estimate (what you'd pay, and how much a room within your limit saves); rebuts the insurer's settlement letter line by line (agreed / over-deducted / inconsistent letter); escalates a rejected grievance to Bima Bharosa or the Insurance Ombudsman with deadlines from IRDAI's 14-day rule and Ombudsman Rules 14(3)–(5); imports a policy wording PDF where code verifies every rule's quote against the PDF before a human approves it.</li>
 <li><b>TrueForge depth</b>: tool-generated generative-UI cards (numbers can't drift), <code>ask_user_question</code> for unknown bill items and escalation route, a batch agent that fans out one sub-agent per claim with gated tools disabled by config, and an hourly schedule as an inbox watcher.</li>
 <li><b>Safe on bad input</b>: total mismatch, qty×rate errors, unmappable items, missing fields or unknown policy stop the run with flags and no amount; duplicates, out-of-window rows, waiting periods, overpayment and missing documents are flagged.</li>
 </ul>
 
 <h2>Test results</h2>
 <table><tr><th>Suite</th><th>Result</th></tr>
-<tr><td>23 hand-computed cases (<code>python -m claimaudit.score</code>): bill audits incl. PDFs and hard cases, unknown item with human category, 3 settlement letters, 3 escalation outcomes</td><td><b>23/23</b></td></tr>
-<tr><td>Unit tests (<code>pytest</code>): engine, loader, PDF intake, MCP server guards</td><td><b>113/113</b></td></tr>
-<tr><td>End-to-end through TrueForge (<code>--e2e</code>, auto-approve)</td><td><b>23/23</b> (all 23 cases in real TrueForge sessions on DeepSeek V4.1 Flash; each requested exactly the expected approvals: 0 on stop/no-action cases, 1–2 otherwise)</td></tr>
+<tr><td>24 hand-computed cases (<code>python -m claimaudit.score</code>): bills incl. PDFs and hard cases, human-chosen category, 3 settlement letters, 3 escalation outcomes, pre-admission estimate</td><td><b>24/24</b></td></tr>
+<tr><td>Red-team (<code>scripts/redteam.py</code>): generated judge-style bills (synonym headers, shuffled/extra columns, Excel CSVs, multi-page PDFs, Total rows, all hard cases) vs an independent rubric implementation; plus 175 unit tests</td><td><b>1000/1000</b></td></tr>
+<tr><td>End-to-end through TrueForge (<code>--e2e</code>, auto-approve), DeepSeek V4.1 Flash</td><td><b>23/23</b> live, each asking exactly the expected approvals</td></tr>
 </table>
 
 <h2>Models used</h2>
-<p><b>DeepSeek V4.1 Flash</b> (Azure AI Foundry, OpenAI-compatible endpoint) served through TrueForge as <code>azure-foundry/deepseek-v4-1-flash-2</code>, temperature 0. The model only orchestrates tool calls and drafts letters, so a small, cheap model is enough: 19k–52k tokens per run (average ≈31k over 23 live runs; escalation and PDF runs are the longest).</p>
+<p><b>DeepSeek V4.1 Flash</b> (Azure AI Foundry, OpenAI-compatible) served through TrueForge as <code>azure-foundry/deepseek-v4-1-flash-2</code>, temperature 0; the model only orchestrates and drafts. Cost per claim measured over 23 live runs: <b>₹0.72</b> (≈20.2k in / 2.0k out tokens at $0.30/$1.20 per 1M), down from ₹0.94 after deferred tool loading and moving rarely used guidance into the tools (−29% tokens).</p>
 
 <h2>Known limitations</h2>
 <ul>

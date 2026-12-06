@@ -23,8 +23,8 @@ code{font-size:0.9em;background:#e2e8f0;padding:1px 6px;border-radius:4px}.dark 
 <div class="box"><b>2 · Audit</b><code>audit_claim</code><br>Deterministic 12-step engine; every ₹ cites bill row + policy clause</div>
 <div class="box"><b>3 · Explain</b>Model shows the report verbatim and explains the main deductions in plain words</div>
 <div class="box"><b>4 · Act (approval)</b><code>submit_grievance</code> / <code>send_document_request</code> wait for a human in TrueForge</div></div>
-<p style="margin-top:26px">Then: <b>rebut the insurer's letter</b> line by line → grievance → insurer rejects → <b>Ombudsman / Bima Bharosa</b> with deadlines. Plus <b>policy PDF import</b> (quotes verified by code) and a <b>batch agent</b> with one sub-agent per claim on an hourly schedule.</p>
-<p style="margin-top:6px;font-size:22px">18 MCP tools · 7 approval-gated · generative-UI cards built by the tools · ask_user_question · sub-agents · schedules · model never computes a number</p></section>
+<p style="margin-top:26px">Then: <b>rebut the insurer's letter</b> line by line → grievance → insurer rejects → <b>Ombudsman / Bima Bharosa</b> with deadlines. Plus a <b>pre-admission estimate</b> ("pick a room within your limit, save ₹27,300"), <b>policy PDF import</b> (quotes verified by code) and a <b>batch agent</b> with one sub-agent per claim on an hourly schedule.</p>
+<p style="margin-top:6px;font-size:22px">19 MCP tools · 7 approval-gated · generative-UI cards built by the tools · ask_user_question · sub-agents · schedules · model never computes a number</p></section>
 
 <section><h2>Trust and safety</h2><table>
 <tr><th>Situation</th><th>What the agent does</th></tr>
@@ -36,9 +36,9 @@ code{font-size:0.9em;background:#e2e8f0;padding:1px 6px;border-radius:4px}.dark 
 <tr><td>Any send / save</td><td>Waits for TrueForge approval; tool re-checks the audit</td></tr></table></section>
 
 <section><h2>Results</h2><div class="row">
-<div class="box"><b>Test set</b><span style="font-size:60px;font-weight:700">23/23</span><br>hand-computed cases: bills, PDFs, hard cases, letters, escalation</div>
-<div class="box"><b>Unit tests</b><span style="font-size:60px;font-weight:700">113/113</span><br>engine, loader, PDF, server guards</div>
-<div class="box"><b>Live agent runs</b><span style="font-size:60px;font-weight:700">23/23</span><br>live in TrueForge · DeepSeek V4.1 Flash · ≈31k tokens per run</div></div>
+<div class="box"><b>Test set</b><span style="font-size:60px;font-weight:700">24/24</span><br>hand-computed cases: bills, PDFs, hard cases, letters, escalation, estimate</div>
+<div class="box"><b>Red-team</b><span style="font-size:60px;font-weight:700">1000/1000</span><br>generated judge-style bills vs an independent rubric checker</div>
+<div class="box"><b>Live agent runs</b><span style="font-size:60px;font-weight:700">23/23</span><br>live in TrueForge · DeepSeek V4.1 Flash · <b>₹0.72 per claim</b></div></div>
 <p style="margin-top:30px">Judges can compute every answer by hand from <code>RUBRIC.md</code> — totals within ₹1.</p></section>
 
 <section class="dark"><h2>Live demo</h2><p>1 · Judge's case → <code>cases/&lt;id&gt;/</code><br>2 · "Audit claim &lt;id&gt;"<br>3 · Watch the TrueForge session: tool calls → report → <b>approval</b><br>4 · Grievance reference from the mock insurer portal</p>
