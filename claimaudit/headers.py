@@ -76,3 +76,15 @@ def add_fixes(flags: list[dict]) -> list[dict]:
         if fx and not fl.get("fix"):
             fl["fix"] = fx
     return flags
+
+
+SUMMARY = re.compile(r"^(?:sub[ -]?)?(?:grand )?total(?: amount)?|net (?:payable|amount)|amount payable|bill amount|balance(?: due)?$")
+
+
+def is_summary_row(description: str, date_text: str) -> bool:
+    """A 'Total' / 'Net Payable' line (or a bare number) inside the bill table, with no date: not a bill item.
+    Real items such as 'Total Knee Implant' carry a date, so they are kept."""
+    if (date_text or "").strip():
+        return False
+    d = _norm(description).rstrip(":")
+    return not d or bool(SUMMARY.fullmatch(d)) or bool(re.fullmatch(r"[\d ]+", d))

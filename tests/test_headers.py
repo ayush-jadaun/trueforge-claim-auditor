@@ -91,3 +91,20 @@ def test_fix_shown_in_report_and_card(make_case):
     assert "Fix:" in render_markdown(res)
     card = render_card(res)
     assert '"How to fix"' in card and check_openui(card) == []
+
+
+def test_total_row_inside_table_skipped_whatever_column(tmp_path):
+    p = tmp_path / "bill.pdf"
+    rows = [("11/03/2026", d, f"{r:,}", f"{a:,}", q) for d, q, r, a in C02_LINES] + [("", "Total", "78,000", "", "")]
+    _pdf(p, ["Date", "Particulars", "Rate", "Amount", "Qty"], rows, "Total: 78,000")
+    out = pdfbill.read_bill_pdf(p)
+    assert len(out["rows"]) == 7 and pdfbill.validate_rows(out["rows"], out["stated_total"]) == []
+    p2 = tmp_path / "b2.pdf"
+    _pdf(p2, ["Date", "Amount", "Particulars"], [("11/03/2026", f"{a:,}", d) for d, q, r, a in C02_LINES] + [("", "", "78,000.00")], "Total: 78,000")
+    assert len(pdfbill.read_bill_pdf(p2)["rows"]) == 7
+
+
+def test_csv_total_row_skipped(make_case):
+    d = make_case([{"description": "x", "amount": 1}], **{**C02_CLAIM, "bill_total_stated": 78000})
+    _bill(d, ["Date", "Particulars", "Amount"], [("2026-03-11", desc, a) for desc, q, r, a in C02_LINES] + [("", "Grand Total", 78000)])
+    assert run_case(d)["summary"]["payable"]["value"] == 44100.0

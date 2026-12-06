@@ -12,7 +12,7 @@ import pdfplumber
 from fpdf import FPDF
 
 from claimaudit.categories import categorise
-from claimaudit.headers import add_fixes, map_headers
+from claimaudit.headers import add_fixes, is_summary_row, map_headers
 from claimaudit.loader import load_bill_rows, parse_date, parse_money, qty_rate
 
 COLS = ["date", "description", "qty", "rate", "amount", "category"]
@@ -51,8 +51,7 @@ def read_bill_pdf(path) -> dict:
                     continue
                 for cells in body:
                     get = lambda c: cells[idx[c]] if c in idx else None
-                    has_detail = any((get(c) or "").strip() for c in ("date", "qty", "rate"))
-                    if not any(cells) or (TOTAL_ROW.match((get("description") or "").strip()) and not has_detail)                             or not ((get("description") or "").strip() or has_detail):
+                    if not any(cells) or is_summary_row(get("description") or "", get("date") or ""):
                         continue  # blank row, or a "Total"/"Net Payable" row inside the table
                     rows.append(_row(p_no, len(rows) + 1, get("date"), get("description"), get("qty"), get("rate"),
                                      get("amount"), get("category")))
