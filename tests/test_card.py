@@ -53,3 +53,14 @@ def test_checker_catches_problems():
     assert check_openui("```openui\nx = Card([])\n```")  # no root
     assert check_openui('```openui\nroot = Stack([a])\na = Card([])\nb = Card([])\n```')  # b unreferenced
     assert check_openui('```openui\nroot = Stack([a)\na = Card([])\n```')  # unbalanced
+
+
+def test_letter_tab_opens_first_when_present(make_case):
+    d = make_case(C02, **{**C02_CLAIM, "insurer_settled_amount": 34600})
+    _write(d, AGREED + EXTRA)
+    card = render_card(run_pipeline_like(d))
+    assert "tabs = Tabs([t2, t1" in card
+
+
+def run_pipeline_like(d):
+    return run_case(d)

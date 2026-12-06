@@ -152,6 +152,9 @@ def render_card(res: dict) -> str:
         p["t4"] = "TabItem(\"docs\", \"Missing documents\", [docs])"
         p["docs"] = f"TagBlock({arr(q(d) for d in res['missing_documents'])})"
     top.append("tabs")
+    if "t2" in tabs:  # the insurer-letter rebuttal is the headline when there is a letter
+        tabs.remove("t2")
+        tabs.insert(0, "t2")
     p["tabs"] = f"Tabs({arr(tabs)})"
 
     buttons = BUTTONS.get(res["recommended_action"], [])
