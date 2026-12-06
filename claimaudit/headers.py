@@ -1,0 +1,78 @@
+"""Map real-world bill column headers ("Particulars", "Amount (Rs.)", "Units", "Sl. No.") to our canonical names,
+and attach a one-line "how to fix" to every stop flag."""
+import re
+
+SYNONYMS = {
+    "description": ["description", "particulars", "particular", "item", "items", "item description", "service", "services",
+                    "service description", "details", "narration", "test name", "treatment"],
+    "qty": ["qty", "quantity", "units", "unit", "no of units", "nos", "days", "count"],
+    "rate": ["rate", "unit price", "price", "unit rate", "rate per unit", "unit cost", "tariff", "mrp"],
+    "date": ["date", "service date", "bill date", "date of service", "txn date", "transaction date"],
+    "category": ["category", "head", "bill head", "type", "group"],
+    "row": ["row", "sl no", "s no", "sno", "sr no", "serial no", "no", "line", "line no", "#"],
+    "source": ["source"],
+}
+# Amount: when several columns qualify, the more final one wins (net/total over gross)
+AMOUNT_PRIORITY = ["net amount", "total amount", "amount payable", "line total", "net", "total", "amount", "value", "gross amount", "gross"]
+NOISE = re.compile(r"\b(rs|inr|rupees|in)\b|₹")
+
+
+def _norm(h: str) -> str:
+    h = NOISE.sub(" ", str(h or "").lower())
+    h = re.sub(r"[^a-z0-9#]+", " ", h)
+    return " ".join(h.split())
+
+
+def canonical(header: str) -> str | None:
+    n = _norm(header)
+    if n in AMOUNT_PRIORITY:
+        return "amount"
+    return next((canon for canon, names in SYNONYMS.items() if n in names), None)
+
+
+def map_headers(headers: list[str]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    best_amount = None
+    for i, h in enumerate(headers):
+        n, c = _norm(h), canonical(h)
+        if c == "amount":
+            rank = AMOUNT_PRIORITY.index(n)
+            if best_amount is None or rank < best_amount[0]:
+                best_amount = (rank, i)
+        elif c and c not in out:
+            out[c] = i
+    if best_amount:
+        out["amount"] = best_amount[1]
+    return out
+
+
+def fix_for(flag: dict) -> str:
+    f, d = flag["flag"], flag.get("detail", "")
+    if f == "MISSING_FIELD":
+        if "no bill" in d:
+            return "Add bill.csv or bill.pdf to the case folder."
+        if "room_days" in d or "icu_days" in d:
+            return "Set room_days / icu_days in claim.json to the number of days billed for room / ICU."
+        if "discharge_date" in d:
+            return "Check admission_date and discharge_date in claim.json (discharge cannot be before admission)."
+        if "claim.json" in d:
+            return "Fill in that claim.json field with a valid value (see RUBRIC.md §1)."
+        if "Total" in d or "total" in d:
+            return "Add a line 'Total: <amount>' under the bill table."
+        return "Fill in the missing value on that bill row (date, description and amount are required)."
+    return {
+        "UNCATEGORISED": "Add a Category column (room_rent, pharmacy, ...) or use a description with a keyword from RUBRIC.md §1 — or pick the category when the agent asks.",
+        "TOTAL_MISMATCH": "Make the bill total (claim.json bill_total_stated or the PDF 'Total:' line) equal the sum of the amount column, or correct the wrong row.",
+        "LINE_MISMATCH": "Make amount = qty × rate on that row (or leave qty and rate blank if only the amount is known).",
+        "UNKNOWN_POLICY": "Use policy_id basic, plus or senior — or import the policy wording first (Import policy <file>.pdf).",
+        "NEEDS_EXTRACTION": "Ask the agent to audit the claim: it extracts the PDF bill first (you approve the extracted rows).",
+        "BAD_OVERRIDE": "Remove that entry from overrides.json; only rows the keyword table could not categorise can be given a category.",
+    }.get(f, "")
+
+
+def add_fixes(flags: list[dict]) -> list[dict]:
+    for fl in flags:
+        fx = fix_for(fl)
+        if fx and not fl.get("fix"):
+            fl["fix"] = fx
+    return flags

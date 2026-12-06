@@ -41,7 +41,7 @@ def render_markdown(res: dict) -> str:
             out.append(f"| {l['row']} | {_cell(l['description'])} | {l['category']}{' (set by human)' if l.get('category_source') else ''} | {inr(l['billed'])} | {inr(l['admissible'])} | "
                        f"{inr(l['deduction'])} | {l['reason'] or '—'} | {l['clause'] or '—'} | {l['source']} |")
     if res["flags"]:
-        out += ["", "### Flags"] + [f"- **{f['flag']}** — {f['detail']} ({f['source']})" for f in res["flags"]]
+        out += ["", "### Flags"] + [f"- **{f['flag']}** — {f['detail']} ({f['source']})" + (f" — Fix: {f['fix']}" if f.get("fix") else "") for f in res["flags"]]
     rb = res.get("rebuttal")
     if rb:
         out += ["", "### Insurer letter — line by line", "| Bill row | Item | Insurer deducted | Policy allows | Verdict | Insurer's reason | Our basis | Source |",

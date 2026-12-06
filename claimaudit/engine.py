@@ -6,6 +6,8 @@ Order (fixed): validate -> duplicates -> date window -> waiting periods -> non-p
 """
 from datetime import date, timedelta
 
+from claimaudit.headers import add_fixes
+
 STOP_FLAGS = {"MISSING_FIELD", "UNCATEGORISED", "NEEDS_EXTRACTION", "UNKNOWN_POLICY", "TOTAL_MISMATCH", "LINE_MISMATCH", "BAD_OVERRIDE"}
 PROPORTIONATE = {"nursing", "doctor_fee", "surgeon_fee", "ot_charges", "other_medical"}
 TOL = 1.0
@@ -78,7 +80,7 @@ def audit(case: dict, policy: dict | None) -> dict:
     billed = _r(sum(r["amount"] or 0 for r in rows))
     src_billed = f"sum of {len(rows)} bill rows ({case['bill_source'] or 'no bill'})"
     if stop:
-        return {"status": "stopped", "case": claim.get("claim_id"), "flags": stop,
+        return {"status": "stopped", "case": claim.get("claim_id"), "flags": add_fixes(stop),
                 "lines": [], "summary": {"billed": {"value": billed, "source": src_billed}},
                 "missing_documents": [], "recommended_action": "human_review"}
 

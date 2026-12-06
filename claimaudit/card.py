@@ -88,7 +88,7 @@ def render_card(res: dict) -> str:
     if res["status"] == "stopped":
         top.append("problems")
         p["problems"] = "Table([Col(\"Flag\", " + arr(tag(f["flag"], "danger") for f in res["flags"]) + "), Col(\"Detail\", " + \
-            arr(q(f["detail"]) for f in res["flags"]) + "), Col(\"Source\", " + arr(q(f["source"]) for f in res["flags"]) + ")])"
+            arr(q(f["detail"]) for f in res["flags"]) + "), Col(\"Source\", " + arr(q(f["source"]) for f in res["flags"]) + "), Col(\"How to fix\", " + arr(q(f.get("fix", "")) for f in res["flags"]) + ")])"
         p["card"] = f"Card({arr(top)})"
         return p.render()
 

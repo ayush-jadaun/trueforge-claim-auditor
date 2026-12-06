@@ -12,17 +12,20 @@ import pdfplumber
 from fpdf import FPDF
 
 from claimaudit.categories import categorise
-from claimaudit.loader import load_bill_rows, parse_date, parse_money
+from claimaudit.headers import add_fixes, map_headers
+from claimaudit.loader import load_bill_rows, parse_date, parse_money, qty_rate
 
 COLS = ["date", "description", "qty", "rate", "amount", "category"]
-TOTAL_RE = re.compile(r"^[ \t]*(?:grand[ \t]+)?total\b[^0-9\n]*([\d,]+(?:\.\d+)?)", re.I | re.M)
+TOTAL_RE = re.compile(r"^[ \t]*(?:grand[ \t]+total|net[ \t]+payable|net[ \t]+amount|total[ \t]+amount|bill[ \t]+amount|"
+                      r"amount[ \t]+payable|total)\b[^0-9\n]*([\d,]+(?:\.\d+)?)", re.I | re.M)
+TOTAL_ROW = re.compile(r"^(?:sub[ -]?)?(?:grand )?total\b|^net (?:payable|amount)\b|^amount payable\b", re.I)
 LINE_RE = re.compile(r"^(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}-\d{2}-\d{2})\s+(.+?)\s+([\d.]+)\s+([\d,]+\.?\d*)\s+([\d,]+\.?\d*)(?:\s+([a-z_]+))?$")
 
 
 def _row(page_no, i, date, desc, qty, rate, amount, category=None):
     desc = " ".join((desc or "").split())
-    return {"row": i, "date": (date or "").strip(), "description": desc, "qty": parse_money(qty), "rate": parse_money(rate),
-            "amount": parse_money(amount), "category": categorise(desc, category or None),
+    return {"row": i, "date": (date or "").strip(), "description": desc, **qty_rate(qty, rate, amount),
+            "category": categorise(desc, category or None),
             "category_given": (category or "").strip(), "source": f"bill.pdf p.{page_no} table row {i}"}
 
 
@@ -39,17 +42,18 @@ def read_bill_pdf(path) -> dict:
             text_all.append(text)
             lines += [{"page": p_no, "line": n, "text": t} for n, t in enumerate(text.splitlines(), 1)]
             for table in page.extract_tables():
-                header = [(c or "").strip().lower() for c in table[0]]
-                if "description" in header and "amount" in header:
-                    idx, ncols, body = {c: header.index(c) for c in COLS if c in header}, len(header), table[1:]
-                elif idx is not None and len(header) == ncols:
+                cols = map_headers([c or "" for c in table[0]])
+                if "description" in cols and "amount" in cols:
+                    idx, ncols, body = cols, len(table[0]), table[1:]
+                elif idx is not None and len(table[0]) == ncols:
                     body = table  # continuation of the bill table without a repeated header
                 else:
                     continue
                 for cells in body:
                     get = lambda c: cells[idx[c]] if c in idx else None
-                    if not any(cells) or not any((get(c) or "").strip() for c in ("date", "qty", "rate")):
-                        continue  # blank row or a "Total" row inside the table
+                    has_detail = any((get(c) or "").strip() for c in ("date", "qty", "rate"))
+                    if not any(cells) or (TOTAL_ROW.match((get("description") or "").strip()) and not has_detail)                             or not ((get("description") or "").strip() or has_detail):
+                        continue  # blank row, or a "Total"/"Net Payable" row inside the table
                     rows.append(_row(p_no, len(rows) + 1, get("date"), get("description"), get("qty"), get("rate"),
                                      get("amount"), get("category")))
     parsed = bool(rows)
@@ -65,7 +69,8 @@ def read_bill_pdf(path) -> dict:
 
 def validate_rows(rows: list[dict], stated_total: float | None, error: str | None = None) -> list[dict]:
     if error:
-        return [{"flag": "MISSING_FIELD", "detail": error, "source": "bill.pdf"}]
+        return add_fixes([{"flag": "MISSING_FIELD", "detail": error, "source": "bill.pdf",
+                           "fix": "Provide a text PDF (not a scan) with the bill table, or a bill.csv instead."}])
     errs = []
     for r in rows:
         src = r.get("source", f"row {r.get('row')}")
@@ -83,7 +88,7 @@ def validate_rows(rows: list[dict], stated_total: float | None, error: str | Non
         errs.append({"flag": "MISSING_FIELD", "detail": "no 'Total' line found in PDF", "source": "bill.pdf"})
     elif abs(total - stated_total) > 1:
         errs.append({"flag": "TOTAL_MISMATCH", "detail": f"rows sum to {total:,.2f} but PDF Total is {stated_total:,.2f}", "source": "bill.pdf Total line"})
-    return errs
+    return add_fixes(errs)
 
 
 def save_bill_csv(case_dir, rows: list[dict], name: str = "bill.extracted.csv") -> Path:

@@ -27,6 +27,21 @@ A case is a folder `cases/<case_id>/`. The case id may use only letters, digits,
 - **`bill.csv`** with columns `row,date,category,description,qty,rate,amount`. `category` may be left blank. A maximum of 300 rows. Amounts may be written with commas, `₹` or a trailing `/-`. **Rows are numbered by position** (first data row = row 1), whatever the `row` column says; blank rows are ignored.
 - **`bill.pdf`**, a text PDF, not a scan. It contains one table with header `Date | Description | Qty | Rate | Amount` and an optional `Category` column, followed by a line `Total: <amount>`. To make one from a CSV, run `python scripts/make_bill_pdf.py cases/X/bill.csv cases/X/bill.pdf --no-category`, then delete the CSV.
 
+**Column names and layout are flexible.** Columns can be in any order, and extra columns (Sl. No., HSN code, GST, ...) are ignored. Common header names are recognised:
+
+| Meaning | Accepted headers |
+|---|---|
+| description | Description, Particulars, Item, Service, Details, Narration, Test Name, Treatment |
+| amount | Amount, Net Amount, Total, Total Amount, Amount Payable, Line Total, Value, Gross. "Amount (Rs.)" / "(₹)" are fine; when several are present, net/total wins over gross |
+| qty | Qty, Quantity, Units, Nos, Days, Count |
+| rate | Rate, Unit Price, Price, Unit Rate, Tariff, MRP |
+| date | Date, Service Date, Bill Date, Date of Service |
+| category | Category, Head, Bill Head, Type |
+
+**Only an amount column is fine.** A blank qty counts as 1, and a blank rate counts as amount ÷ qty. If a rate is given without a qty, it must equal the amount; otherwise the row is flagged `LINE_MISMATCH`.
+
+**Total lines.** In a PDF, the bill total can be written as `Total`, `Grand Total`, `Net Payable`, `Net Amount`, `Total Amount`, `Bill Amount` or `Amount Payable`, for example `Net Payable: Rs. 78,000/-`. Every stop flag in the report comes with a one-line **Fix:** saying what to change.
+
 **Categories.** The model never decides a category. If the `category` column is filled, it is used as given. It must be one of `room_rent, icu_rent, nursing, doctor_fee, surgeon_fee, ot_charges, pharmacy, consumables, implants, diagnostics, non_payable, other_medical`. If the column is blank, the category comes from this keyword table (`policies/categories.yaml`):
 
 - Matching is case-insensitive.

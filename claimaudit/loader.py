@@ -9,6 +9,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from claimaudit.categories import categorise
+from claimaudit.headers import map_headers
 
 CLAIM_FIELDS = (
     "claim_id", "policy_id", "patient_age", "sum_insured", "sum_insured_remaining", "policy_start_date",
@@ -99,19 +100,32 @@ def _read_text(path: Path) -> str:
         return data.decode("cp1252", errors="replace")  # Excel "CSV" on Windows
 
 
+def qty_rate(qty, rate, amount) -> dict:
+    """Real bills often show only an amount: blank qty -> 1; blank rate -> amount / qty (RUBRIC §1)."""
+    q, r, a = parse_money(qty), parse_money(rate), parse_money(amount)
+    if a is not None:
+        if q is None and not str(qty or "").strip():
+            q = 1.0
+        if r is None and not str(rate or "").strip() and q:
+            r = round(a / q, 2)
+    return {"qty": q, "rate": r, "amount": a}
+
+
 def load_bill_rows(path: Path, errors: list) -> list[dict]:
     """Rows are numbered by position (1 = first data row), so a copied 'row' value can never collide."""
     rows = []
-    reader = csv.DictReader(io.StringIO(_read_text(path)))
-    for r in reader:
-        r = {(k or "").strip().lower(): (v if isinstance(v, str) else "").strip() for k, v in r.items()}
+    table = list(csv.reader(io.StringIO(_read_text(path))))
+    if not table:
+        return rows
+    cols = map_headers(table[0])  # "Particulars", "Amount (Rs.)", "Units", "Sl. No." ... -> canonical names
+    for cells in table[1:]:
+        r = {c: (cells[i].strip() if i < len(cells) else "") for c, i in cols.items()}
         if not any(r.get(k) for k in ("date", "description", "qty", "rate", "amount")):
             continue  # blank / Excel padding row
         n = len(rows) + 1
         src = r.get("source") or f"{path.name} row {n}"
-        row = {"row": n, "description": r.get("description", ""), "source": src,
-               "date": parse_date(r.get("date")), "qty": parse_money(r.get("qty")),
-               "rate": parse_money(r.get("rate")), "amount": parse_money(r.get("amount"))}
+        row = {"row": n, "description": " ".join(r.get("description", "").split()), "source": src,
+               "date": parse_date(r.get("date")), **qty_rate(r.get("qty"), r.get("rate"), r.get("amount"))}
         for k in ("description", "date", "qty", "rate", "amount"):
             if row[k] in (None, ""):
                 errors.append(_err("MISSING_FIELD", f"row {n}: '{k}' missing or invalid", src))
