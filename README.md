@@ -11,7 +11,18 @@ All maths is done by a deterministic rules engine exposed as MCP tools. The mode
 - **Escalates when the insurer refuses or stays silent:** Bima Bharosa or the Insurance Ombudsman, with deadlines from IRDAI's 14-day rule and Ombudsman Rules 14(3)/(4)/(5), and the ₹50 lakh limit.
 - **Asks you about bill items it doesn't recognise:** you pick the category from options, and it is cited as "set by human".
 - **Imports a real policy wording PDF:** the model drafts the rules, code verifies that every rule's quote is word for word in the PDF and contains the rule's number, and you approve before it is used.
+- **Pre-admission estimate:** gives what the insurer would pay and what you would pay for a hospital quote, plus *"choose a room within your limit and save ₹X"*.
 - **Batch mode:** a second agent audits all new claims in parallel, using one sub-agent per claim. It can't take actions, and TrueForge enforces that. It can also run on an hourly schedule as an inbox watcher.
+
+## See it
+
+| Audit card in the TrueForge chat | Insurer letter rebutted line by line |
+|---|---|
+| ![audit card](docs/img/audit-card.png) | ![letter rebuttal](docs/img/letter-rebuttal.png) |
+| **Every action waits for approval** | **Escalation timeline** |
+| ![approval](docs/img/approval.png) | ![escalation](docs/img/escalation.png) |
+| **Pre-admission estimate with room what-if** | **Batch agent (one sub-agent per claim)** |
+| ![estimate](docs/img/estimate.png) | ![batch](docs/img/batch.png) |
 
 ## Input card
 
@@ -43,7 +54,7 @@ cp .env.example .env                                  # then set MODEL_NAME (see
 python -m claimaudit.server                           # terminal 1: MCP tools on http://127.0.0.1:8000/mcp
 OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' npx -y @truefoundry/trueforge@0.188.0   # terminal 2
 python scripts/setup_agent.py --schedule              # MCP connector + agents claim-auditor and claim-auditor-batch + paused hourly schedule
-python -m claimaudit.score                            # runs the 23-case test set and prints the score
+python -m claimaudit.score                            # runs the 24-case test set and prints the score
 ```
 
 **Before step 7**, register a model in TrueForge. Either fill the provider keys in `.env` and run `python scripts/setup_models.py`, or add the provider in **Settings → Models** at http://localhost:8790. Then put the model name (for example `azure-foundry/deepseek-v4-1-flash-2`) in `MODEL_NAME`. Every model call goes through TrueForge.
@@ -86,10 +97,22 @@ For a judge's new case, put the folder in `cases/` and type `Audit claim <folder
 Gated tools are listed by name in `require_approval_for_tools`. In the batch agent they are in `disable_tools`, so it can only audit.
 
 ## Tests
+- `python scripts/redteam.py --n 300` generates judge-style claims and checks the auditor against a **separate implementation of the RUBRIC hand rules**. The generated claims use synonym headers, shuffled and extra columns, Indian number formats, Excel CSV quirks, multi-page PDFs, Total rows and every hard-case type. The latest result is 1,000/1,000 across 5 seeds; a seeded 60-case run is part of `pytest`.
 
-- `python -m claimaudit.score` runs the 23 cases in `tests/cases/` and prints PASS/FAIL per case and `Score: n/N`. Expected answers were worked out by hand using RUBRIC.md.
+- `python -m claimaudit.score` runs the 24 cases in `tests/cases/` and prints PASS/FAIL per case and `Score: n/N`. Expected answers were worked out by hand using RUBRIC.md.
 - `python -m claimaudit.score --e2e c02-room-rent-proportionate` runs a case through a real TrueForge session, auto-approving gated tools, and checks the result.
 - `pytest` runs the unit tests (engine, loader, PDF intake, settlement rebuttal, cards, overrides, batch, policy import, escalation, MCP server).
+
+## Demo
+- `python scripts/demo_setup.py` is the pre-demo go/no-go. It checks TrueForge, the MCP server, the model, both agents' approval config and the offline test set, and resets the run state.
+- The timed 6-minute script is in [docs/demo-script.md](docs/demo-script.md).
+
+## Cost
+On DeepSeek V4.1 Flash on Azure ($0.30 / $1.20 per million input/output tokens), averaged over 23 live runs:
+- **Before:** about 29.5k input + 1.8k output tokens per run, **₹0.94** per claim.
+- **After v3:** about 20.2k input + 2.0k output tokens per run, **₹0.72** per claim (−23%).
+
+The saving comes from deferred tool loading, and from moving rarely used guidance out of the instructions and into the tools that need it. The maths runs in code, so a small model is enough.
 
 ## Models, tools and reuse
 
