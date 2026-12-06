@@ -97,7 +97,7 @@ For a judge's new case, put the folder in `cases/` and type `Audit claim <folder
 Gated tools are listed by name in `require_approval_for_tools`. In the batch agent they are in `disable_tools`, so it can only audit.
 
 ## Tests
-- `python scripts/redteam.py --n 300` generates judge-style claims and checks the auditor against a **separate implementation of the RUBRIC hand rules**. The generated claims use synonym headers, shuffled and extra columns, Indian number formats, Excel CSV quirks, multi-page PDFs, Total rows and every hard-case type. The latest result is 1,000/1,000 across 5 seeds; a seeded 60-case run is part of `pytest`.
+- `python scripts/redteam.py --n 300` generates judge-style claims and checks the auditor against a **separate implementation of the RUBRIC hand rules**. The generated claims use synonym headers, shuffled and extra columns (including Type, MRP and Unit), rate-only and amount-only bills, a printed bill date next to the service date, Indian number formats, Excel CSV quirks, multi-page PDFs, Total rows, the imported fixed-cap policy, pre-admission estimates (with the room what-if) and every hard-case type. The latest result is 1,000/1,000 across 5 seeds; a seeded 60-case run is part of `pytest`.
 
 - `python -m claimaudit.score` runs the 24 cases in `tests/cases/` and prints PASS/FAIL per case and `Score: n/N`. Expected answers were worked out by hand using RUBRIC.md.
 - `python -m claimaudit.score --e2e c02-room-rent-proportionate` runs a case through a real TrueForge session, auto-approving gated tools, and checks the result.

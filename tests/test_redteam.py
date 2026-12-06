@@ -26,14 +26,19 @@ def test_harness_covers_formats_and_hard_cases():
     import tempfile
     root = Path(tempfile.mkdtemp())
     pols = {p: yaml.safe_load((ROOT / "policies" / f"{p}.yaml").read_text(encoding="utf-8")) for p in ("basic", "plus", "senior")}
-    for i in range(120):
+    pids = set()
+    for i in range(160):
         c = redteam.gen_case(rng, i)
-        fmts.add(redteam.write_case(c, root / f"x{i}", rng))
+        fmts.add(redteam.write_case(c, root / f"x{i}", rng)[0])
+        pids.add(c["claim"]["policy_id"])
         hards.add(c["hard"])
+        if c["claim"]["policy_id"] == "metro-care":
+            continue
         want = redteam.reference(c["claim"], c["rows"], pols[c["claim"]["policy_id"]])
         statuses.add((want["status"], want["action"]))
-    assert {"pdf amount_only=False", "csv amount_only=False", "csv amount_only=True"} <= fmts
-    assert {"duplicate", "total_mismatch", "missing_date", "unknown_item", "line_mismatch", None} <= hards
+    assert {"pdf full", "csv full", "csv amount_only", "csv rate_only"} <= fmts
+    assert {"duplicate", "total_mismatch", "missing_date", "unknown_item", "line_mismatch", "dateless_code", None} <= hards
+    assert "metro-care" in pids
     assert {("stopped", "human_review"), ("ok", "grievance"), ("ok", "none"), ("ok", "document_request")} <= statuses
 
 
@@ -70,3 +75,17 @@ def test_harness_catches_a_planted_engine_bug(monkeypatch):
     monkeypatch.setattr(engine, "PROPORTIONATE", {"doctor_fee", "surgeon_fee", "ot_charges", "other_medical"})  # forgot nursing
     ok, failures = redteam.run(60, seed=11)
     assert failures, "harness did not notice nursing escaping the proportionate deduction"
+
+
+def test_harness_catches_a_planted_estimator_bug(monkeypatch):
+    from claimaudit import estimate as est
+    real, quoted = est._run, {}
+
+    def what_if_forgets_to_lower_the_room(e, rows, tmp, name):
+        if name == "quote":
+            quoted["rows"] = rows
+        return real(e, quoted["rows"] if name == "what-if" else rows, tmp, name)
+
+    monkeypatch.setattr(est, "_run", what_if_forgets_to_lower_the_room)
+    ok, failures = redteam.run(120, seed=11)
+    assert any("what-if" in " ".join(f[3]) for f in failures), "harness missed a broken room what-if"

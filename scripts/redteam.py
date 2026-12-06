@@ -122,12 +122,13 @@ POOL = {
     "non_payable": ["Admission Kit", "Toiletries", "Food for Attendant"],
     "other_medical": ["Physiotherapy", "Oxygen Charges", "Ambulance"],
 }
-HEADERS = {"date": ["Date", "Service Date", "Bill Date", "Date of Service"],
+HEADERS = {"date": ["Date", "Service Date", "Date of Service"],
            "desc": ["Description", "Particulars", "Item", "Service", "Details"],
            "qty": ["Qty", "Quantity", "Units", "Nos"],
            "rate": ["Rate", "Unit Price", "Price", "Rate (Rs.)"],
            "amount": ["Amount", "Amount (Rs.)", "Net Amount", "Total", "Amount (₹)"]}
-EXTRA = [("Sl. No.", lambda i, r: str(i)), ("HSN Code", lambda i, r: "9993"), ("GST %", lambda i, r: "0")]
+EXTRA = [("Sl. No.", lambda i, r: str(i)), ("HSN Code", lambda i, r: "9993"), ("GST %", lambda i, r: "0"),
+         ("Type", lambda i, r: "IPD"), ("MRP", lambda i, r: f"{r['rate'] * 1.1:.2f}"), ("Unit", lambda i, r: "Nos")]
 TOTAL_LINES = ["Total: {t}", "Grand Total: Rs. {t}", "Net Payable: Rs. {t}/-", "Total Amount {t}"]
 
 
@@ -145,7 +146,7 @@ def _date(d: date, style: int) -> str:
 
 
 def gen_case(rng: random.Random, i: int) -> dict:
-    pid = rng.choice(["basic", "plus", "senior"])
+    pid = rng.choice(["basic", "plus", "senior", "metro-care"])  # metro-care: imported wording, fixed Rs 4,000/day room cap
     si = rng.choice([200000, 300000, 500000, 750000, 1000000])
     adm = date(2026, 3, 10) + timedelta(days=rng.randint(-20, 20))
     days = rng.randint(1, 6)
@@ -173,7 +174,7 @@ def gen_case(rng: random.Random, i: int) -> dict:
         r["amount"] = float(r["qty"] * r["rate"])
         off = rng.choice([0] * 8 + [-35, 70]) if r["category"] not in ("room_rent", "icu_rent") else 0
         r["date"] = adm + timedelta(days=rng.randint(0, days)) + timedelta(days=off)
-    hard = rng.choice([None] * 6 + ["duplicate", "total_mismatch", "missing_date", "unknown_item", "line_mismatch"])
+    hard = rng.choice([None] * 6 + ["duplicate", "total_mismatch", "missing_date", "unknown_item", "line_mismatch", "dateless_code"])
     if hard == "duplicate":
         rows.append(dict(rows[-1]))
     elif hard == "unknown_item":
@@ -181,6 +182,8 @@ def gen_case(rng: random.Random, i: int) -> dict:
                      "date": adm})
     elif hard == "missing_date":
         rows[rng.randrange(len(rows))]["date"] = None
+    elif hard == "dateless_code":  # a bare test code with no date: must be flagged by row, not dropped
+        rows.append({"category": None, "desc": "80053", "qty": 1, "rate": 500.0, "amount": 500.0, "date": None})
     elif hard == "line_mismatch":
         rows[-1]["amount"] += 300
     total = sum(r["amount"] for r in rows if r["amount"] is not None)
@@ -189,13 +192,17 @@ def gen_case(rng: random.Random, i: int) -> dict:
     return {"claim": claim, "rows": rows, "hard": hard}
 
 
-def write_case(case: dict, d: Path, rng: random.Random) -> str:
-    """Write in a random judge-style format. Returns a short description of the format."""
+def write_case(case: dict, d: Path, rng: random.Random) -> tuple[str, list]:
+    """Write in a random judge-style format. Returns (format description, rows as the bill shows them)."""
     d.mkdir(parents=True, exist_ok=True)
     claim = {k: (v.isoformat() if isinstance(v, date) else v) for k, v in case["claim"].items()}
     (d / "claim.json").write_text(json.dumps(claim, indent=2), encoding="utf-8")
-    amount_only = rng.random() < 0.25 and case["hard"] != "line_mismatch"  # judge bill with only an amount column (qty -> 1, rate -> amount)
-    cols = ["date", "desc"] + ([] if amount_only else ["qty", "rate"]) + ["amount"]
+    mode = rng.choice(["full"] * 6 + ["amount_only"] * 2 + ["rate_only"])
+    if mode == "amount_only" and case["hard"] == "line_mismatch":
+        mode = "full"  # with no qty/rate shown there is nothing to mismatch
+    amount_only = mode == "amount_only"
+    cols = ["date", "desc"] + {"full": ["qty", "rate"], "amount_only": [], "rate_only": ["rate"]}[mode] + ["amount"]
+    shown = [dict(r, qty=1, rate=r["rate"]) if mode == "rate_only" else dict(r) for r in case["rows"]]  # rate_only: qty counts as 1
     rng.shuffle(cols)
     extras = rng.sample(EXTRA, rng.randint(0, 2))
     names = {c: rng.choice(HEADERS[c]) for c in cols}
@@ -208,6 +215,10 @@ def write_case(case: dict, d: Path, rng: random.Random) -> str:
             return r["desc"]
         v = r[c]
         return _money(float(v), mstyle) if c != "qty" else f"{v:g}"
+    if rng.random() < 0.2:  # a printed bill date next to the service date: the service date must win
+        bill_date = case["claim"]["discharge_date"]
+        extras = extras + [("Bill Date", lambda i, r: _date(bill_date, dstyle))]
+        names["date"] = rng.choice(["Service Date", "Date of Service"])
     header = [n for n, _ in extras] + [names[c] for c in cols]
     body = [[f(i, r) for _, f in extras] + [cell(r, c, i) for c in cols] for i, r in enumerate(case["rows"], 1)]
     if rng.random() < 0.3:  # PDF bill
@@ -224,14 +235,14 @@ def write_case(case: dict, d: Path, rng: random.Random) -> str:
                        for h in header])
         pdf.cell(0, 8, rng.choice(TOTAL_LINES).format(t=_money(case["claim"]["bill_total_stated"], 1)))
         pdf.output(str(d / "bill.pdf"))
-        return f"pdf amount_only={amount_only}"
+        return f"pdf {mode}", shown
     out = io.StringIO()
     w = csv.writer(out, lineterminator=rng.choice(["\n", "\r\n"]))
     w.writerow(header)
     w.writerows(body)
     text = out.getvalue() + (",,,,\n,,,,\n" if rng.random() < 0.3 else "")
     (d / "bill.csv").write_bytes(text.encode("utf-8-sig" if rng.random() < 0.4 else "utf-8"))
-    return f"csv amount_only={amount_only}"
+    return f"csv {mode}", shown
 
 
 def run_auditor(d: Path) -> dict:
@@ -267,19 +278,101 @@ def compare(got: dict, want: dict) -> list[str]:
     return errs
 
 
+def write_estimate(case: dict, d: Path) -> None:
+    d.mkdir(parents=True, exist_ok=True)
+    est = {k: (v.isoformat() if isinstance(v, date) else v) for k, v in case["claim"].items()
+           if k not in ("claim_id", "bill_total_stated", "insurer_settled_amount", "documents_submitted")}
+    (d / "estimate.json").write_text(json.dumps(est, indent=2), encoding="utf-8")
+    with open(d / "quote.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["date", "description", "qty", "rate", "amount"])
+        for r in case["rows"]:
+            w.writerow([r["date"].isoformat() if r["date"] else "", r["desc"], f"{r['qty']:g}", r["rate"], r["amount"]])
+
+
+def reference_estimate(claim: dict, rows: list[dict], policy: dict) -> dict:
+    """RUBRIC §11 by hand: payable with insurer paid 0; what-if lowers each counted room row's per-day rate to the cap."""
+    c = dict(claim, insurer_settled_amount=0.0, documents_submitted=DOCS, bill_total_stated=sum(r["amount"] for r in rows))
+    base = reference(c, rows, policy)
+    if base["status"] != "ok":
+        return {"status": "stopped"}
+    total = c["bill_total_stated"]
+    out = {"status": "ok", "insurer_covers": base["payable"], "you_pay": round(total - base["payable"], 2), "saving": None}
+    cap_cfg, days = policy.get("room_cap"), claim["room_days"]
+    if not cap_cfg or "WAITING_PERIOD" in base["flags"] or not days:
+        return out
+    lo = claim["admission_date"] - timedelta(days=policy["window"]["pre_days"])
+    hi = claim["discharge_date"] + timedelta(days=policy["window"]["post_days"])
+    seen, counted = set(), set()
+    for i, r in enumerate(rows):
+        key = (r["date"], " ".join(r["desc"].lower().split()), r["amount"])
+        if key in seen:
+            continue
+        seen.add(key)
+        if r["category"] == "room_rent" and lo <= r["date"] <= hi:
+            counted.add(i)
+    cap = cap_cfg["fixed"] if "fixed" in cap_cfg else claim["sum_insured"] * cap_cfg["pct_of_si"] / 100
+    per_day = sum(rows[i]["amount"] for i in counted) / days
+    if per_day <= cap:
+        return out
+    alt = []
+    for i, r in enumerate(rows):
+        r = dict(r)
+        if i in counted:
+            row_days = r["qty"] if r["qty"] > 1 else days
+            if r["amount"] / row_days > cap:
+                r["amount"] = round(cap * row_days, 2)
+                r["rate"] = round(r["amount"] / r["qty"], 2)
+        alt.append(r)
+    c2 = dict(c, bill_total_stated=sum(r["amount"] for r in alt))
+    a = reference(c2, alt, policy)
+    out["saving"] = round(out["you_pay"] - round(c2["bill_total_stated"] - a["payable"], 2), 2)
+    return out
+
+
+def compare_estimate(case: dict, policy: dict, d: Path) -> list[str]:
+    from claimaudit.estimate import estimate
+    got, want = estimate(d), reference_estimate(case["claim"], case["rows"], policy)
+    if got["status"] != want["status"]:
+        return [f"estimate status {got['status']} != {want['status']}"]
+    if want["status"] != "ok":
+        return []
+    errs = [f"{k} {got[k]} != {want[k]}" for k in ("insurer_covers", "you_pay") if abs(got[k] - want[k]) > 1]
+    g = (got.get("what_if") or {}).get("saving")
+    if (g is None) != (want["saving"] is None) or (g is not None and abs(g - want["saving"]) > 1):
+        errs.append(f"what-if saving {g} != {want['saving']}")
+    return errs
+
+
 def run(n: int, seed: int, keep: Path | None = None) -> tuple[int, list]:
     rng = random.Random(seed)
     policies = {p: yaml.safe_load((ROOT / "policies" / f"{p}.yaml").read_text(encoding="utf-8")) for p in ("basic", "plus", "senior")}
     root = Path(keep) if keep else Path(tempfile.mkdtemp(prefix="redteam-"))
+    # the imported policy, as save_policy_pack would write it after verification + approval
+    import claimaudit.policy as pol
+    from claimaudit import policy_ingest as pi
+    custom = root / "_custom"
+    custom.mkdir(parents=True, exist_ok=True)
+    policies["metro-care"] = pi.to_policy("metro-care", pi.reference_pack(pi.METRO_CARE), "metro-care.pdf")
+    (custom / "metro-care.yaml").write_text(yaml.safe_dump(policies["metro-care"], sort_keys=False, allow_unicode=True), encoding="utf-8")
+    saved_custom, pol.CUSTOM_DIR = pol.CUSTOM_DIR, custom
     failures = []
-    for i in range(n):
-        case = gen_case(rng, i)
-        d = root / f"rt-{i:04d}"
-        fmt = write_case(case, d, rng)
-        want = reference(case["claim"], case["rows"], policies.get(case["claim"]["policy_id"]))
-        errs = compare(run_auditor(d), want)
-        if errs:
-            failures.append((d.name, fmt, case["hard"], errs))
+    try:
+        for i in range(n):
+            case = gen_case(rng, i)
+            d = root / f"rt-{i:04d}"
+            policy = policies.get(case["claim"]["policy_id"])
+            if rng.random() < 0.15 and case["hard"] in (None, "duplicate", "unknown_item"):  # pre-admission estimate
+                write_estimate(case, d)
+                errs = compare_estimate(case, policy, d)
+                fmt = "estimate"
+            else:
+                fmt, shown = write_case(case, d, rng)
+                errs = compare(run_auditor(d), reference(case["claim"], shown, policy))
+            if errs:
+                failures.append((d.name, fmt, case["hard"], errs))
+    finally:
+        pol.CUSTOM_DIR = saved_custom
     if not keep:
         shutil.rmtree(root, ignore_errors=True)
     return n - len(failures), failures
