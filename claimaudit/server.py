@@ -12,13 +12,13 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from claimaudit import escalation, guidance, pdfbill, policy_ingest
+from claimaudit import escalation, estimate, guidance, pdfbill, policy_ingest
 from claimaudit.categories import categorise
 from claimaudit.pipeline import run_case
 from claimaudit.loader import load_bill_rows, load_case
 from claimaudit.overrides import apply_overrides, save_override, suggest_categories as _suggest
 from claimaudit.policy import CATEGORIES, load_policy
-from claimaudit.card import render_batch_card, render_card, render_escalation_card
+from claimaudit.card import render_batch_card, render_card, render_escalation_card, render_estimate_card
 from claimaudit.report import render_markdown, write_audit_json
 
 mcp = MCPServer("claim-auditor", instructions="Health insurance claim audit tools. All money figures come from these tools.")
@@ -59,7 +59,8 @@ def list_cases() -> list[dict]:
     """List claim case folders, which bill format each has, and whether it is already audited
     (audited = audit.json is newer than every input file; 'Audit all new claims' means audited is false)."""
     root = _cases_dir()
-    return [{"case_id": d.name, "bill": "csv" if (d / "bill.csv").exists() else "pdf" if (d / "bill.pdf").exists() else "missing",
+    return [{"case_id": d.name, "bill": "csv" if (d / "bill.csv").exists() else "pdf" if (d / "bill.pdf").exists()
+             else "estimate (quote.csv)" if (d / "estimate.json").exists() else "missing",
              "audited": _audited(d)}
             for d in sorted(root.iterdir()) if d.is_dir() and _case_dir(d.name)] if root.exists() else []
 
@@ -355,6 +356,23 @@ def file_ombudsman_complaint(case_id: str, text: str) -> dict:
     """REQUIRES HUMAN APPROVAL. File a complaint with the Insurance Ombudsman (mock), following the Annexure VI-A
     headings. Only allowed when check_escalation says the Ombudsman is eligible."""
     return _escalate(case_id, escalation.OMB, "ombudsman", "OMB", text)
+
+
+@mcp.tool(annotations=READ)
+def estimate_out_of_pocket(case_id: str) -> dict:
+    """Before admission: from estimate.json + quote.csv, how much of the hospital quote the insurer would pay, how much
+    the person would pay, and (if a room-rent limit applies) how much a room within the limit would save. All figures are
+    engine re-runs. Returns a ready-made openui `card` (paste verbatim). Takes no action."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    if not (d / "estimate.json").exists():
+        return {"error": "this case has no estimate.json (see RUBRIC.md §11)"}
+    e = estimate.estimate(d)
+    slim = {k: v for k, v in e.items() if k != "lines"}
+    return {**slim, "card": render_estimate_card(case_id, e),
+            "next_steps": "Output the card exactly as given, then 2-4 plain sentences on the main reasons the insurer would not pay in full "
+                          "and the room tip (only figures from this result), then `Result: you would pay <you_pay> | Action: none`."}
 
 
 def main():

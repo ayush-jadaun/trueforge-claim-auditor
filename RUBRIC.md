@@ -209,3 +209,18 @@ Rows that already have a category cannot be overridden: a hand-written or out-of
 - the shortfall is **₹18,666.67**.
 
 The scored live run should still use the 3 shipped policies.
+
+## 11. Pre-admission estimate (before going into hospital)
+
+The case folder holds **`estimate.json`** and **`quote.csv`**, and you ask the agent `Estimate before admission <case_id>`.
+- **`estimate.json`** uses the claim.json fields from §1, minus the settlement fields: `policy_id, patient_age, sum_insured, sum_insured_remaining, policy_start_date, admission_date, discharge_date, room_days, icu_days, procedure, is_pre_existing`.
+- **`quote.csv`** is the hospital's estimate, in the same format as `bill.csv`.
+
+**Hand rules:**
+- **Insurer would pay** = the §4 payable for the quote, as if the insurer had paid nothing. **You would pay** = quote total − insurer would pay.
+- **What-if room.** This applies only when the policy has a room-rent limit and the quoted room costs more per day than that limit. Lower the room-rent rows to exactly the limit and keep every other line the same. Then re-apply §4: the room ratio becomes 1, so there is no proportionate cut. **Saving** = you would pay (as quoted) − you would pay (room within limit).
+- A waiting period, sub-limit or co-pay is shown as a warning or tip.
+
+**Example** (`tests/cases/c24`, the c02 quote, basic policy, sum insured ₹3,00,000, room ₹6,000/day for 4 days):
+- **As quoted:** the insurer would pay **₹44,100**, and you would pay **₹33,900**.
+- **Room at ₹3,000/day:** the quote is ₹66,000, with no proportionate cut and 10% co-pay. The insurer would pay ₹59,400 and you would pay ₹6,600, a **saving of ₹27,300**.

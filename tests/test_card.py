@@ -41,8 +41,10 @@ def test_quotes_and_newlines_escaped(make_case):
 def test_every_test_case_card_is_valid_and_small(tmp_path):
     import shutil
     from claimaudit.score import run_pipeline  # handles PDF extraction like the agent
+    from claimaudit.card import render_estimate_card
     for d in sorted(CASES.iterdir()):
-        card = render_card(run_pipeline(d))
+        res = run_pipeline(d)
+        card = render_estimate_card(d.name, res["estimate"]) if "estimate" in res else render_card(res)
         assert check_openui(card) == [], d.name
         assert len(card) < 8000, (d.name, len(card))
 

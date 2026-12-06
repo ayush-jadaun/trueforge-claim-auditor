@@ -23,6 +23,11 @@ def run_pipeline(case_dir: Path) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp) / case_dir.name
         shutil.copytree(case_dir, d)
+        if (d / "estimate.json").exists():
+            from claimaudit.estimate import estimate
+            est = estimate(d)
+            return {"status": est["status"], "recommended_action": "none" if est["status"] == "ok" else "human_review",
+                    "flags": est.get("flags", []) if est["status"] != "ok" else [], "summary": {}, "missing_documents": [], "estimate": est}
         if (d / "overrides.offline.json").exists():  # the scripted human answer (see expected.json "answers")
             (d / "overrides.offline.json").rename(d / "overrides.json")
         if (d / "bill.pdf").exists() and not (d / "bill.csv").exists():
@@ -71,6 +76,13 @@ def compare(res: dict, exp: dict) -> list[str]:
             omb = next((r for r in e.get("routes", []) if r["name"] == "Insurance Ombudsman"), {})
             if omb.get("deadline") != want["deadline"]:
                 errs.append(f"ombudsman deadline {omb.get('deadline')} != {want['deadline']}")
+    if "estimate" in exp:
+        e, want = res.get("estimate") or {}, exp["estimate"]
+        got = {"insurer_covers": e.get("insurer_covers"), "you_pay": e.get("you_pay"),
+               "what_if_saving": (e.get("what_if") or {}).get("saving")}
+        for k, v in want.items():
+            if got.get(k) is None or abs(got[k] - v) > TOL:
+                errs.append(f"estimate {k} {got.get(k)} != {v}")
     if "missing_documents" in exp and sorted(res["missing_documents"]) != sorted(exp["missing_documents"]):
         errs.append(f"missing_documents {res['missing_documents']} != {exp['missing_documents']}")
     return errs
@@ -114,7 +126,8 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
         shutil.rmtree(live / cid, ignore_errors=True)
         shutil.copytree(cases_dir / cid, live / cid, ignore=shutil.ignore_patterns("expected.json", "audit.json", "overrides.offline.json"))
         sid = tf.sessions.create(agent={"name": "claim-auditor"}).data.id
-        turn_input = [{"type": "user.message", "content": [{"type": "text", "text": f"Audit claim {cid}"}]}]
+        verb = "Estimate before admission" if (cases_dir / cid / "estimate.json").exists() else "Audit claim"
+        turn_input = [{"type": "user.message", "content": [{"type": "text", "text": f"{verb} {cid}"}]}]
         exp = json.loads((cases_dir / cid / "expected.json").read_text(encoding="utf-8"))
         approvals, questions, turn_error, tokens, turn_id, last_id, calls = 0, [], None, 0, None, None, {}
         while True:
@@ -159,6 +172,15 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
         audit_file = live / cid / "audit.json"
         if turn_error:
             errs = [f"turn error: {turn_error}"]
+        elif "estimate" in exp:  # no audit.json for an estimate: check the agent's final answer carries the engine's figure
+            from claimaudit.report import inr
+            final = ""
+            for t in tf.sessions.list_turns(session_id=sid):
+                for ev in tf.sessions.list_turn_events(session_id=sid, turn_id=t.id, order="asc"):
+                    if ev.type == "model.message" and ev.thread_id == "main" and ev.content and not ev.tool_calls:
+                        final = str(ev.content)
+            want_pay = inr(float(exp["estimate"]["you_pay"]))
+            errs = [] if want_pay in final else [f"final answer does not show you_pay {want_pay}"]
         elif not audit_file.exists():
             errs = ["agent never called audit_claim (or stopped before it)"] if exp["status"] != "stopped" else []
         else:

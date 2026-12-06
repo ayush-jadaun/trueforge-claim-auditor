@@ -232,6 +232,47 @@ def render_escalation_card(case_id: str, e: dict) -> str:
     return p.render()
 
 
+def render_estimate_card(case_id: str, e: dict) -> str:
+    p = _Prog()
+    p["root"] = "Stack([card])"
+    if e["status"] != "ok":
+        p["card"] = "Card([hdr, call, probs])"
+        p["hdr"] = f"CardHeader({q('Pre-admission estimate — ' + case_id)}, \"Needs input fixes\")"
+        p["call"] = "Callout(\"error\", \"Cannot estimate yet\", \"Fix the items below and ask again.\")"
+        p["probs"] = ("Table([Col(\"Problem\", " + arr(q(f["detail"]) for f in e["flags"]) + "), Col(\"How to fix\", "
+                      + arr(q(f.get("fix", "")) for f in e["flags"]) + ")])")
+        return p.render()
+    top = ["hdr", "kpis"]
+    p["hdr"] = f"CardHeader({q('Pre-admission estimate — ' + case_id)}, {q(e.get('policy') or '')})"
+    p["kpis"] = "Stack([k1, k2, k3], \"row\", \"m\", \"stretch\", \"start\", true)"
+    p["k1"] = _kpi("Hospital quote", inr(e["quote_total"]))
+    p["k2"] = _kpi("Insurer would pay", inr(e["insurer_covers"]))
+    p["k3"] = _kpi("You would pay", inr(e["you_pay"]))
+    for i, w in enumerate(e["warnings"]):
+        top.append(f"w{i}")
+        p[f"w{i}"] = f"Callout(\"warning\", \"Before you get admitted\", {q(w)})"
+    w = e.get("what_if")
+    if w:
+        top += ["wi", "wichart"]
+        p["wi"] = (f"Callout(\"success\", {q('Choose a room ≤ ' + inr(w['room_cap_per_day']) + '/day and save ' + inr(w['saving']))}, "
+                   f"{q('The quoted room costs ' + inr(w['quoted_room_per_day']) + '/day, above your limit, so other charges are cut in proportion. ' + w['clause'])})")
+        p["wichart"] = (f"BarChart([\"Quoted room\", \"Room within limit\"], [Series(\"Insurer pays\", {arr([num(e['insurer_covers']), num(w['insurer_covers'])])}), "
+                        f"Series(\"You pay\", {arr([num(e['you_pay']), num(w['you_pay'])])})], \"stacked\", \"Option\", \"INR\")")
+    ded = [l for l in e["lines"] if l["deduction"] > 0][:MAX_ROWS]
+    if ded:
+        top.append("tbl")
+        p["tbl"] = ("Table([" + ", ".join([
+            f"Col(\"Item\", {arr(q(l['description']) for l in ded)})",
+            f"Col(\"Quoted\", {arr(q(inr(l['billed'])) for l in ded)})",
+            f"Col(\"Covered\", {arr(q(inr(l['admissible'])) for l in ded)})",
+            f"Col(\"Why not fully\", {arr(tag(short_reason(l['reason']), 'warning') for l in ded)})"]) + "])")
+    if e["tips"]:
+        top.append("tips")
+        p["tips"] = f"TagBlock({arr(q(t) for t in e['tips'])})"
+    p["card"] = f"Card({arr(top)})"
+    return p.render()
+
+
 _STMT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$")
 
 

@@ -1,0 +1,11 @@
+{
+  "status": "ok",
+  "action": "none",
+  "flags": [],
+  "estimate": {
+    "insurer_covers": 44100,
+    "you_pay": 33900,
+    "what_if_saving": 27300
+  },
+  "approvals": 0
+}
