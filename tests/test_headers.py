@@ -101,7 +101,8 @@ def test_total_row_inside_table_skipped_whatever_column(tmp_path):
     assert len(out["rows"]) == 7 and pdfbill.validate_rows(out["rows"], out["stated_total"]) == []
     p2 = tmp_path / "b2.pdf"
     _pdf(p2, ["Date", "Amount", "Particulars"], [("11/03/2026", f"{a:,}", d) for d, q, r, a in C02_LINES] + [("", "", "78,000.00")], "Total: 78,000")
-    assert len(pdfbill.read_bill_pdf(p2)["rows"]) == 7
+    out2 = pdfbill.read_bill_pdf(p2)  # a bare number in the description column is not a labelled total: flagged by row
+    assert len(out2["rows"]) == 8 and any("row 8" in e["detail"] for e in pdfbill.validate_rows(out2["rows"], out2["stated_total"]))
 
 
 def test_csv_total_row_skipped(make_case):

@@ -5,10 +5,10 @@ import re
 SYNONYMS = {
     "description": ["description", "particulars", "particular", "item", "items", "item description", "service", "services",
                     "service description", "details", "narration", "test name", "treatment"],
-    "qty": ["qty", "quantity", "units", "unit", "no of units", "nos", "days", "count"],
-    "rate": ["rate", "unit price", "price", "unit rate", "rate per unit", "unit cost", "tariff", "mrp"],
+    "qty": ["qty", "quantity", "units", "no of units", "nos", "days", "count"],  # not "unit": often a unit of measure (Nos, ml)
+    "rate": ["rate", "unit price", "price", "unit rate", "rate per unit", "unit cost", "tariff"],  # not "mrp": list price, not the charged rate
     "date": ["date", "service date", "bill date", "date of service", "txn date", "transaction date"],  # ranked below
-    "category": ["category", "head", "bill head", "type", "group"],
+    "category": ["category", "head", "bill head"],  # not "type"/"group": bills use them for IPD/OPD etc.
     "row": ["row", "sl no", "s no", "sno", "sr no", "serial no", "no", "line", "line no", "#"],
     "source": ["source"],
 }
@@ -86,10 +86,17 @@ def add_fixes(flags: list[dict]) -> list[dict]:
 SUMMARY = re.compile(r"^(?:sub[ -]?)?(?:grand )?total(?: amount)?|net (?:payable|amount)|amount payable|bill amount|balance(?: due)?$")
 
 
-def is_summary_row(description: str, date_text: str) -> bool:
-    """A 'Total' / 'Net Payable' line (or a bare number) inside the bill table, with no date: not a bill item.
-    Real items such as 'Total Knee Implant' carry a date, so they are kept."""
+def is_summary_row(description: str, date_text: str, amount=None, running_total: float | None = None) -> bool:
+    """A total line inside the bill table, not a bill item: no date AND either a total label ("Total", "Net Payable"...)
+    or no description with an amount equal to the sum of the rows above it (an unlabelled total). Any other dateless
+    line is kept, so it is flagged by row number (e.g. a bare test code) instead of silently disappearing."""
     if (date_text or "").strip():
         return False
     d = _norm(description).rstrip(":")
-    return not d or bool(SUMMARY.fullmatch(d)) or bool(re.fullmatch(r"[\d ]+", d))
+    if d and SUMMARY.fullmatch(d):
+        return True
+    if not d:
+        if amount is None:
+            return True  # nothing on the row at all
+        return running_total is not None and abs(amount - running_total) <= 1
+    return False

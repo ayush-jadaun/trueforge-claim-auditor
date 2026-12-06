@@ -125,8 +125,9 @@ def load_bill_rows(path: Path, errors: list) -> list[dict]:
         r = {c: (cells[i].strip() if i < len(cells) else "") for c, i in cols.items()}
         if not any(r.get(k) for k in ("date", "description", "qty", "rate", "amount")):
             continue  # blank / Excel padding row
-        if is_summary_row(r.get("description", ""), r.get("date", "")) and (r.get("description") or r.get("amount")):
-            continue  # a "Total" / "Grand Total" line typed into the bill table
+        if is_summary_row(r.get("description", ""), r.get("date", ""), parse_money(r.get("amount")),
+                          sum(x["amount"] or 0 for x in rows)):
+            continue  # a "Total" / "Grand Total" line (or an unlabelled running total) typed into the bill table
         n = len(rows) + 1
         src = r.get("source") or f"{path.name} row {n}"
         row = {"row": n, "description": " ".join(r.get("description", "").split()), "source": src,

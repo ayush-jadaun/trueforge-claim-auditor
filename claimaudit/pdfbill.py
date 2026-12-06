@@ -51,7 +51,8 @@ def read_bill_pdf(path) -> dict:
                     continue
                 for cells in body:
                     get = lambda c: cells[idx[c]] if c in idx else None
-                    if not any(cells) or is_summary_row(get("description") or "", get("date") or ""):
+                    if not any(cells) or is_summary_row(get("description") or "", get("date") or "", parse_money(get("amount")),
+                                                        sum(x["amount"] or 0 for x in rows)):
                         continue  # blank row, or a "Total"/"Net Payable" row inside the table
                     rows.append(_row(p_no, len(rows) + 1, get("date"), get("description"), get("qty"), get("rate"),
                                      get("amount"), get("category")))
@@ -74,7 +75,9 @@ def validate_rows(rows: list[dict], stated_total: float | None, error: str | Non
     for r in rows:
         src = r.get("source", f"row {r.get('row')}")
         if not r.get("description") or parse_date(r.get("date")) is None or None in (r.get("qty"), r.get("rate"), r.get("amount")):
-            errs.append({"flag": "MISSING_FIELD", "detail": f"row {r.get('row')}: date/description/qty/rate/amount missing or invalid", "source": src})
+            miss = [k for k, bad in (("date", parse_date(r.get("date")) is None), ("description", not r.get("description")),
+                                     ("qty", r.get("qty") is None), ("rate", r.get("rate") is None), ("amount", r.get("amount") is None)) if bad]
+            errs.append({"flag": "MISSING_FIELD", "detail": f"row {r.get('row')}: {', '.join(miss)} missing or invalid", "source": src})
             continue
         if abs(r["qty"] * r["rate"] - r["amount"]) > 1:
             errs.append({"flag": "LINE_MISMATCH", "detail": f"row {r['row']}: qty x rate != amount", "source": src})

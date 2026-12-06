@@ -42,6 +42,8 @@ A case is a folder `cases/<case_id>/`. The case id may use only letters, digits,
 
 **Total lines.** In a PDF, the bill total can be written as `Total`, `Grand Total`, `Net Payable`, `Net Amount`, `Total Amount`, `Bill Amount` or `Amount Payable`, for example `Net Payable: Rs. 78,000/-`. Every stop flag in the report comes with a one-line **Fix:** saying what to change.
 
+**Total rows typed inside the bill table** are ignored only if the row has no date and either says Total / Grand Total / Net Payable / Net Amount / Amount Payable / Bill Amount / Balance, or has no description and an amount equal to the sum of the rows above it. Any other row without a date, for example a bare test code like `80053`, is kept and flagged by row (`MISSING_FIELD: row 8: date missing`).
+
 **Categories.** The model never decides a category. If the `category` column is filled, it is used as given. It must be one of `room_rent, icu_rent, nursing, doctor_fee, surgeon_fee, ot_charges, pharmacy, consumables, implants, diagnostics, non_payable, other_medical`. If the column is blank, the category comes from this keyword table (`policies/categories.yaml`):
 
 - Matching is case-insensitive.
@@ -218,7 +220,7 @@ The case folder holds **`estimate.json`** and **`quote.csv`**, and you ask the a
 
 **Hand rules:**
 - **Insurer would pay** = the §4 payable for the quote, as if the insurer had paid nothing. **You would pay** = quote total − insurer would pay.
-- **What-if room.** This applies only when the policy has a room-rent limit and the quoted room costs more per day than that limit. Lower the room-rent rows to exactly the limit and keep every other line the same. Then re-apply §4: the room ratio becomes 1, so there is no proportionate cut. **Saving** = you would pay (as quoted) − you would pay (room within limit).
+- **What-if room.** This applies only when the policy has a room-rent limit, the quoted room costs more per day than that limit, and the admission is not in a waiting period. For each room-rent row the insurer would count (not a duplicate, inside the covered dates), work out its per-day rate: amount ÷ qty, or amount ÷ room_days when qty is 1. If that rate is above the limit, lower it to the limit, so amount = limit × days. Keep every other line the same, including room rows already within the limit (a ward stays a ward). Then re-apply §4: the room ratio becomes 1, so there is no proportionate cut. **Saving** = you would pay (as quoted) − you would pay (room within limit).
 - A waiting period, sub-limit or co-pay is shown as a warning or tip.
 
 **Example** (`tests/cases/c24`, the c02 quote, basic policy, sum insured ₹3,00,000, room ₹6,000/day for 4 days):

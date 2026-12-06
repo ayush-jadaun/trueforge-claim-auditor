@@ -88,10 +88,12 @@ def estimate(case_dir) -> dict:
             per_day = sum(r["amount"] for r in room_rows if r["row"] in counted) / days
             if per_day > cap:
                 eligible = [dict(r) for r in rows]
-                for r in eligible:  # same quote, payable room rent brought down to the cap
+                for r in eligible:  # each payable room row's per-day rate lowered to the limit (a ward row below it stays as is)
                     if r["category"] == "room_rent" and r["row"] in counted:
-                        r["amount"] = round(r["amount"] * cap / per_day, 2)
-                        r["rate"] = round(r["amount"] / r["qty"], 2) if r["qty"] else r["amount"]
+                        row_days = r["qty"] if r["qty"] and r["qty"] > 1 else days
+                        if r["amount"] / row_days > cap:
+                            r["amount"] = round(cap * row_days, 2)
+                            r["rate"] = round(r["amount"] / r["qty"], 2) if r["qty"] else r["amount"]
                 alt = _run(est, eligible, tmp, "what-if")
                 if alt["status"] == "ok":
                     a = alt["summary"]
