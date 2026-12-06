@@ -59,8 +59,18 @@ def test_letter_tab_opens_first_when_present(make_case):
     d = make_case(C02, **{**C02_CLAIM, "insurer_settled_amount": 34600})
     _write(d, AGREED + EXTRA)
     card = render_card(run_pipeline_like(d))
-    assert "tabs = Tabs([t2, t1" in card
+    assert "tabs = Tabs([" in card and card.split("tabs = Tabs([")[1].split("])")[0].endswith("t2")  # last tab = open tab in TrueForge
 
 
 def run_pipeline_like(d):
     return run_case(d)
+
+
+def test_letter_tab_streams_first(make_case):
+    d = make_case(C02, **{**C02_CLAIM, "insurer_settled_amount": 34600})
+    _write(d, AGREED + EXTRA)
+    card = render_card(run_case(d))
+    body = card.split("\n")
+    last_tab_lines = [i for i, l in enumerate(body) if l.split(" = ")[0] in ("t2", "rbsum", "rbtbl")]
+    other = [i for i, l in enumerate(body) if l.split(" = ")[0] in ("t1", "chart", "dedtbl", "t3", "flagtbl", "t4", "docs")]
+    assert min(last_tab_lines) > max(other)  # TrueForge opens the tab whose content streamed in last

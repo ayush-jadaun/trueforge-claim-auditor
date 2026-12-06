@@ -152,9 +152,14 @@ def render_card(res: dict) -> str:
         p["t4"] = "TabItem(\"docs\", \"Missing documents\", [docs])"
         p["docs"] = f"TagBlock({arr(q(d) for d in res['missing_documents'])})"
     top.append("tabs")
-    if "t2" in tabs:  # the insurer-letter rebuttal is the headline when there is a letter
+    if "t2" in tabs:  # the insurer-letter rebuttal is the headline: make it the tab TrueForge opens
         tabs.remove("t2")
-        tabs.insert(0, "t2")
+        tabs.append("t2")  # TrueForge opens the last tab (and the last one to stream in)
+        # TrueForge's Tabs follows whichever tab's content grew last while streaming (until the user clicks),
+        # so the letter tab's lines go at the very end (OpenUI allows forward references)
+        last = [l for l in p.lines if l.split(" = ", 1)[0] in ("t2", "rbsum", "rbtbl")]
+        p.lines = [l for l in p.lines if l not in last]
+        p.lines += last
     p["tabs"] = f"Tabs({arr(tabs)})"
 
     buttons = BUTTONS.get(res["recommended_action"], [])
