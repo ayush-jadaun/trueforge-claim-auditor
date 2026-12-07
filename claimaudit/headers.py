@@ -71,6 +71,14 @@ def fix_for(flag: dict) -> str:
         "LINE_MISMATCH": "Make amount = qty × rate on that row (or leave qty and rate blank if only the amount is known).",
         "UNKNOWN_POLICY": "Use policy_id basic, plus or senior — or import the policy wording first (Import policy <file>.pdf).",
         "NEEDS_EXTRACTION": "Ask the agent to audit the claim: it extracts the PDF bill first (you approve the extracted rows).",
+        "FILE_TOO_LARGE": "Use a smaller file (bill.csv up to 2 MB, PDFs up to 10 MB, claim.json up to 200 KB).",
+        "TOO_MANY_ROWS": "Split the bill: a case may have at most 300 bill rows.",
+        "UNKNOWN_DIAGNOSIS": "Use a diagnosis id from policies/conditions.yaml (or leave it out: the default is 'other').",
+        "SETTLEMENT_ROW_MISMATCH": "List every bill row exactly once in the settlement letter (bill_row = the row number by position, or CLAIM).",
+        "SETTLEMENT_LINE_MISMATCH": "On each letter row: claimed must equal the bill row amount, and claimed = deducted + paid.",
+        "SETTLEMENT_TOTAL_MISMATCH": "Make the letter's total paid equal the sum of 'paid' minus claim-level deductions (and equal claim.json insurer_settled_amount if both are given).",
+        "UNKNOWN_REASON_CODE": "Use a reason code from policies/reason_codes.yaml (EXCLUSION:<id> with an id from conditions.yaml).",
+        "SETTLEMENT_DECISION_INVALID": "Set decision to settled, partly_settled or rejected; a rejection needs a rejection_reason code.",
         "BAD_OVERRIDE": "Remove that entry from overrides.json; only rows the keyword table could not categorise can be given a category.",
     }.get(f, "")
 

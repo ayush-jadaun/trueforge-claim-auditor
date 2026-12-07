@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PRELOAD = os.getenv("PRELOAD_TOOLS", "0") == "1"  # default: deferred tool loading (measured: ~17% fewer tokens)
 GATED = ["save_extracted_bill", "set_row_category", "save_policy_pack", "submit_grievance", "send_document_request",
          "file_bima_bharosa_complaint", "file_ombudsman_complaint"]
+GATE_SELECTORS = ["@destructive"]  # belt and braces: any future tool annotated destructive is gated too
 ITERATION_LIMIT = 40  # a claim audit needs ~6-12 steps; TrueForge's default is 512
 
 
@@ -34,7 +35,7 @@ def manifest(model: str, connector: str, batch: bool = False) -> T.AgentSpec:
     """batch=True: the inbox/batch agent. Every gated tool is disabled, so TrueForge itself guarantees it can only audit."""
     # batch agent stays preloaded, so there is no deferred call_tool path that could route around disable_tools
     server = (T.McpServer(name=connector, enable_tools=["@all"], disable_tools=GATED, preload=True) if batch else
-              T.McpServer(name=connector, enable_tools=["@all"], require_approval_for_tools=GATED, preload=PRELOAD))
+              T.McpServer(name=connector, enable_tools=["@all"], require_approval_for_tools=GATED + GATE_SELECTORS, preload=PRELOAD))
     return T.AgentSpec(
         model=T.FixedModel(type="fixed", name=model, params={"temperature": 0}),
         instructions=(ROOT / "agent" / ("batch_instructions.md" if batch else "instructions.md")).read_text(encoding="utf-8"),
@@ -62,8 +63,11 @@ def main():
     tf = TrueForge(base_url=os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790"),
                    token=os.getenv("TRUEFORGE_TOKEN") or None, timeout=60)
     url = f"http://127.0.0.1:{os.getenv('MCP_PORT', '8000')}/mcp"
+    sys.path.insert(0, str(ROOT))
+    from claimaudit.security import HEADER, get_or_create_token  # the MCP server refuses requests without this secret
     tf.settings.mcp_servers.create_or_update(manifest=T.RemoteMcpServerManifest(
-        type="remote", name=connector, url=url, description="Health claim audit tools (local)"))
+        type="remote", name=connector, url=url, description="Health claim audit tools (local)",
+        auth=T.McpServerHeaderAuth(type="header", headers={HEADER: get_or_create_token()})))
     print(f"connector '{connector}' -> {url}")
     upsert_agent(tf, "claim-auditor", "Audits Indian health-insurance claims against policy wording; grievances need approval.",
                  manifest(model, connector))

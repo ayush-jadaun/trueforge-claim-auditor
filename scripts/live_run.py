@@ -14,6 +14,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("message")
 ap.add_argument("--agent", default="claim-auditor")
 ap.add_argument("--deny", action="store_true", help="deny every approval instead of allowing")
+ap.add_argument("--deny-first", default="", metavar="REASON", help="deny the first approval with this reason, allow the rest")
 ap.add_argument("--answer", default="", help="answer questions with the option starting with this text (default: first option)")
 a = ap.parse_args()
 sys.stdout.reconfigure(encoding="utf-8")
@@ -45,8 +46,12 @@ while True:
     events = []
     for t, c in pending:
         print(f"APPROVAL {calls[c].name}: {str(calls[c].arguments)[:300]}")
-        events.append({"type": "user.tool_approval", "thread_id": t, "tool_call_id": c,
-                       "approval": {"status": "deny", "reason": "denied in test"} if a.deny else {"status": "allow"}})
+        if a.deny_first:
+            decision, a.deny_first = {"status": "deny", "reason": a.deny_first}, ""
+            print(f"  -> DENIED with reason: {decision['reason']}")
+        else:
+            decision = {"status": "deny", "reason": "denied in test"} if a.deny else {"status": "allow"}
+        events.append({"type": "user.tool_approval", "thread_id": t, "tool_call_id": c, "approval": decision})
     for t, c in asks:
         q = json.loads(calls[c].arguments or "{}")
         opts = q.get("options") or ["ok"]

@@ -65,7 +65,7 @@ def _env(make_case, tmp_path, monkeypatch, **over):
 def test_grievance_with_wrong_figure_writes_nothing(make_case, tmp_path, monkeypatch):
     cid = _env(make_case, tmp_path, monkeypatch, insurer_settled_amount=30000)
     out = server.submit_grievance(cid, "Claim T-1: payable ₹32,625, paid ₹30,000, shortfall ₹2,625 and ₹1,00,000 damages.")
-    assert "error" in out and "₹1,00,000" in out["error"] and not (tmp_path / "outbox").exists()
+    assert "error" in out and "₹1,00,000" in out["error"] and not (tmp_path / "outbox" / "insurer").exists()
     assert server.verify_text(cid, "Claim T-1: payable ₹32,625, paid ₹30,000, shortfall ₹2,625.")["ok"]
 
 

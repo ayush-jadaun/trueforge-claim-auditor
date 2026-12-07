@@ -12,3 +12,4 @@ tests/cases/*/bill.extracted.csv
 policies/custom/
 cases/*/overrides.json
 cases/*/insurer_reply.json
+.mcp_token
