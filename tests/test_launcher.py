@@ -124,3 +124,10 @@ def test_tool_names_from_streamed_deltas():
     sys_only = [{"tool_calls": [{"index": 0, "function": {"name": "list_tools", "arguments": "{}"}}]}, {"finish_reason": "tool_calls"}]
     assert [launcher.delta_tool_names(buf, NS(id="m2", tool_calls=c.get("tool_calls"), finish_reason=c.get("finish_reason")))
             for c in sys_only][-1] == []
+
+
+def test_session_titles_fit_trueforge_limit():
+    m = "azure-foundry/deepseek-v4-1-flash-2"
+    assert launcher.session_title("c01", m, 1) == "Audit c01 · DeepSeek V4.1 Flash · try 1"
+    assert launcher.session_title("sample-missing-docs", m, 2) == "sample-missing-docs · DeepSeek · try 2"
+    assert all(len(launcher.session_title("x" * n, m, 3)) <= 50 for n in (1, 30, 45, 64))

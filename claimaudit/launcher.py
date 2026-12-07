@@ -54,6 +54,18 @@ def short_model(name: str) -> str:
     return {"deepseek-v4-1-flash-2": "DeepSeek V4.1 Flash", "claude-sonnet-5-5": "Claude Sonnet", "claude-haiku-5-5": "Claude Haiku"}.get(n, n)
 
 
+TITLE_MAX = 50  # TrueForge rejects longer session titles (400)
+
+
+def session_title(case_id: str, model: str, attempt: int) -> str:
+    for t in (f"Audit {case_id} · {short_model(model)} · try {attempt}",
+              f"{case_id} · {short_model(model).split()[0]} · try {attempt}",
+              f"{case_id} · try {attempt}"):
+        if len(t) <= TITLE_MAX:
+            return t
+    return t[:TITLE_MAX]
+
+
 def _g(o, k):
     return o.get(k) if isinstance(o, dict) else getattr(o, k, None)
 
@@ -126,7 +138,7 @@ class Attempt:
         self._title()
         self.update(session_id=self.sid, step="session started")
         threading.Thread(target=self._reader, daemon=True).start()
-        waiting, error, titled = False, "", False
+        waiting, error = False, ""
         while True:
             try:
                 kind, x = self.q.get(timeout=3600 if waiting else self.watchdog)
@@ -136,13 +148,8 @@ class Attempt:
             if kind == "exc":
                 return "error", x
             if kind == "end":
-                self._title()
                 return ("done", "") if x == "done" else ("error", error or f"turn ended with status {x}")
             ev = x
-            if not titled and ev.type in ("model.message.delta", "model.message", "tool.approval_required"):
-                titled = self._title()  # TrueForge auto-titles from the first message; put ours back
-            if ev.type in ("tool.approval_required", "tool.response_required"):
-                self._title()  # the auto-title lands after the first model reply; set ours again when a human looks
             if ev.type == "tool.approval_required":
                 waiting = True
                 self.update(state="waiting_approval", step="waiting for your approval in TrueForge")
@@ -211,7 +218,7 @@ def run_with_fallback(run: dict, tf, chain: list[str], spec_for, sleep=time.slee
             update(state="running", model=model, model_label=short_model(model), slot=slot, attempt=attempt_no,
                    step=f"starting Model {slot} ({short_model(model)})")
             meta = {"case_id": run["case_id"], "model": model, "attempt": str(attempt_no), "run_id": run["run_id"], "launcher": "claim-auditor"}
-            title = f"Audit {run['case_id']} · {short_model(model)} · try {attempt_no}"
+            title = session_title(run["case_id"], model, attempt_no)
             a = Attempt(tf, spec_for(model), run["instruction"], meta, title, update, watchdog_seconds())
             t0 = time.time()
             try:

@@ -3,7 +3,7 @@
 | Check | Result | How to repeat |
 |---|---|---|
 | Hand-worked test set (`tests/cases`, every expected answer worked by hand, see each `working` field) | **36/36** | `python -m claimaudit.score` |
-| Unit tests | **229 passed** | `pytest -q` |
+| Unit tests | **230 passed** | `pytest -q` |
 | Red-team: generated judge-style claims vs an independent implementation of the RUBRIC rules | **1,000/1,000** (seed 7) | `python scripts/redteam.py --n 1000` |
 | Live through TrueForge, new cases c25–c36 (full settlement letter, PDF letter, trap policy, prompt injection, unknown diagnosis) | **12/12** | `python -m claimaudit.score --e2e c25-letter-pharmacy-proportionate ...` |
 | Live through TrueForge, earlier cases | 23/23 (previous run, see README "Cost") | `python -m claimaudit.score --e2e <ids>` |
