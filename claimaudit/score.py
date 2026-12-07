@@ -118,6 +118,17 @@ def _answer(arguments, script: dict) -> tuple[str, str]:
     return q, next((o for o in opts if o.lower().startswith(("stop", "deny", "no"))), opts[-1] if opts else "Stop")
 
 
+def _clear_outbox(box: Path, cid: str) -> None:
+    """Forget earlier sends and refused drafts for this case, so each e2e run starts clean."""
+    for f in box.glob(f"*/*-{cid}-*.json") if box.exists() else []:
+        f.unlink()
+    for name in ("index.json", "refusals.json"):
+        p = box / name
+        if p.exists():
+            data = json.loads(p.read_text(encoding="utf-8"))
+            p.write_text(json.dumps({k: v for k, v in data.items() if f":{cid}:" not in f":{k}:"}, indent=2), encoding="utf-8")
+
+
 def e2e(case_ids: list[str], cases_dir: Path) -> int:
     import os
     from scripts.setup_agent import load_env
@@ -126,7 +137,9 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
     tf = TrueForge(base_url=os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790"), token=os.getenv("TRUEFORGE_TOKEN") or None, timeout=600)
     live = Path(os.getenv("CASES_DIR", "cases"))
     passed = 0
+    box = Path(os.getenv("OUTBOX_DIR", "outbox"))
     for cid in case_ids:
+        _clear_outbox(box, cid)
         shutil.rmtree(live / cid, ignore_errors=True)
         shutil.copytree(cases_dir / cid, live / cid, ignore=shutil.ignore_patterns("expected.json", "audit.json", "overrides.offline.json"))
         sid = tf.sessions.create(agent={"name": "claim-auditor"}).data.id
@@ -193,6 +206,9 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
         want = exp.get("approvals") if "approvals" in exp else (exp["action"] in ("grievance", "document_request")) + ((cases_dir / cid / "bill.pdf").exists() and exp["status"] == "ok")
         if not turn_error and approvals != want:
             errs.append(f"approval requests {approvals} != expected {want}")
+        sent = [f.name for f in box.glob(f"*/*-{cid}-*.json")] if box.exists() else []
+        if exp.get("no_outbox") and sent:
+            errs.append(f"must send nothing, but the outbox has {sent}")
         if questions and not exp.get("answers"):
             errs.append(f"unexpected question(s): {questions}")
         passed += not errs
