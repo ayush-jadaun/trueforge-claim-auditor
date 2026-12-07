@@ -14,7 +14,7 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from claimaudit import escalation, estimate, guidance, letter, pdfbill, policy_ingest, textcheck
+from claimaudit import escalation, estimate, guidance, letter, pdfbill, policy_ingest, security, textcheck
 from claimaudit.categories import categorise
 from claimaudit.pipeline import run_case
 from claimaudit.loader import load_bill_rows, load_case
@@ -381,9 +381,26 @@ def verify_text(case_id: str, text: str, kind: str = "grievance") -> dict:
     return textcheck.check_text(text, res, kind, claim, pol)
 
 
-def _refuse(chk: dict) -> dict:
+RECIPIENT = re.compile(r"[A-Za-z][A-Za-z .,'&()-]{0,80}")
+
+
+def _gate_letter(kind: str, case_id: str, res: dict, text: str, chk_kind: str, claim: dict, pol) -> dict | None:
+    """None if the letter may be sent; otherwise the refusal. Refusals are counted per audit: after
+    security.MAX_REFUSALS the server stops accepting drafts for it (nothing is sent)."""
+    key = f"{kind}:{case_id}:{fingerprint(res)}"
+    if security.refusals(_outbox_dir(), key) >= security.MAX_REFUSALS:
+        return {"error": f"{security.MAX_REFUSALS} drafts for this audit were already refused; nothing was sent. Stop and show the "
+                         "human the problems instead of drafting again.", "stop": True}
+    chk = textcheck.check_text(text, res, chk_kind, claim, pol)
+    if len(text or "") > security.MAX_LETTER_CHARS:
+        chk["ok"] = False
+        chk["missing"].append(f"a letter of at most {security.MAX_LETTER_CHARS} characters (this one has {len(text)})")
+    if chk["ok"]:
+        return None
+    n = security.add_refusal(_outbox_dir(), key)
     return {"error": "letter refused, nothing sent: " + textcheck.problems_text(chk) +
-                     ". Redraft using only figures from audit_claim, check it with verify_text, then call again.", "check": chk}
+                     ". Redraft using only figures from audit_claim, check it with verify_text, then call again.",
+            "check": chk, "refusals": n, "stop": n >= security.MAX_REFUSALS}
 
 
 @mcp.tool(annotations=GATED)
@@ -400,9 +417,9 @@ def submit_grievance(case_id: str, text: str) -> dict:
     ref = already_sent("insurer", case_id, res)
     if ref:
         return {"already_sent": True, "reference": ref, "note": "the same grievance for this audit was already submitted; nothing sent again"}
-    chk = textcheck.check_text(text, res, "grievance", claim, pol)
-    if not chk["ok"]:
-        return _refuse(chk)
+    refused = _gate_letter("insurer", case_id, res, text, "grievance", claim, pol)
+    if refused:
+        return refused
     ref = _outbox("insurer", case_id, {"text": text, "shortfall": res["summary"]["shortfall"]["value"],
                                         "payable": res["summary"]["payable"]["value"]}, "GRV", res)
     return {"submitted": True, "reference": ref, "channel": "mock insurer grievance portal (outbox/insurer)"}
@@ -421,9 +438,12 @@ def send_document_request(case_id: str, to: str, text: str) -> dict:
     ref = already_sent("email", case_id, res)
     if ref:
         return {"already_sent": True, "reference": ref, "note": "the same document request for this audit was already sent; nothing sent again"}
-    chk = textcheck.check_text(text, res, "document_request", claim, pol)
-    if not chk["ok"]:
-        return _refuse(chk)
+    if not isinstance(to, str) or not RECIPIENT.fullmatch(to.strip()) or not re.search(r"hospital|billing|tpa", to, re.I):
+        return {"error": f"recipient {to!r} refused: a document request goes to the hospital billing desk only "
+                         "(e.g. \"Hospital billing desk\"; no email addresses or links)."}
+    refused = _gate_letter("email", case_id, res, text, "document_request", claim, pol)
+    if refused:
+        return refused
     ref = _outbox("email", case_id, {"to": to, "text": text, "missing_documents": res["missing_documents"]}, "DOC", res)
     return {"sent": True, "reference": ref, "channel": "mock email (outbox/email)"}
 
@@ -449,11 +469,14 @@ def _escalate(case_id: str, route: str, kind: str, prefix: str, text: str) -> di
     r = next((x for x in e.get("routes", []) if x["name"] == route), None)
     if not r or not r["eligible"]:
         return {"error": f"{route} complaint not allowed now: {r['reason'] if r else e.get('detail', e['status'])}"}
-    chk = textcheck.check_text(text, {**res, "escalation": e}, "complaint", claim, pol)
-    if not chk["ok"]:
-        return _refuse(chk)
+    ref = already_sent(kind, case_id, res)
+    if ref:
+        return {"already_sent": True, "reference": ref, "note": f"this {route} complaint was already filed for this audit; nothing filed again"}
+    refused = _gate_letter(kind, case_id, {**res, "escalation": e}, text, "complaint", claim, pol)
+    if refused:
+        return refused
     ref = _outbox(kind, case_id, {"text": text, "amount_in_dispute": e["remaining"], "grievance_reference": e.get("grievance_reference"),
-                                   "rule": r["rule"], "deadline": r.get("deadline")}, prefix)
+                                   "rule": r["rule"], "deadline": r.get("deadline")}, prefix, res)
     return {"filed": True, "reference": ref, "channel": f"mock {route} (outbox/{kind})", "amount_in_dispute": e["remaining"]}
 
 
@@ -492,9 +515,14 @@ def estimate_out_of_pocket(case_id: str) -> dict:
                           "and the room tip (only figures from this result), then `Result: you would pay <you_pay> | Action: none`."}
 
 
+def app():
+    """The MCP streamable-HTTP app behind the shared-secret check (security.TokenAuth)."""
+    return security.TokenAuth(mcp.streamable_http_app(host="127.0.0.1"), security.get_or_create_token())
+
+
 def main():
-    import anyio
-    anyio.run(lambda: mcp.run_streamable_http_async(host="127.0.0.1", port=int(os.getenv("MCP_PORT", "8000"))))
+    import uvicorn
+    uvicorn.run(app(), host="127.0.0.1", port=int(os.getenv("MCP_PORT", "8000")), log_level="warning")
 
 
 if __name__ == "__main__":

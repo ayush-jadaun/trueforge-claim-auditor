@@ -49,7 +49,7 @@ if ok:
         check(f"agent {name} exists", name in agents, "run python scripts/setup_agent.py")
     if "claim-auditor" in agents:
         srv = tf.agents.get(agent_id=agents["claim-auditor"].id).data.manifest.mcp_servers[0]
-        check("all 7 action tools need approval", set(srv.require_approval_for_tools or []) == set(GATED), "re-run setup_agent.py")
+        check(f"all {len(GATED)} action tools need approval", set(GATED) <= set(srv.require_approval_for_tools or []), "re-run setup_agent.py")
     if "claim-auditor-batch" in agents:
         srv = tf.agents.get(agent_id=agents["claim-auditor-batch"].id).data.manifest.mcp_servers[0]
         check("batch agent cannot act", set(srv.disable_tools or []) == set(GATED), "re-run setup_agent.py")
