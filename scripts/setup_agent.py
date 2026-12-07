@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PRELOAD = os.getenv("PRELOAD_TOOLS", "0") == "1"  # default: deferred tool loading (measured: ~17% fewer tokens)
 GATED = ["save_extracted_bill", "set_row_category", "save_policy_pack", "submit_grievance", "send_document_request",
          "file_bima_bharosa_complaint", "file_ombudsman_complaint"]
+ITERATION_LIMIT = 40  # a claim audit needs ~6-12 steps; TrueForge's default is 512
 
 
 def load_env():
@@ -23,6 +24,12 @@ def load_env():
                     os.environ[k.strip()] = v.strip()
 
 
+def model_chain() -> list[str]:
+    """Models in fallback order: MODEL_1 (MODEL_NAME is read as MODEL_1), MODEL_2 (empty = skipped), MODEL_3."""
+    m1 = os.getenv("MODEL_1") or os.getenv("MODEL_NAME") or ""
+    return [m for m in (m1, os.getenv("MODEL_2", ""), os.getenv("MODEL_3", "")) if m.strip()]
+
+
 def manifest(model: str, connector: str, batch: bool = False) -> T.AgentSpec:
     """batch=True: the inbox/batch agent. Every gated tool is disabled, so TrueForge itself guarantees it can only audit."""
     # batch agent stays preloaded, so there is no deferred call_tool path that could route around disable_tools
@@ -32,6 +39,7 @@ def manifest(model: str, connector: str, batch: bool = False) -> T.AgentSpec:
         model=T.FixedModel(type="fixed", name=model, params={"temperature": 0}),
         instructions=(ROOT / "agent" / ("batch_instructions.md" if batch else "instructions.md")).read_text(encoding="utf-8"),
         mcp_servers=[server],
+        config=T.RuntimeConfig(iteration_limit=80 if batch else ITERATION_LIMIT),
     )
 
 
@@ -47,9 +55,10 @@ def upsert_agent(tf, name: str, desc: str, spec) -> None:
 
 def main():
     load_env()
-    model, connector = os.getenv("MODEL_NAME"), os.getenv("MCP_CONNECTOR_NAME", "claim-auditor-tools")
-    if not model:
-        sys.exit("Set MODEL_NAME in .env (a model FQN shown in TrueForge Settings -> Models)")
+    chain, connector = model_chain(), os.getenv("MCP_CONNECTOR_NAME", "claim-auditor-tools")
+    if not chain:
+        sys.exit("Set MODEL_1 in .env (a model FQN shown in TrueForge Settings -> Models)")
+    model = chain[0]
     tf = TrueForge(base_url=os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790"),
                    token=os.getenv("TRUEFORGE_TOKEN") or None, timeout=60)
     url = f"http://127.0.0.1:{os.getenv('MCP_PORT', '8000')}/mcp"

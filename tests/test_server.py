@@ -31,10 +31,11 @@ def test_audit_returns_report_and_writes_json(env):
 
 def test_submit_grievance_writes_outbox(env, tmp_path):
     cid = env(insurer_settled_amount=30000)
-    out = server.submit_grievance(cid, "Please pay the shortfall.")
+    letter = "Claim T-1: payable ₹32,625.00, you paid ₹30,000.00, please pay the shortfall of ₹2,625.00."
+    out = server.submit_grievance(cid, letter)
     assert out["reference"].startswith("GRV-")
     saved = json.loads(next((tmp_path / "outbox" / "insurer").glob("*.json")).read_text(encoding="utf-8"))
-    assert saved["shortfall"] == 2625.0 and saved["text"] == "Please pay the shortfall."
+    assert saved["shortfall"] == 2625.0 and saved["text"] == letter
 
 
 def test_submit_grievance_refused_when_not_recommended(env):
@@ -44,7 +45,9 @@ def test_submit_grievance_refused_when_not_recommended(env):
 
 def test_document_request(env, tmp_path):
     cid = env(documents_submitted=["claim_form"])
-    assert "error" not in server.send_document_request(cid, "Demo City Hospital billing desk", "Please send ...")
+    assert "error" not in server.send_document_request(cid, "Demo City Hospital billing desk",
+                                                     "Please send the discharge summary, final bill, payment receipt, investigation "
+                                                     "reports, pharmacy bills and ID proof.")
     assert list((tmp_path / "outbox" / "email").glob("*.json"))
     assert "error" in server.send_document_request(env(), "x", "y")  # nothing missing
 
