@@ -1,0 +1,13 @@
+{
+  "status": "ok",
+  "payable": 30600,
+  "shortfall": 7200,
+  "action": "grievance",
+  "flags": [
+    "POLICY_RULE_CONFLICT",
+    "POLICY_RULE_CONFLICT",
+    "POLICY_RULE_CONFLICT"
+  ],
+  "payable_as_written": 23400,
+  "working": "As written (trap): room ratio 0.5; ICU 8,000/day under the 10,000 cap, but the trap clause also cuts ICU by the room ratio -> 8,000. Admissible 10,000+8,000+2,000+6,000 = 26,000, co-pay 2,600, payable 23,400. Corrected (REG-NO-PROP-ICU): ICU 16,000 -> admissible 34,000, co-pay 3,400, payable 30,600. Difference 7,200. Paid 23,400 -> shortfall 7,200. Action grievance."
+}

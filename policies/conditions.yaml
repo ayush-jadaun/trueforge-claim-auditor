@@ -1,0 +1,38 @@
+# The fixed list for claim.json "diagnosis" (default: other). The model never picks a diagnosis.
+# can_exclude: false -> a policy exclusion of this condition breaks the cited regulator rule (it can be questioned).
+# can_exclude: true  -> a policy may lawfully exclude it permanently: no challenge.
+conditions:
+  # cannot be excluded (REG-CANNOT-EXCLUDE)
+  mental_illness: {label: "Mental illness", can_exclude: false, rule: REG-CANNOT-EXCLUDE}
+  neurodegenerative: {label: "Neurodegenerative disorders", can_exclude: false, rule: REG-CANNOT-EXCLUDE}
+  puberty_menopause: {label: "Puberty and menopause related disorders", can_exclude: false, rule: REG-CANNOT-EXCLUDE}
+  armd: {label: "Age-related macular degeneration", can_exclude: false, rule: REG-CANNOT-EXCLUDE}
+  behavioural_neurodevelopmental: {label: "Behavioural and neurodevelopmental disorders", can_exclude: false, rule: REG-CANNOT-EXCLUDE}
+  artificial_life_support: {label: "Artificial life support", can_exclude: false, rule: REG-CANNOT-EXCLUDE}
+  # modern treatments (REG-MODERN-TREATMENT)
+  robotic_surgery: {label: "Robotic surgery", can_exclude: false, rule: REG-MODERN-TREATMENT}
+  oral_chemotherapy: {label: "Oral chemotherapy", can_exclude: false, rule: REG-MODERN-TREATMENT}
+  immunotherapy: {label: "Immunotherapy (monoclonal antibodies)", can_exclude: false, rule: REG-MODERN-TREATMENT}
+  balloon_sinuplasty: {label: "Balloon sinuplasty", can_exclude: false, rule: REG-MODERN-TREATMENT}
+  deep_brain_stimulation: {label: "Deep brain stimulation", can_exclude: false, rule: REG-MODERN-TREATMENT}
+  stereotactic_radiosurgery: {label: "Stereotactic radiosurgery", can_exclude: false, rule: REG-MODERN-TREATMENT}
+  intravitreal_injections: {label: "Intra-vitreal injections", can_exclude: false, rule: REG-MODERN-TREATMENT}
+  bronchial_thermoplasty: {label: "Bronchial thermoplasty", can_exclude: false, rule: REG-MODERN-TREATMENT}
+  uterine_artery_embolisation_hifu: {label: "Uterine artery embolisation / HIFU", can_exclude: false, rule: REG-MODERN-TREATMENT}
+  stem_cell_therapy: {label: "Stem cell therapy", can_exclude: false, rule: REG-MODERN-TREATMENT}
+  ionm: {label: "Intra-operative neuro-monitoring (IONM)", can_exclude: false, rule: REG-MODERN-TREATMENT}
+  prostate_vaporisation: {label: "Vaporisation of the prostate", can_exclude: false, rule: REG-MODERN-TREATMENT}
+  # AYUSH (REG-AYUSH)
+  ayush: {label: "AYUSH treatment", can_exclude: false, rule: REG-AYUSH}
+  # may be permanently excluded: no challenge
+  epilepsy: {label: "Epilepsy", can_exclude: true}
+  hiv_aids: {label: "HIV/AIDS", can_exclude: true}
+  hepatitis_b: {label: "Hepatitis B", can_exclude: true}
+  heart_disease: {label: "Heart disease", can_exclude: true}
+  parkinsons: {label: "Parkinson's disease", can_exclude: true}
+  hearing_loss: {label: "Hearing loss", can_exclude: true}
+  chronic_liver: {label: "Chronic liver disease", can_exclude: true}
+  chronic_kidney: {label: "Chronic kidney disease", can_exclude: true}
+  pancreatic: {label: "Pancreatic disease", can_exclude: true}
+  ibd: {label: "Inflammatory bowel disease", can_exclude: true}
+  other: {label: "Other / not listed", can_exclude: true}

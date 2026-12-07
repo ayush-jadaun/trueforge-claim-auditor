@@ -1,0 +1,11 @@
+{
+  "status": "ok",
+  "payable": 44100,
+  "shortfall": 6750,
+  "action": "grievance",
+  "flags": [
+    "OVER_DEDUCTED",
+    "PROPORTIONATE_NOT_ALLOWED"
+  ],
+  "working": "Ours: payable 44,100 (see c02). Insurer paid rows: 12,000+2,000+10,000+5,000+7,500+3,000+2,000 = 41,500; co-pay 4,150; total paid 41,500 - 4,150 = 37,350 (matches the letter). Shortfall 44,100 - 37,350 = 6,750. Row 5 pharmacy: ours 15,000, insurer 7,500 -> OVER_DEDUCTED 7,500; reason PROPORTIONATE on pharmacy -> PROPORTIONATE_NOT_ALLOWED (REG-NO-PROP-NON-AME). Insurer co-pay 4,150 < ours 4,900: under-deducted, no flag. Action grievance. Over-deduction 7,500 != shortfall 6,750 because co-pay is a % of admissible."
+}

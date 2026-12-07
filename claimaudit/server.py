@@ -14,7 +14,7 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from claimaudit import escalation, estimate, guidance, pdfbill, policy_ingest, textcheck
+from claimaudit import escalation, estimate, guidance, letter, pdfbill, policy_ingest, textcheck
 from claimaudit.categories import categorise
 from claimaudit.pipeline import run_case
 from claimaudit.loader import load_bill_rows, load_case
@@ -149,7 +149,18 @@ def get_claim(case_id: str) -> dict:
 @mcp.tool(annotations=READ)
 def get_policy(policy_id: str) -> dict:
     """Read the policy rule pack (limits, co-pay, sub-limits, waiting periods, required documents) with clause IDs."""
-    return load_policy(policy_id) or {"error": f"unknown policy '{policy_id}' (valid: basic, plus, senior)"}
+    return load_policy(policy_id) or {"error": f"unknown policy '{policy_id}' (valid: basic, plus, senior, trap)"}
+
+
+@mcp.tool(annotations=READ)
+def scan_policy(policy_id: str) -> dict:
+    """'Before you buy' check: list every clause of a policy that breaks a regulator rule (rule id, clause, circular)."""
+    from claimaudit import rights
+    pol = load_policy(policy_id)
+    if not pol:
+        return {"error": f"unknown policy '{policy_id}' (valid: basic, plus, senior, trap)"}
+    return {"policy": pol["name"], "conflicts": rights.conflicts(pol),
+            "verdict": "no clause conflicts with the regulator rules checked" if not rights.conflicts(pol) else "clauses you can question"}
 
 
 @mcp.tool(annotations=READ)
@@ -163,10 +174,19 @@ def audit_claim(case_id: str) -> dict:
     res = _run(d)
     write_audit_json(d, res)
     s = res["summary"]
-    return {"status": res["status"], "recommended_action": res["recommended_action"],
-            "payable": s.get("payable", {}).get("value"), "shortfall": s.get("shortfall", {}).get("value"),
-            "flags": [f["flag"] for f in res["flags"]], "missing_documents": res["missing_documents"],
-            "disputed_total": (res.get("rebuttal") or {}).get("disputed_total"),
+    out = {"status": res["status"], "recommended_action": res["recommended_action"],
+           "payable": s.get("payable", {}).get("value"), "shortfall": s.get("shortfall", {}).get("value"),
+           "flags": [f["flag"] for f in res["flags"]], "missing_documents": res["missing_documents"],
+           "disputed_total": (res.get("rebuttal") or {}).get("disputed_total")}
+    if "payable_as_written" in s:
+        out.update(payable_as_written=s["payable_as_written"]["value"], difference_to_question=s["difference_to_question"]["value"])
+    if res.get("settlement"):
+        out.update(insurer_decision=res["settlement"]["decision"], over_deducted_total=res["settlement"]["over_deducted_total"])
+    if res.get("rights"):
+        out["rules_you_can_question"] = [r["rule"] for r in res["rights"]]
+    if res["recommended_action"] == "grievance" and (res.get("settlement") or "payable_as_written" in s):
+        out["next_steps"] = guidance.LETTER_GRIEVANCE
+    return {**out,
             "card": render_card(res), "report": render_markdown(res), "_untrusted_notice": UNTRUSTED}
 
 
@@ -201,6 +221,23 @@ def read_bill_pdf(case_id: str) -> dict:
     if not out["rows"]:
         res["pdf_text_lines"] = out["lines"]
     return res
+
+
+@mcp.tool(annotations=READ)
+def read_settlement_pdf(case_id: str) -> dict:
+    """Parse the insurer's settlement.pdf (fixed parser, never the model) and validate it against the bill: every bill row
+    once, claimed = deducted + paid, rows add up to 'Total paid'. audit_claim uses the same parse; this shows it on its own."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    if not (d / "settlement.pdf").exists():
+        return {"error": "this case has no settlement.pdf"}
+    case = load_case(d)
+    st = letter.load(d, case["claim"])
+    problems = letter.validate(st, case["rows"], case["claim"].get("insurer_settled_amount")) if st["decision"] or st["rows"] else         [{"flag": "SETTLEMENT_DECISION_INVALID", "detail": "settlement.pdf is in the older 4-column format (see RUBRIC §7)", "source": "settlement.pdf"}]
+    return {"decision": st["decision"], "total_paid": st["total_paid"], "rejection_reason": st["rejection_reason"],
+            "rows": [{k: r[k] for k in ("bill_row", "description", "claimed", "deducted", "paid", "reason_code", "insurer_clause", "source")}
+                     for r in st["rows"]], "problems": problems, "_untrusted_notice": UNTRUSTED}
 
 
 @mcp.tool(annotations=GATED)

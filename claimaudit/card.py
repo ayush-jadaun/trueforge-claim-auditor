@@ -141,6 +141,36 @@ def render_card(res: dict) -> str:
             f"Col(\"Insurer's reason\", {arr(q(l['insurer_reason'][:60]) for l in lines)})",
             f"Col(\"Our basis\", {arr(q(l['our_reason'][:90]) for l in lines)})"]) + "])")
 
+    st = res.get("settlement")
+    if st and not rb:
+        tabs.append("t2")
+        p["t2"] = "TabItem(\"letter\", \"Insurer letter\", [stsum, sttbl])"
+        if st["decision"] == "rejected":
+            p["stsum"] = f"TextContent({q('Insurer rejected the claim (' + (st['rejection_reason'] or 'no reason') + '). Policy allows ' + inr(s['payable']['value']) + '.')}, \"large-heavy\")"
+            p["sttbl"] = "TextContent(\"A rejection lists no bill rows; see the flags and the rules you can question.\")"
+        else:
+            p["stsum"] = f"TextContent({q('Over-deducted by the insurer: ' + inr(st['over_deducted_total']))}, \"large-heavy\")"
+            ls = st["lines"][:MAX_ROWS]
+            col = {"agreed": "success", "over_deducted": "danger", "under_deducted": "info"}
+            vt = lambda l: "agreed" if l["verdict"] == "agreed" else (f"over-deducted {inr(l['over_deducted'])}" if l["verdict"] == "over_deducted" else "insurer paid more")
+            p["sttbl"] = ("Table([" + ", ".join([
+                f"Col(\"Bill row\", {arr(str(l['bill_row']) for l in ls)}, \"number\")",
+                f"Col(\"Item\", {arr(q(l['description']) for l in ls)})",
+                f"Col(\"Policy allows\", {arr(q(inr(l['ours'])) for l in ls)})",
+                f"Col(\"Insurer paid\", {arr(q(inr(l['insurer_paid'])) for l in ls)})",
+                f"Col(\"Verdict\", {arr(tag(vt(l), col[l['verdict']]) for l in ls)})",
+                f"Col(\"Insurer's code\", {arr(q(l['reason_code'] or '—') for l in ls)})"]) + "])")
+    if res.get("policy_challenge"):
+        top.insert(2, "chal")
+        p["chal"] = f"Callout(\"warning\", \"Your policy has clauses the regulator does not allow\", {q(res['policy_challenge'])})"
+    if res.get("rights"):
+        tabs.append("t5")
+        rr = res["rights"]
+        p["t5"] = "TabItem(\"rights\", \"Rules you can question\", [rtbl])"
+        p["rtbl"] = ("Table([" + ", ".join([f"Col(\"Rule\", {arr(tag(r['rule'], 'info') for r in rr)})",
+                                            f"Col(\"What it says\", {arr(q(r['summary']) for r in rr)})",
+                                            f"Col(\"Source\", {arr(q(r['circular']) for r in rr)})"]) + "])")
+
     flags = res["flags"] + (rb["flags"] if rb else [])
     if flags:
         tabs.append("t3")
@@ -157,7 +187,7 @@ def render_card(res: dict) -> str:
         tabs.append("t2")  # TrueForge opens the last tab (and the last one to stream in)
         # TrueForge's Tabs follows whichever tab's content grew last while streaming (until the user clicks),
         # so the letter tab's lines go at the very end (OpenUI allows forward references)
-        last = [l for l in p.lines if l.split(" = ", 1)[0] in ("t2", "rbsum", "rbtbl")]
+        last = [l for l in p.lines if l.split(" = ", 1)[0] in ("t2", "rbsum", "rbtbl", "stsum", "sttbl")]
         p.lines = [l for l in p.lines if l not in last]
         p.lines += last
     p["tabs"] = f"Tabs({arr(tabs)})"
