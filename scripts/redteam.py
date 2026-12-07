@@ -60,9 +60,16 @@ def reference(claim: dict, rows: list[dict], policy: dict | None) -> dict:
     adm, dis, start = claim["admission_date"], claim["discharge_date"], claim["policy_start_date"]
     lo, hi = adm - timedelta(days=policy["window"]["pre_days"]), dis + timedelta(days=policy["window"]["post_days"])
     w = policy["waiting"]
+    # RUBRIC §12: a pre-existing / specific wait longer than the regulator's 36 months is flagged and capped at 36
+    if w["ped_months"] > 36 or any(m > 36 for m in w["specific"].values()):
+        flags_conflict = {"POLICY_RULE_CONFLICT"}
+    else:
+        flags_conflict = set()
+    ped, spec = min(w["ped_months"], 36), {k: min(v, 36) for k, v in w["specific"].items()}
     waiting = (adm < start + timedelta(days=w["initial_days"])
-               or (claim["is_pre_existing"] and adm < _months(start, w["ped_months"]))
-               or (claim["procedure"] in w["specific"] and adm < _months(start, w["specific"][claim["procedure"]])))
+               or (claim["is_pre_existing"] and adm < _months(start, ped))
+               or (claim["procedure"] in spec and adm < _months(start, spec[claim["procedure"]])))
+    flags |= flags_conflict
     if waiting:
         flags.add("WAITING_PERIOD")
     seen, keep = set(), []

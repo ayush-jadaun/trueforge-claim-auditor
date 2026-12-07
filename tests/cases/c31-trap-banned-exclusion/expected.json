@@ -1,0 +1,15 @@
+{
+  "status": "ok",
+  "payable": 20700,
+  "shortfall": 20700,
+  "action": "grievance",
+  "flags": [
+    "POLICY_RULE_CONFLICT",
+    "POLICY_RULE_CONFLICT",
+    "POLICY_RULE_CONFLICT",
+    "WRONG_REJECTION",
+    "BANNED_EXCLUSION"
+  ],
+  "payable_as_written": 0,
+  "working": "As written: trap excludes mental_illness -> every row 0, payable 0. Corrected: the exclusion breaks REG-CANNOT-EXCLUDE and is set aside. Room 15,000/3 = 5,000/day = cap (1% of 5,00,000) -> ratio 1. Admissible 15,000+3,000+5,000 = 23,000; co-pay 10% = 2,300; corrected payable 20,700. Difference to question 20,700. Rejected, paid 0 -> shortfall 20,700, WRONG_REJECTION; EXCLUSION:mental_illness is a condition that cannot be excluded -> BANNED_EXCLUSION. Plus the 3 trap-policy conflicts. Action grievance."
+}

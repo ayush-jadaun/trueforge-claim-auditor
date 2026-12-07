@@ -108,8 +108,8 @@ def check_text(text: str, res: dict, kind: str = "explanation", claim: dict | No
             missing.append(f"claim id {cid}")
         for key, label in (("payable", "payable amount"), ("insurer_paid", "amount the insurer paid"), ("shortfall", "shortfall")):
             v = (s.get(key) or {}).get("value")
-            if v is None or (key == "insurer_paid" and abs(v) <= TOL):
-                continue  # a ₹0 payment (rejection) need not be written as a figure
+            if v is None or (key != "payable" and v <= TOL):
+                continue  # a ₹0 payment (rejection) or no shortfall (a grievance about a wrong reason) need not be written
             if not _has(figs, v):
                 missing.append(f"{label} ₹{v:,.2f}")
     if kind == "document_request":

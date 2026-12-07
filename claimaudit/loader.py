@@ -84,6 +84,11 @@ def _load_claim(path: Path, errors: list) -> dict:
             claim[f] = [str(x).strip().lower() for x in v] if isinstance(v, list) else None
         if claim[f] is None:
             errors.append(_err("MISSING_FIELD", f"claim.json field '{f}' invalid: {v!r}", f"claim.json:{f}"))
+    diag = re.sub(r"[\s-]+", "_", str(raw.get("diagnosis") or "other").strip().lower())
+    from claimaudit.rights import conditions
+    if diag not in conditions():
+        errors.append(_err("UNKNOWN_DIAGNOSIS", f"diagnosis {raw.get('diagnosis')!r} is not in policies/conditions.yaml", "claim.json:diagnosis"))
+    claim["diagnosis"] = diag
     adm, dis = claim.get("admission_date"), claim.get("discharge_date")
     if isinstance(adm, date) and isinstance(dis, date) and dis < adm:
         errors.append(_err("MISSING_FIELD", f"discharge_date {dis} is before admission_date {adm}", "claim.json:discharge_date"))

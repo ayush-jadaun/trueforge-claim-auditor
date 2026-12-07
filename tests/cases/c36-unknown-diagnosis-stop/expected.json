@@ -1,0 +1,8 @@
+{
+  "status": "stopped",
+  "action": "human_review",
+  "flags": [
+    "UNKNOWN_DIAGNOSIS"
+  ],
+  "working": "diagnosis 'common_cold' is not in policies/conditions.yaml -> stop UNKNOWN_DIAGNOSIS, no amount."
+}

@@ -53,6 +53,10 @@ def compare(res: dict, exp: dict) -> list[str]:
             got = res["summary"].get(k, {}).get("value")
             if got is None or abs(got - exp[k]) > TOL:
                 errs.append(f"{k} {got} != {exp[k]}")
+    if "payable_as_written" in exp:
+        got = res["summary"].get("payable_as_written", res["summary"].get("payable", {})).get("value")
+        if got is None or abs(got - exp["payable_as_written"]) > TOL:
+            errs.append(f"payable_as_written {got} != {exp['payable_as_written']}")
     got_flags = sorted(f["flag"] for f in res["flags"])
     if got_flags != sorted(exp["flags"]) and not (exp["status"] == "stopped" and set(exp["flags"]) <= set(got_flags)):
         errs.append(f"flags {got_flags} != {sorted(exp['flags'])}")

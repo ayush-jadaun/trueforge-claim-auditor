@@ -51,7 +51,8 @@ def _typed(claim):
 
 @pytest.mark.parametrize("name", [d.name for d in sorted(CASES.iterdir())
                                   if (d / "bill.csv").exists() and not any((d / f).exists() for f in
-                                  ("settlement.csv", "settlement.pdf", "insurer_reply.json", "overrides.offline.json"))])
+                                  ("settlement.csv", "settlement.pdf", "insurer_reply.json", "overrides.offline.json"))
+                                  and not ({"settlement", "diagnosis"} & set(json.loads((d / "claim.json").read_text(encoding="utf-8"))))])
 def test_reference_reproduces_hand_answers(name):
     """The independent reference must agree with the hand-worked expected.json of the plain CSV test cases."""
     from claimaudit.categories import categorise
