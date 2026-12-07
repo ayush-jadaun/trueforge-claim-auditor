@@ -64,4 +64,4 @@ def test_bad_override_file_stops(make_case):
 def test_suggest_tool_lists_uncategorised_rows(make_case, monkeypatch, tmp_path):
     cid = _env(make_case(ROWS, **CLAIM), monkeypatch, tmp_path)
     out = server.suggest_categories(cid)
-    assert [r["row"] for r in out["rows"]] == [2] and len(out["rows"][0]["options"]) == 4
+    assert [r["row"] for r in out["rows"]] == [2] and len(out["rows"][0]["options"]) == 12

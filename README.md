@@ -42,7 +42,7 @@ Full format, hand-calculation rules and hard cases are in **[RUBRIC.md](RUBRIC.m
 
 Optional extra inputs in a case folder: `settlement.csv`/`settlement.pdf` (the insurer's deduction sheet) and `insurer_reply.json` (the insurer's answer to the grievance). See RUBRIC §7–§8.
 
-## Setup (8 commands)
+## Setup (10 commands)
 
 Requirements: Python ≥ 3.10, Node.js ≥ 22.14, and an API key for a tool-calling model (TrueFoundry gateway, Azure AI Foundry, Anthropic, ...).
 
@@ -50,21 +50,27 @@ Requirements: Python ≥ 3.10, Node.js ≥ 22.14, and an API key for a tool-call
 git clone https://github.com/ayush-jadaun/trueforge-claim-auditor.git && cd trueforge-claim-auditor
 python -m venv .venv && .venv/Scripts/activate        # macOS/Linux: source .venv/bin/activate
 pip install -e .
-cp .env.example .env                                  # then set MODEL_NAME (see step below)
-python -m claimaudit.server                           # terminal 1: MCP tools on http://127.0.0.1:8000/mcp
+cp .env.example .env                                  # then set MODEL_1 (and optional MODEL_2, MODEL_3)
+python -m claimaudit.server                           # terminal 1: MCP tools on :8000 (token-protected) + launcher API on :8765
 OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' npx -y @truefoundry/trueforge@0.188.0   # terminal 2
-python scripts/setup_agent.py --schedule              # MCP connector + agents claim-auditor and claim-auditor-batch + paused hourly schedule
-python -m claimaudit.score                            # runs the 24-case test set and prints the score
+python scripts/setup_agent.py --schedule              # connector (with its secret header) + agents + paused hourly schedule
+npm --prefix web install
+npm --prefix web run dev                              # terminal 3: the page on http://localhost:3000
+python -m claimaudit.score                            # runs the hand-worked test set and prints the score
 ```
 
-**Before step 7**, register a model in TrueForge. Either fill the provider keys in `.env` and run `python scripts/setup_models.py`, or add the provider in **Settings → Models** at http://localhost:8790. Then put the model name (for example `azure-foundry/deepseek-v4-1-flash-2`) in `MODEL_NAME`. Every model call goes through TrueForge.
+**Before step 7**, register a model in TrueForge. Either fill the provider keys in `.env` and run `python scripts/setup_models.py`, or add the provider in **Settings → Models** at http://localhost:8790. Then put the model name (for example `azure-foundry/deepseek-v4-1-flash-2`) in `MODEL_1`. Every model call goes through TrueForge.
 
 Notes:
 - **PowerShell:** run terminal 2 as `$env:OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]'; npx -y @truefoundry/trueforge@0.188.0`.
-- **Why the allow-list:** TrueForge blocks MCP servers on localhost by default, and the allow-list lets it reach our local tools.
+- **Why the allow-list:** TrueForge blocks MCP servers on localhost by default, and the allow-list lets it reach our local tools. On some networks (NAT64/IPv6) TrueForge's SSRF guard also blocks the model host: then add that host too, e.g. `'["localhost","127.0.0.1","<resource>.services.ai.azure.com"]'`.
 - **Older Node:** if your Node is older than 22.14, run `npx -y -p node@22.21.0 -p @truefoundry/trueforge@0.188.0 trueforge` instead.
 
 ## Running it
+
+**From the page (http://localhost:3000):** pick a case, press **Run**. The page starts a TrueForge session (titled `Audit <case> · <model> · try <n>`), shows each tool call as it happens and fills the result panel: line-by-line cuts, the insurer's letter compared line by line, both payables when the policy breaks a regulator rule, the rules you can question, flags and actions taken. When the agent wants to send something the page shows **Review & approve in TrueForge**: approvals happen only in TrueForge. If a model fails (401/403/404/5xx, connection error, 429 twice, or no response for 12 s) the page says so and the next model (`MODEL_2`, then `MODEL_3`) takes over in a fresh session; send tools are idempotent, so a switch never sends twice.
+
+**Or directly in TrueForge:**
 
 1. In TrueForge, go to **Agents → claim-auditor → Try**.
 2. Type **`Audit claim sample-normal`**. Every case uses the same instruction.
@@ -83,7 +89,10 @@ For a judge's new case, put the folder in `cases/` and type `Audit claim <folder
 |---|---|---|
 | `list_cases`, `get_claim`, `get_policy`, `check_documents` | Read inputs and policy rules | no |
 | `read_bill_pdf` | Parses and validates the PDF bill table | no |
-| `audit_claim` | Deterministic audit; returns the report and writes `audit.json` | no |
+| `audit_claim` | Deterministic audit; returns the report and writes `audit.json` (with a settlement letter: line-by-line comparison; with an unfair policy: payable as written and regulator-corrected) | no |
+| `verify_text` | Checks a draft letter: every ₹ figure and % must come from the audit, required facts present, no promises | no |
+| `read_settlement_pdf` | Parses and validates the insurer's settlement letter PDF | no |
+| `scan_policy` | "Before you buy": lists clauses that break a regulator rule | no |
 | `save_extracted_bill` | Saves the parsed PDF rows as `bill.extracted.csv` (the PDF stays the source) | **yes** |
 | `submit_grievance` | Mock insurer grievance portal; only allowed when the audit says underpaid | **yes** |
 | `send_document_request` | Mock email to the hospital for missing documents | **yes** |
@@ -94,7 +103,7 @@ For a judge's new case, put the folder in `cases/` and type `Audit claim <folder
 | `save_policy_pack` | Verify every rule's quote against the PDF, then save as a new policy | **yes** |
 | `batch_summary` | Audit several cases; summary card (batch agent) | no |
 
-Gated tools are listed by name in `require_approval_for_tools`. In the batch agent they are in `disable_tools`, so it can only audit.
+Gated tools are listed by name in `require_approval_for_tools`, plus the `@destructive` selector so a future action tool can't slip through ungated. In the batch agent they are in `disable_tools`, so it can only audit. The server also refuses letters with a figure not in the audit, over 6,000 characters, or after 3 refused drafts; the MCP endpoint answers 401 without the connector's secret header.
 
 ## Tests
 - `python scripts/redteam.py --n 300` generates judge-style claims and checks the auditor against a **separate implementation of the RUBRIC hand rules**. The generated claims use synonym headers, shuffled and extra columns (including Type, MRP and Unit), rate-only and amount-only bills, a printed bill date next to the service date, Indian number formats, Excel CSV quirks, multi-page PDFs, Total rows, the imported fixed-cap policy, pre-admission estimates (with the room what-if) and every hard-case type. The latest result is 1,000/1,000 across 5 seeds; a seeded 60-case run is part of `pytest`.
@@ -116,7 +125,8 @@ The saving comes from deferred tool loading, and from moving rarely used guidanc
 
 ## Models, tools and reuse
 
-- **Models:** DeepSeek V4.1 Flash (Azure AI Foundry, OpenAI-compatible endpoint), served through TrueForge (`MODEL_NAME=azure-foundry/deepseek-v4-1-flash-2`).
+- **Models:** Model 1 is DeepSeek V4.1 Flash (Azure AI Foundry, OpenAI-compatible endpoint), served through TrueForge (`MODEL_1=azure-foundry/deepseek-v4-1-flash-2`). `MODEL_2` and `MODEL_3` are optional fallbacks used by the page's launcher (`MODEL_NAME` still works as Model 1).
+- **Web page:** Next.js 16 (`web/`), talking only to the local launcher API (`claimaudit/launcher.py`, 127.0.0.1:8765).
 - **Libraries:** TrueForge 0.188.0, `trueforge-sdk`, the MCP Python SDK, pdfplumber, fpdf2 and PyYAML.
 - **AI coding tools:** built with AI coding assistance (Claude Code).
 - **Data:** all data is synthetic. Insurer, hospital and policy names are fictional. No real money moves and nothing is really filed.

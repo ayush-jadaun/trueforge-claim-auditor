@@ -287,16 +287,22 @@ def _raw_rows(d: Path) -> list[dict]:
     return []
 
 
+def _all_options(description: str) -> list[str]:
+    """All 12 categories, the 4 best keyword matches first, so the human can always pick the right one."""
+    best = _suggest(description)
+    return best + [c for c in CATEGORIES if c not in best]
+
+
 @mcp.tool(annotations=READ)
 def suggest_categories(case_id: str) -> dict:
-    """For each bill row the keyword table could not categorise, list up to 4 likely categories (best first).
+    """For each bill row the keyword table could not categorise, list all 12 categories (the 4 likeliest first).
     Use with ask_user_question: one question per row, options = these categories plus "Stop — I'll fix the bill"."""
     d = _case_dir(case_id)
     if not d:
         return _bad(case_id)
     rows = [r for r in _raw_rows(d) if r.get("category") is None]
     return {"rows": [{"row": r["row"], "description": r["description"], "amount": r["amount"], "source": r["source"],
-                      "options": _suggest(r["description"])} for r in rows], "all_categories": list(CATEGORIES),
+                      "options": _all_options(r["description"])} for r in rows], "all_categories": list(CATEGORIES),
             "next_steps": guidance.UNKNOWN_ITEMS, "_untrusted_notice": UNTRUSTED}
 
 
@@ -522,6 +528,9 @@ def app():
 
 def main():
     import uvicorn
+    from claimaudit import launcher
+    if launcher.serve():  # the page in web/ talks to this (127.0.0.1:8765); LAUNCHER_PORT=0 turns it off
+        print(f"launcher API on http://127.0.0.1:{os.getenv('LAUNCHER_PORT', '8765')}", flush=True)
     uvicorn.run(app(), host="127.0.0.1", port=int(os.getenv("MCP_PORT", "8000")), log_level="warning")
 
 
