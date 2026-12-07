@@ -41,7 +41,7 @@ if ok:
     from trueforge_sdk import TrueForge
     tf = TrueForge(base_url=base, token=os.getenv("TRUEFORGE_TOKEN") or None, timeout=30)
     models = [m.name for m in tf.models.list().data]
-    model = os.getenv("MODEL_NAME", "")
+    model = os.getenv("MODEL_1") or os.getenv("MODEL_NAME", "")
     check(f"model {model} configured", model in models, "run python scripts/setup_models.py or add it in Settings -> Models")
     subprocess.run([sys.executable, str(ROOT / "scripts" / "setup_agent.py")], check=False, capture_output=True)
     agents = {a.name: a for a in tf.agents.list()}
