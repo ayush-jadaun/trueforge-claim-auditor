@@ -121,6 +121,8 @@ On DeepSeek V4.1 Flash on Azure ($0.30 / $1.20 per million input/output tokens),
 - **Before:** about 29.5k input + 1.8k output tokens per run, **₹0.94** per claim.
 - **After v3:** about 20.2k input + 2.0k output tokens per run, **₹0.72** per claim (−23%).
 
+The newer letter and trap cases (c25–c36, 12/12 live) average about 32k tokens, roughly ₹1 per claim; see `docs/results.md`.
+
 The saving comes from deferred tool loading, and from moving rarely used guidance out of the instructions and into the tools that need it. The maths runs in code, so a small model is enough.
 
 ## Models, tools and reuse

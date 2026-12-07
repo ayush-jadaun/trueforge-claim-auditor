@@ -36,9 +36,9 @@ code{font-size:0.9em;background:#e2e8f0;padding:1px 6px;border-radius:4px}.dark 
 <tr><td>Any send / save</td><td>Waits for TrueForge approval; tool re-checks the audit</td></tr></table></section>
 
 <section><h2>Results</h2><div class="row">
-<div class="box"><b>Test set</b><span style="font-size:60px;font-weight:700">24/24</span><br>hand-computed cases: bills, PDFs, hard cases, letters, escalation, estimate</div>
+<div class="box"><b>Test set</b><span style="font-size:60px;font-weight:700">36/36</span><br>hand-computed cases: bills, PDFs, hard cases, full insurer letters, unfair policies, escalation, estimate</div>
 <div class="box"><b>Red-team</b><span style="font-size:60px;font-weight:700">1000/1000</span><br>generated judge-style bills vs an independent rubric checker</div>
-<div class="box"><b>Live agent runs</b><span style="font-size:60px;font-weight:700">23/23</span><br>live in TrueForge · DeepSeek V4.1 Flash · <b>₹0.72 per claim</b></div></div>
+<div class="box"><b>Live agent runs</b><span style="font-size:60px;font-weight:700">35/35</span><br>live in TrueForge (23 earlier + 12 new) · DeepSeek V4.1 Flash · <b>₹0.72–₹1 per claim</b></div></div>
 <p style="margin-top:30px">Judges can compute every answer by hand from <code>RUBRIC.md</code> — totals within ₹1.</p></section>
 
 <section class="dark"><h2>Live demo</h2><p>1 · Judge's case → <code>cases/&lt;id&gt;/</code><br>2 · "Audit claim &lt;id&gt;"<br>3 · Watch the TrueForge session: tool calls → report → <b>approval</b><br>4 · Grievance reference from the mock insurer portal</p>
