@@ -136,10 +136,13 @@ class Attempt:
             if kind == "exc":
                 return "error", x
             if kind == "end":
+                self._title()
                 return ("done", "") if x == "done" else ("error", error or f"turn ended with status {x}")
             ev = x
             if not titled and ev.type in ("model.message.delta", "model.message", "tool.approval_required"):
                 titled = self._title()  # TrueForge auto-titles from the first message; put ours back
+            if ev.type in ("tool.approval_required", "tool.response_required"):
+                self._title()  # the auto-title lands after the first model reply; set ours again when a human looks
             if ev.type == "tool.approval_required":
                 waiting = True
                 self.update(state="waiting_approval", step="waiting for your approval in TrueForge")
