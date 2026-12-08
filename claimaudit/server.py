@@ -287,6 +287,9 @@ def _raw_rows(d: Path) -> list[dict]:
     return []
 
 
+MAX_ASK_ROWS = 3
+
+
 def _all_options(description: str) -> list[str]:
     """All 12 categories, the 4 best keyword matches first, so the human can always pick the right one."""
     best = _suggest(description)
@@ -301,6 +304,10 @@ def suggest_categories(case_id: str) -> dict:
     if not d:
         return _bad(case_id)
     rows = [r for r in _raw_rows(d) if r.get("category") is None]
+    if len(rows) > MAX_ASK_ROWS:  # enforced here too, not only in the instructions
+        return {"error": f"{len(rows)} bill rows have no category; the agent asks about at most {MAX_ASK_ROWS}. Do not ask: "
+                         "stop, list the rows and tell the person to add a category column or clearer descriptions.",
+                "rows": [{"row": r["row"], "description": r["description"]} for r in rows], "_untrusted_notice": UNTRUSTED}
     return {"rows": [{"row": r["row"], "description": r["description"], "amount": r["amount"], "source": r["source"],
                       "options": _all_options(r["description"])} for r in rows], "all_categories": list(CATEGORIES),
             "next_steps": guidance.UNKNOWN_ITEMS, "_untrusted_notice": UNTRUSTED}
