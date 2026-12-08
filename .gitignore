@@ -14,3 +14,5 @@ cases/*/overrides.json
 cases/*/insurer_reply.json
 .mcp_token
 cases/edge-*/
+outbox-test/
+cases/*/settlement.extracted.*

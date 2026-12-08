@@ -36,8 +36,11 @@ def _cases_dir() -> Path:
 def _case_dir(case_id: str) -> Path | None:
     if not isinstance(case_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", case_id):
         return None
+    root = _cases_dir().resolve()
     d = _cases_dir() / case_id
-    return d if d.is_dir() else None
+    if not d.is_dir() or d.is_symlink() or d.resolve().parent != root:
+        return None  # a symlinked or junctioned case folder could point anywhere on the disk
+    return d
 
 
 def _bad(case_id):

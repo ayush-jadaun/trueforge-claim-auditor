@@ -112,7 +112,7 @@ Gated tools are listed by name in `require_approval_for_tools`, plus the `@destr
 - `python -m claimaudit.score --e2e c02-room-rent-proportionate` runs a case through a real TrueForge session, auto-approving gated tools, and checks the result.
 - `python scripts/make_edge_cases.py --check` makes 22 one-change variants of `sample-normal` in `cases/edge-*` and checks them against hand-worked answers (`--clean` removes them).
 - **Step-by-step manual test guide:** `docs/testing-guide.pdf`.
-- `pytest` runs the unit tests (engine, loader, PDF intake, settlement rebuttal, cards, overrides, batch, policy import, escalation, MCP server).
+- `pytest` runs the unit tests (engine, loader, PDF intake, settlement rebuttal, cards, overrides, batch, policy import, escalation, MCP server, security). `python scripts/check_secrets.py` scans every tracked file for keys, tokens and files that must never be committed.
 
 ## Demo
 - `python scripts/demo_setup.py` is the pre-demo go/no-go. It checks TrueForge, the MCP server, the model, both agents' approval config and the offline test set, and resets the run state.

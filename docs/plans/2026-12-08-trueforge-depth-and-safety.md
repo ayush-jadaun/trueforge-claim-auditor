@@ -7,6 +7,13 @@ Every item has: TrueForge feature used, how it is shown, the score it protects, 
 **VERIFY**: ✅ = checked on the local TrueForge 0.188.0 server (http://localhost:8790) during this session; 📄 = documented in
 the pinned SDK types only; ❌ = not checked.
 
+
+**Status (2026-12-08, end of day):** built and tested: D1 (`@write` + `@destructive`), D2–D5, D7–D9, D14; S1 (recipient allow-list,
+and letters carrying instruction-like file text are refused), S2 (server check on every send; live e2e now also checks the
+figures in the agent's final answer), S3–S6, S7 (`scripts/check_secrets.py` + test), S8 (go/no-go resolves each model host
+and prints the allow-list line on NAT64), S9, S11–S13; S5 refuses symlinked/junctioned case folders. D10: filed
+truefoundry/trueforge#1606 (NAT64) and #1607 (title limit). Not done: D6 UI reason box not checked by hand; D11–D13 (optional).
+
 ---
 
 ## 0. Facts found while researching (local server + SDK 0.188.0)

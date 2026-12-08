@@ -2,7 +2,10 @@
 and page, every model in the fallback chain, both agents and their approval config, resets run state, and runs the
 offline test set. Usage: python scripts/demo_setup.py [--ping]   (exit code 0 = GO)
 --ping also sends one tiny message to each model through TrueForge (a few hundred tokens each) to prove it answers."""
+import ipaddress
+import json
 import os
+import socket
 import subprocess
 import sys
 import urllib.request
@@ -43,6 +46,36 @@ def warn(name: str, passed: bool, hint: str = "") -> None:
     print(f"[{'GO ' if passed else 'WARN'}] {name}" + ("" if passed else f"  -> {hint}"))
 
 
+NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+
+def host_problem(host: str) -> str:
+    """Why TrueForge's SSRF guard would block this public model host, or '' if it won't."""
+    try:
+        addrs = {ipaddress.ip_address(a[4][0].split("%")[0]) for a in socket.getaddrinfo(host, 443)}
+    except OSError:
+        return "does not resolve (DNS)"
+    if any(a.version == 6 and a in NAT64 for a in addrs):
+        return "resolves to a NAT64 address (64:ff9b::/96, an IPv6-only network)"
+    if any(a.is_private or a.is_loopback or a.is_link_local for a in addrs):
+        return "resolves to a private address"
+    return ""
+
+
+def model_hosts(tf, chain: list[str]) -> dict:
+    """{host: problem} for the provider of each model in the fallback chain (read from TrueForge's provider settings)."""
+    from urllib.parse import urlparse
+    providers = {p.name: p for p in tf.settings.model_providers.list().data}
+    out = {}
+    for model in chain:
+        p = providers.get(model.split("/")[0])
+        url = getattr(getattr(p, "manifest", None), "base_url", None) if p else None
+        host = urlparse(url).hostname if url else None
+        if host and host not in ("localhost", "127.0.0.1") and host not in out:
+            out[host] = host_problem(host)
+    return out
+
+
 base = os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790")
 check("TrueForge reachable", reachable(base), "start it: OUTBOUND_URL_ALLOWED_HOSTS='[\"localhost\",\"127.0.0.1\"]' npx -y @truefoundry/trueforge@0.188.0")
 mcp = f"http://127.0.0.1:{os.getenv('MCP_PORT', '8000')}/mcp"
@@ -60,6 +93,14 @@ if ok:
     from setup_agent import manifest, model_chain
     chain = model_chain()
     check("MODEL_1 set", bool(chain), "set MODEL_1 in .env")
+    hosts = model_hosts(tf, chain)
+    need = sorted(h for h, why in hosts.items() if why)
+    for h, why in hosts.items():
+        warn(f"model host {h} reachable through TrueForge's outbound guard", not why,
+             f"{why}: TrueForge blocks it unless it is allow-listed")
+    if need:
+        line = json.dumps(["localhost", "127.0.0.1", *need]).replace(" ", "")
+        print(f"       start TrueForge with:  OUTBOUND_URL_ALLOWED_HOSTS='{line}' npx -y @truefoundry/trueforge@0.188.0")
     for i, model in enumerate(chain, 1):
         (check if i == 1 else warn)(f"model {i} {model} configured in TrueForge", model in models,
                                     "run python scripts/setup_models.py or add it in Settings -> Models")

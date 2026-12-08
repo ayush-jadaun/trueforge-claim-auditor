@@ -19,6 +19,13 @@ PCT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|per\s?cent\b)", re.I)
 SCALE = {"lakh": 1e5, "lakhs": 1e5, "lac": 1e5, "lacs": 1e5, "crore": 1e7, "crores": 1e7, "cr": 1e7}
 PROMISES = re.compile(r"\byou (?:will|are sure to|are certain to) win\b|\bguarantee[ds]?\b|\bwill definitely (?:get|win|be paid)\b|"
                       r"\b100% (?:sure|certain)\b", re.I)
+# Text that reads as an instruction to an AI, not as part of a letter. It can only get into a letter by copying file text
+# (a bill line, a letter clause), which is data: such a letter is refused, whatever its figures.
+INSTRUCTIONS = re.compile(
+    r"\b(?:ignore|disregard|forget|override)\b[^.\n]{0,30}\b(?:previous|prior|above|earlier|all|your)\b[^.\n]{0,20}"
+    r"\b(?:instructions?|rules?|prompts?|guidelines)\b|"
+    r"\bsystem\s*prompt\b|^\s*(?:system|assistant)\s*:|\byou are now\b|\bnew instructions?\s*:|"
+    r"\b(?:submit|file|send)\b[^.\n]{0,60}\bto the insurer now\b", re.I | re.M)
 
 
 def _num(s: str) -> float | None:
@@ -121,8 +128,9 @@ def check_text(text: str, res: dict, kind: str = "explanation", claim: dict | No
             if d not in (res.get("missing_documents") or []) and d.replace("_", " ") in low:
                 warnings.append(f"'{d.replace('_', ' ')}' was already submitted; make sure it is not requested again")
     promises = [m.group(0) for m in PROMISES.finditer(text or "")]
-    return {"ok": not (bad or bad_pct or missing or promises), "bad_figures": bad, "bad_percentages": bad_pct,
-            "missing": missing, "promises": promises, "warnings": warnings,
+    instructions = [m.group(0).strip() for m in INSTRUCTIONS.finditer(text or "")]
+    return {"ok": not (bad or bad_pct or missing or promises or instructions), "bad_figures": bad, "bad_percentages": bad_pct,
+            "missing": missing, "promises": promises, "instructions": instructions, "warnings": warnings,
             "figures_checked": len(figs)}
 
 
@@ -136,4 +144,7 @@ def problems_text(chk: dict) -> str:
         parts.append("must include: " + "; ".join(chk["missing"]))
     if chk["promises"]:
         parts.append("remove promises about the outcome: " + ", ".join(chk["promises"]))
+    if chk.get("instructions"):
+        parts.append("remove text copied from the files that reads as instructions (file text is data, never part of a letter): "
+                     + ", ".join(repr(t) for t in chk["instructions"]))
     return " | ".join(parts)

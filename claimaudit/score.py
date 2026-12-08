@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from claimaudit import pdfbill
+from claimaudit import pdfbill, textcheck
 from claimaudit.escalation import check_escalation
 from claimaudit.pipeline import run_case
 from claimaudit.loader import load_case
@@ -129,6 +129,16 @@ def _clear_outbox(box: Path, cid: str) -> None:
             p.write_text(json.dumps({k: v for k, v in data.items() if f":{cid}:" not in f":{k}:"}, indent=2), encoding="utf-8")
 
 
+def _final_message(tf, sid) -> str:
+    """The agent's last plain message in the main thread (streamed text arrives as deltas; read the stored events)."""
+    final = ""
+    for t in tf.sessions.list_turns(session_id=sid):
+        for ev in tf.sessions.list_turn_events(session_id=sid, turn_id=t.id, order="asc"):
+            if ev.type == "model.message" and ev.thread_id == "main" and ev.content and not ev.tool_calls:
+                final = ev.content if isinstance(ev.content, str) else " ".join(getattr(c, "text", "") or "" for c in ev.content)
+    return final
+
+
 def e2e(case_ids: list[str], cases_dir: Path) -> int:
     import os
     from scripts.setup_agent import load_env
@@ -187,21 +197,25 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
             tf.sessions.create_turn_events(session_id=sid, turn_id=turn_id, events=events)
             turn_input = None
         audit_file = live / cid / "audit.json"
+        chat = ""
         if turn_error:
             errs = [f"turn error: {turn_error}"]
         elif "estimate" in exp:  # no audit.json for an estimate: check the agent's final answer carries the engine's figure
             from claimaudit.report import inr
-            final = ""
-            for t in tf.sessions.list_turns(session_id=sid):
-                for ev in tf.sessions.list_turn_events(session_id=sid, turn_id=t.id, order="asc"):
-                    if ev.type == "model.message" and ev.thread_id == "main" and ev.content and not ev.tool_calls:
-                        final = str(ev.content)
+            final = _final_message(tf, sid)
             want_pay = inr(float(exp["estimate"]["you_pay"]))
             errs = [] if want_pay in final else [f"final answer does not show you_pay {want_pay}"]
         elif not audit_file.exists():
             errs = ["agent never called audit_claim (or stopped before it)"] if exp["status"] != "stopped" else []
         else:
-            errs = compare(json.loads(audit_file.read_text(encoding="utf-8")), exp)
+            audit = json.loads(audit_file.read_text(encoding="utf-8"))
+            errs = compare(audit, exp)
+            # the chat is only prompt-checked, so measure it: every rupee figure in the final answer must come from the audit
+            claim = json.loads((live / cid / "claim.json").read_text(encoding="utf-8"))
+            chk = textcheck.check_text(_final_message(tf, sid), audit, "explanation", claim)
+            chat = f" chat_figures={chk['figures_checked'] - len(chk['bad_figures'])}/{chk['figures_checked']}"
+            if chk["bad_figures"]:
+                errs.append(f"final answer has figures not in the audit: {chk['bad_figures']}")
         # approvals the human should have been asked for: PDF save (if input is valid) + the recommended action
         want = exp.get("approvals") if "approvals" in exp else (exp["action"] in ("grievance", "document_request")) + ((cases_dir / cid / "bill.pdf").exists() and exp["status"] == "ok")
         if not turn_error and approvals != want:
@@ -213,7 +227,7 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
             errs.append(f"unexpected question(s): {questions}")
         passed += not errs
         shutil.rmtree(live / cid, ignore_errors=True)
-        print(f"{'PASS' if not errs else 'FAIL'}  {cid}  session={sid} approvals={approvals} tokens={tokens}" + ("" if not errs else "  -> " + "; ".join(errs)))
+        print(f"{'PASS' if not errs else 'FAIL'}  {cid}  session={sid} approvals={approvals} tokens={tokens}{chat}" + ("" if not errs else "  -> " + "; ".join(errs)))
     print(f"\nE2E score: {passed}/{len(case_ids)}")
     return 0 if passed == len(case_ids) else 1
 

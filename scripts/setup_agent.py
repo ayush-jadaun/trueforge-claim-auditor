@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PRELOAD = os.getenv("PRELOAD_TOOLS", "0") == "1"  # default: deferred tool loading (measured: ~17% fewer tokens)
 GATED = ["save_extracted_bill", "set_row_category", "save_policy_pack", "submit_grievance", "send_document_request",
          "file_bima_bharosa_complaint", "file_ombudsman_complaint"]
-GATE_SELECTORS = ["@destructive"]  # belt and braces: any future tool annotated destructive is gated too
+GATE_SELECTORS = ["@write", "@destructive"]  # belt and braces: any future tool that is not read-only is gated too
 ITERATION_LIMIT = 40  # a claim audit needs ~6-12 steps; TrueForge's default is 512
 
 
