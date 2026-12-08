@@ -68,7 +68,7 @@ def fix_for(flag: dict) -> str:
     return {
         "UNCATEGORISED": "Add a Category column (room_rent, pharmacy, ...) or use a description with a keyword from RUBRIC.md §1 — or pick the category when the agent asks.",
         "TOTAL_MISMATCH": "Make the bill total (claim.json bill_total_stated or the PDF 'Total:' line) equal the sum of the amount column, or correct the wrong row.",
-        "LINE_MISMATCH": "Make amount = qty × rate on that row (or leave qty and rate blank if only the amount is known).",
+        "LINE_MISMATCH": "Make amount = qty × rate on that row (or leave qty and rate blank if only the amount is known). For a discount or credit line, subtract it from the charge it belongs to instead of listing it as a negative row.",
         "UNKNOWN_POLICY": "Use policy_id basic, plus or senior — or import the policy wording first (Import policy <file>.pdf).",
         "NEEDS_EXTRACTION": "Ask the agent to audit the claim: it extracts the PDF bill first (you approve the extracted rows).",
         "FILE_TOO_LARGE": "Use a smaller file (bill.csv up to 2 MB, PDFs up to 10 MB, claim.json up to 200 KB).",
