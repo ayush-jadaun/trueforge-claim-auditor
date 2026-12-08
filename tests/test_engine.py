@@ -149,3 +149,11 @@ def test_stop_room_days_zero_with_room_rows(make_case):
 
 def test_stop_empty_bill(make_case):
     _stopped(run(make_case, [], bill_total_stated=0), "MISSING_FIELD")
+
+
+def test_negative_line_stops_instead_of_paying_more_than_billed(make_case):
+    from claimaudit.pipeline import run_case
+    rows = [dict(r) for r in BASE_ROWS]
+    rows[-1]["amount"] = -rows[-1]["amount"]
+    res = run_case(make_case(rows, bill_total_stated=sum(r["amount"] for r in rows)))
+    assert res["status"] == "stopped" and [f["flag"] for f in res["flags"]] == ["LINE_MISMATCH"]

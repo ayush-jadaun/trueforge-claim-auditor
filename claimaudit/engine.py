@@ -41,6 +41,10 @@ def _validate(case: dict, policy: dict | None) -> list[dict]:
     if case["bill_source"] and not rows and not any(e["flag"] == "NEEDS_EXTRACTION" for e in flags):
         flags.append(_flag("MISSING_FIELD", "bill has no line items", "bill.csv"))
     for r in rows:
+        if any(v is not None and v < 0 for v in (r["qty"], r["rate"], r["amount"])):
+            flags.append(_flag("LINE_MISMATCH", f"row {r['row']}: negative qty, rate or amount (a discount or credit line); "
+                               "the audit cannot tell which charge it reduces", r["source"]))
+            continue
         if None not in (r["qty"], r["rate"], r["amount"]) and abs(r["qty"] * r["rate"] - r["amount"]) > TOL:
             flags.append(_flag("LINE_MISMATCH", f"row {r['row']}: qty {r['qty']:g} x rate {r['rate']:,.2f} != amount {r['amount']:,.2f}", r["source"]))
     total = claim.get("bill_total_stated")

@@ -154,6 +154,7 @@ Apply these steps in order. Round each line to paisa (2 decimals).
 | Missing documents | Remove items from `documents_submitted` | Lists them; proposes a document request (approval needed); holds the grievance |
 | Row outside covered dates | Date a row 40 days before admission | Row pays ₹0, flags `OUT_OF_WINDOW` |
 | Room days missing | `room_days: 0` with room rent rows | **Stops**: `MISSING_FIELD` |
+| Negative line (discount / credit) | An amount, qty or rate below 0 | **Stops**: `LINE_MISMATCH` (subtract the discount from the charge it belongs to) |
 | Letter total doesn't add up | `total_paid_stated` ≠ rows paid − claim-level deductions (§13) | **Stops**: `SETTLEMENT_TOTAL_MISMATCH` |
 | Letter row missing / twice / wrong amount | Leave a bill row out of `settlement.csv`, or change its `claimed` | **Stops**: `SETTLEMENT_ROW_MISMATCH` / `SETTLEMENT_LINE_MISMATCH` |
 | Made-up reason code | `reason_code` not in `policies/reason_codes.yaml` | **Stops**: `UNKNOWN_REASON_CODE` |
@@ -210,7 +211,7 @@ Once this file exists, the audit's next step is **`escalate`**, and a second gri
 
 ## 9. Unknown bill items (human picks the category)
 
-If the only problem is up to 3 rows that no keyword matches, the agent asks you, one question per row, to pick a category. The options are the 4 categories whose keywords share the most words with the description, plus **Stop**.
+If the only problem is up to 3 rows that no keyword matches, the agent asks you, one question per row, to pick a category. The options are all 12 categories, the 4 whose keywords share the most words with the description first, plus **Stop**.
 
 - **If you pick a category:** after you approve, it is saved to `overrides.json` and the report shows it as "set by human". The audit then follows §4 with that category.
 - **If you pick Stop:** the hard case is handled safely, with no amount.
