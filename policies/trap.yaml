@@ -1,0 +1,25 @@
+# A deliberately unfair FICTIONAL policy, so judges can test the policy-rule check (RUBRIC §12).
+# Three clauses break regulator rules: ped_months 48 (REG-PED-36), excluding mental illness (REG-CANNOT-EXCLUDE),
+# proportionate cut on ICU (REG-NO-PROP-ICU). Excluding epilepsy is allowed (conditions.yaml can_exclude: true).
+policy_id: trap
+name: "Synthetic Saver (fictional insurer: DemoCare Insurance Co.) — contains unfair clauses"
+room_cap: {pct_of_si: 1, clause: "SAVER §4.1 Room rent limited to 1% of Sum Insured per day"}
+icu_cap: {pct_of_si: 2, clause: "SAVER §4.2 ICU charges limited to 2% of Sum Insured per day"}
+proportionate_clause: "SAVER §4.3 If room rent exceeds limit, all associated medical expenses including ICU charges are paid in the same proportion"
+proportionate_includes_icu: true
+non_payable_clause: "SAVER §5.1 Items in IRDAI List I (non-medical / non-payable) are excluded"
+excluded_conditions: [mental_illness, epilepsy]
+exclusions_clause: "SAVER §8.1 Permanent exclusions: mental illness, epilepsy"
+copay:
+  - {min_age: 0, pct: 10, clause: "SAVER §6.1 Co-payment of 10% on every admissible claim"}
+sub_limits:
+  cataract: {amount: 40000, clause: "SAVER §7.1 Cataract limited to INR 40,000 per eye"}
+waiting:
+  initial_days: 30
+  ped_months: 48
+  specific: {cataract: 24, knee_replacement: 24, hernia: 24}
+  clause: "SAVER §3 Waiting periods: 30 days initial, 48 months pre-existing, 24 months listed procedures"
+window: {pre_days: 30, post_days: 60, clause: "SAVER §2.3 Pre-hospitalisation 30 days, post-hospitalisation 60 days"}
+required_documents:
+  list: [claim_form, discharge_summary, final_bill, payment_receipt, investigation_reports, pharmacy_bills, id_proof]
+  clause: "SAVER §9.2 Documents required for reimbursement"

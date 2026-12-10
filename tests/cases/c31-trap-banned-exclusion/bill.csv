@@ -1,0 +1,4 @@
+row,date,category,description,qty,rate,amount
+1,2026-03-11,,Room Rent,3,5000.0,15000
+2,2026-03-11,,Consultation,1,3000.0,3000
+3,2026-03-11,,Pharmacy,1,5000.0,5000

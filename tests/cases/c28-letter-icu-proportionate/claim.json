@@ -1,0 +1,28 @@
+{
+  "claim_id": "C28-LETTER-ICU-PROPORTIONATE",
+  "policy_id": "basic",
+  "patient_age": 45,
+  "sum_insured": 500000,
+  "sum_insured_remaining": 500000,
+  "policy_start_date": "2022-01-01",
+  "admission_date": "2026-03-10",
+  "discharge_date": "2026-03-14",
+  "room_days": 2,
+  "icu_days": 2,
+  "procedure": "other",
+  "is_pre_existing": false,
+  "documents_submitted": [
+    "claim_form",
+    "discharge_summary",
+    "final_bill",
+    "payment_receipt",
+    "investigation_reports",
+    "pharmacy_bills",
+    "id_proof"
+  ],
+  "bill_total_stated": 46000,
+  "settlement": {
+    "decision": "partly_settled",
+    "total_paid_stated": 23400
+  }
+}

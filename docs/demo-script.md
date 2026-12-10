@@ -6,9 +6,9 @@ The live run on the judges' inputs is worth 20 points, so **start the agent on t
 
 ## Before the slot (≈10 min before)
 1. Open terminal 1 and run `python -m claimaudit.server`. Open terminal 2 and start TrueForge with the allow-list setting (see the README).
-2. Run `python scripts/demo_setup.py`. It must print **GO**.
+2. Run `python scripts/demo_setup.py --ping`. It must print **GO** (see `docs/dry-run.md`).
 3. Browser tabs:
-   - **Tab A:** TrueForge → Agents → claim-auditor → Try (empty chat).
+   - **Tab A:** the page, http://localhost:3000 (start runs here; it shows the model chain and switches model by itself), or TrueForge → Agents → claim-auditor → Try.
    - **Tab B:** a finished `c19` session (insurer-letter rebuttal).
    - **Tab C:** a finished escalation session.
    - **Tab D:** a finished estimate session.
@@ -25,7 +25,7 @@ The live run on the judges' inputs is worth 20 points, so **start the agent on t
 | 2:40–3:30 | Speaker 1 | Tab A | Type `Audit claim judge-hard`. Expected: it stops with flags and a **Fix:** line, or it asks a question (unknown item, where you click **Stop**). "It refuses to guess." |
 | 3:30–4:30 | Speaker 2 | Tabs B, C | B: "Give it the insurer's letter: it rebuts every line. Pharmacy can never be cut by proportionate deduction, so that's ₹7,500 over-deducted." C: "Insurer rejected the grievance: the Ombudsman, Rule 14(3), deadline computed, and the complaint filed after approval." |
 | 4:30–5:15 | Speaker 1 | Tab D | "Before admission: you'd pay ₹33,900. Pick a room within your limit and you save ₹27,300." |
-| 5:15–6:00 | Speaker 2 | Slide 5 (results) | "24/24 hand-checked cases, 23/23 live through TrueForge, 1,000/1,000 generated judge-style bills against an independent rubric checker, ₹0.72 per claim. Plus 15 TrueForge findings in our feedback log." Back to Tab A for the result. |
+| 5:15–6:00 | Speaker 2 | Slide 5 (results) | "36/36 hand-checked cases, 12/12 of the new letter and trap cases live through TrueForge (23/23 earlier), 1,000/1,000 generated judge-style bills against an independent rubric checker, ₹0.72–₹1 per claim. Plus 17 TrueForge findings in our feedback log." Back to Tab A for the result. |
 
 ## Questions: likely ones and short answers
 - **What if the model makes up a number?** It can't affect the result. Numbers come from tools; the card is built by the tools; the grievance tool re-runs the audit and refuses if it doesn't support the action.

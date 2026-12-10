@@ -64,4 +64,13 @@ def test_bad_override_file_stops(make_case):
 def test_suggest_tool_lists_uncategorised_rows(make_case, monkeypatch, tmp_path):
     cid = _env(make_case(ROWS, **CLAIM), monkeypatch, tmp_path)
     out = server.suggest_categories(cid)
-    assert [r["row"] for r in out["rows"]] == [2] and len(out["rows"][0]["options"]) == 4
+    assert [r["row"] for r in out["rows"]] == [2] and len(out["rows"][0]["options"]) == 12
+
+
+def test_more_than_three_unknown_rows_are_never_asked_about(make_case, monkeypatch):
+    from claimaudit import server
+    rows = [{"description": f"Misc item {c}", "amount": 100, "date": "2026-03-11"} for c in "ABCD"]
+    d = make_case(rows, bill_total_stated=400)
+    monkeypatch.setenv("CASES_DIR", str(d.parent))
+    out = server.suggest_categories(d.name)
+    assert "error" in out and "at most 3" in out["error"] and len(out["rows"]) == 4

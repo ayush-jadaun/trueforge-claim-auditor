@@ -1,0 +1,6 @@
+bill_row,description,claimed,deducted,paid,reason_code,insurer_clause
+1,Room Rent,20000,10000,10000,ROOM_RENT_CAP,Clause 4.1
+2,ICU Charges,16000,8000,8000,PROPORTIONATE,Clause 4.3
+3,Nursing Charges,4000,2000,2000,PROPORTIONATE,Clause 4.3
+4,Pharmacy,6000,0,6000,,
+CLAIM,Co-payment 10%,,2600,,COPAY,Clause 6.1

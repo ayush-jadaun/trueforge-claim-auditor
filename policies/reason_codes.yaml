@@ -1,0 +1,16 @@
+# Fixed reason codes for the insurer's settlement letter (settlement.csv reason_code column).
+# EXCLUSION:<condition_id> uses an id from conditions.yaml. Anything else stops the audit with UNKNOWN_REASON_CODE.
+codes:
+  ROOM_RENT_CAP: "Room rent above the policy limit"
+  ICU_CAP: "ICU charges above the policy limit"
+  PROPORTIONATE: "Proportionate deduction because the room cost more than the limit"
+  NON_PAYABLE: "Non-payable item (IRDAI List I)"
+  SUBLIMIT: "Procedure sub-limit"
+  COPAY: "Co-payment"
+  SI_CAP: "Sum insured exhausted"
+  WAITING_PERIOD: "Waiting period"
+  DOCS_MISSING: "Documents missing"
+  DUPLICATE: "Duplicate bill line"
+  OUT_OF_WINDOW: "Outside the covered dates"
+  OTHER: "Other (reason not given in a standard form)"
+  "EXCLUSION:<condition_id>": "Condition excluded by the policy"

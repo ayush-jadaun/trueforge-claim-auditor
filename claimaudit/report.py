@@ -4,7 +4,8 @@ from pathlib import Path
 
 LABELS = {"billed": "Billed", "admissible_before_copay": "Admissible (before sub-limit/co-pay)",
           "sublimit_applied": "After sub-limit", "copay_pct": "Co-pay %", "copay_amount": "Co-pay amount",
-          "payable": "Payable as per policy", "insurer_paid": "Insurer paid", "shortfall": "Shortfall"}
+          "payable": "Payable as per policy", "payable_as_written": "Payable if the policy is applied exactly as written",
+          "difference_to_question": "Difference you can question", "insurer_paid": "Insurer paid", "shortfall": "Shortfall"}
 
 
 def inr(x: float) -> str:
@@ -33,7 +34,7 @@ def render_markdown(res: dict) -> str:
     out = [f"## Claim audit — {res.get('case')}", "", _verdict(res), "", "| Item | Amount | Source |", "|---|---|---|"]
     for k, v in res["summary"].items():
         amt = f"{v['value']}%" if k == "copay_pct" else inr(v["value"])
-        out.append(f"| {LABELS[k]} | {amt} | {v['source']} |")
+        out.append(f"| {LABELS.get(k, k)} | {amt} | {v['source']} |")
     if res["lines"]:
         out += ["", "### Line by line", "| Row | Item | Category | Billed | Admissible | Deducted | Reason | Clause | Source |",
                 "|---|---|---|---|---|---|---|---|---|"]
@@ -54,6 +55,27 @@ def render_markdown(res: dict) -> str:
         if rb["not_deducted_by_insurer"]:
             out.append(f"Rows the policy reduces but the insurer did not: {', '.join(map(str, rb['not_deducted_by_insurer']))}")
         out += [f"- **{f['flag']}** — {f['detail']} ({f['source']})" for f in rb["flags"]]
+    st = res.get("settlement")
+    if st:
+        out += ["", f"### Insurer's settlement letter — decision: {st['decision']}" + (f" ({st['rejection_reason']})" if st.get("rejection_reason") else "")]
+        if st["lines"]:
+            out += ["| Bill row | Item | Policy allows | Insurer paid | Over-deducted | Insurer's code | Insurer's clause | Our basis | Source |",
+                    "|---|---|---|---|---|---|---|---|---|"]
+            for l in st["lines"]:
+                out.append(f"| {l['bill_row']} | {_cell(l['description'])} | {inr(l['ours'])} | {inr(l['insurer_paid'])} | "
+                           f"{inr(l['over_deducted']) if l['verdict'] == 'over_deducted' else ('agreed' if l['verdict'] == 'agreed' else 'insurer paid more')} | "
+                           f"{l['reason_code'] or '—'} | {_cell(l['insurer_clause']) or '—'} | {_cell(l['our_reason'])}"
+                           f"{' — ' + _cell(l['our_clause']) if l['our_clause'] else ''} | {l['source']} |")
+            for c in st["claim_level"]:
+                out.append(f"| claim | {_cell(c['description'])} | {inr(c['ours'])} (ours) | {inr(c['insurer_deducted'])} (deducted) | "
+                           f"{inr(c['difference']) if c['verdict'] == 'over_deducted' else c['verdict'].replace('_', ' ')} | {c['reason_code']} | "
+                           f"{_cell(c['insurer_clause']) or '—'} | co-pay / sub-limit / sum-insured as computed above | {c['source']} |")
+            out.append(f"\n**Over-deducted by the insurer: {inr(st['over_deducted_total'])}** (line differences; the shortfall is payable − paid)")
+    if res.get("policy_challenge"):
+        out += ["", "### Your policy vs the regulator's rules", res["policy_challenge"]]
+    if res.get("rights"):
+        out += ["", "### Rules you can question (possible grounds, not legal advice)"]
+        out += [f"- **{r['rule']}** — {r['summary']} ({r['circular']}). Here: {r['why']}" for r in res["rights"]]
     if res["missing_documents"]:
         out += ["", "### Missing documents"] + [f"- {d}" for d in res["missing_documents"]]
     out += ["", f"Proposed action: {res['recommended_action']}"]

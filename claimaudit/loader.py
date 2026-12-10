@@ -84,6 +84,11 @@ def _load_claim(path: Path, errors: list) -> dict:
             claim[f] = [str(x).strip().lower() for x in v] if isinstance(v, list) else None
         if claim[f] is None:
             errors.append(_err("MISSING_FIELD", f"claim.json field '{f}' invalid: {v!r}", f"claim.json:{f}"))
+    diag = re.sub(r"[\s-]+", "_", str(raw.get("diagnosis") or "other").strip().lower())
+    from claimaudit.rights import conditions
+    if diag not in conditions():
+        errors.append(_err("UNKNOWN_DIAGNOSIS", f"diagnosis {raw.get('diagnosis')!r} is not in policies/conditions.yaml", "claim.json:diagnosis"))
+    claim["diagnosis"] = diag
     adm, dis = claim.get("admission_date"), claim.get("discharge_date")
     if isinstance(adm, date) and isinstance(dis, date) and dis < adm:
         errors.append(_err("MISSING_FIELD", f"discharge_date {dis} is before admission_date {adm}", "claim.json:discharge_date"))
@@ -149,6 +154,11 @@ def load_case(case_dir: Path) -> dict:
     claim = _load_claim(case_dir / "claim.json", errors)
     csv_path, pdf_path, ext_path = case_dir / "bill.csv", case_dir / "bill.pdf", case_dir / EXTRACTED
     rows, bill_source = [], None
+    from claimaudit.security import MAX_ROWS, file_too_large
+    big = [m for m in (file_too_large(case_dir / f) for f in ("claim.json", "bill.csv", "bill.pdf", "settlement.csv", "settlement.pdf")) if m]
+    if big:
+        return {"claim": claim, "rows": [], "bill_source": None,
+                "errors": errors + [_err("FILE_TOO_LARGE", m, m.split(" ", 1)[0]) for m in big]}
     if csv_path.exists():
         bill_source = "csv"
         rows = load_bill_rows(csv_path, errors)
@@ -160,6 +170,8 @@ def load_case(case_dir: Path) -> dict:
             errors.append(_err("NEEDS_EXTRACTION", "bill.pdf must be extracted (read_bill_pdf → save_extracted_bill)", "bill.pdf"))
     else:
         errors.append(_err("MISSING_FIELD", "no bill.csv or bill.pdf in case folder", "case folder"))
+    if len(rows) > MAX_ROWS:
+        errors.append(_err("TOO_MANY_ROWS", f"the bill has {len(rows)} rows; the limit is {MAX_ROWS}", bill_source and f"bill.{bill_source}" or "bill"))
     if rows:
         from claimaudit.overrides import apply_overrides  # local import: overrides imports policy, which loader must not cycle on
         apply_overrides(rows, case_dir, errors)

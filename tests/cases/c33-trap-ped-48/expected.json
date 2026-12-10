@@ -1,0 +1,14 @@
+{
+  "status": "ok",
+  "payable": 20700,
+  "shortfall": 20700,
+  "action": "grievance",
+  "flags": [
+    "POLICY_RULE_CONFLICT",
+    "POLICY_RULE_CONFLICT",
+    "POLICY_RULE_CONFLICT",
+    "WRONG_REJECTION"
+  ],
+  "payable_as_written": 0,
+  "working": "Pre-existing; start 2022-11-01, admitted 2026-03-10 (40 months). As written: 48-month wait ends 2026-11-01 -> waiting period, payable 0 (the insurer's WAITING_PERIOD is right as written, so no WRONG_REASON). Corrected: 36-month cap ends 2025-11-01 -> covered. Room 15,000/3 = 5,000/day = cap (1% of 5,00,000) -> ratio 1. Admissible 15,000+3,000+5,000 = 23,000; co-pay 10% = 2,300; corrected payable 20,700. Rejected, paid 0 -> shortfall 20,700, WRONG_REJECTION. Action grievance."
+}

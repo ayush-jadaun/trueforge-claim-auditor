@@ -8,7 +8,9 @@ from datetime import date, timedelta
 
 from claimaudit.headers import add_fixes
 
-STOP_FLAGS = {"MISSING_FIELD", "UNCATEGORISED", "NEEDS_EXTRACTION", "UNKNOWN_POLICY", "TOTAL_MISMATCH", "LINE_MISMATCH", "BAD_OVERRIDE"}
+STOP_FLAGS = {"MISSING_FIELD", "UNCATEGORISED", "NEEDS_EXTRACTION", "UNKNOWN_POLICY", "TOTAL_MISMATCH", "LINE_MISMATCH", "BAD_OVERRIDE",
+              "UNKNOWN_DIAGNOSIS", "SETTLEMENT_ROW_MISMATCH", "SETTLEMENT_LINE_MISMATCH", "SETTLEMENT_TOTAL_MISMATCH",
+              "UNKNOWN_REASON_CODE", "SETTLEMENT_DECISION_INVALID", "FILE_TOO_LARGE", "TOO_MANY_ROWS"}
 PROPORTIONATE = {"nursing", "doctor_fee", "surgeon_fee", "ot_charges", "other_medical"}
 TOL = 1.0
 
@@ -35,10 +37,14 @@ def _validate(case: dict, policy: dict | None) -> list[dict]:
     flags = [e for e in case["errors"] if e["flag"] in STOP_FLAGS]
     claim, rows = case["claim"], case["rows"]
     if policy is None and claim.get("policy_id"):
-        flags.append(_flag("UNKNOWN_POLICY", f"policy '{claim.get('policy_id')}' is not one of basic/plus/senior", "claim.json:policy_id"))
+        flags.append(_flag("UNKNOWN_POLICY", f"policy '{claim.get('policy_id')}' is not one of basic/plus/senior/trap", "claim.json:policy_id"))
     if case["bill_source"] and not rows and not any(e["flag"] == "NEEDS_EXTRACTION" for e in flags):
         flags.append(_flag("MISSING_FIELD", "bill has no line items", "bill.csv"))
     for r in rows:
+        if any(v is not None and v < 0 for v in (r["qty"], r["rate"], r["amount"])):
+            flags.append(_flag("LINE_MISMATCH", f"row {r['row']}: negative qty, rate or amount (a discount or credit line); "
+                               "the audit cannot tell which charge it reduces", r["source"]))
+            continue
         if None not in (r["qty"], r["rate"], r["amount"]) and abs(r["qty"] * r["rate"] - r["amount"]) > TOL:
             flags.append(_flag("LINE_MISMATCH", f"row {r['row']}: qty {r['qty']:g} x rate {r['rate']:,.2f} != amount {r['amount']:,.2f}", r["source"]))
     total = claim.get("bill_total_stated")
@@ -90,6 +96,9 @@ def audit(case: dict, policy: dict | None) -> dict:
     waiting = _waiting(claim, policy)
     if waiting:
         flags.append(_flag("WAITING_PERIOD", waiting, policy["waiting"]["clause"]))
+    elif claim.get("diagnosis") in (policy.get("excluded_conditions") or []):
+        waiting = f"diagnosis '{claim['diagnosis']}' is permanently excluded by the policy"
+        flags.append(_flag("EXCLUDED_CONDITION", waiting, policy.get("exclusions_clause", "policy exclusions")))
 
     seen, counted = {}, []
     for r in rows:
@@ -105,7 +114,9 @@ def audit(case: dict, policy: dict | None) -> dict:
             flags.append(_flag("OUT_OF_WINDOW", f"row {r['row']} dated {r['date']} outside {lo}..{hi}", r["source"]))
         elif waiting:
             seen[key] = r["row"]
-            line.update(admissible=0.0, reason="claim within waiting period", clause=policy["waiting"]["clause"])
+            excluded = flags and flags[0]["flag"] == "EXCLUDED_CONDITION"
+            line.update(admissible=0.0, reason="condition excluded by the policy" if excluded else "claim within waiting period",
+                        clause=policy.get("exclusions_clause", "") if excluded else policy["waiting"]["clause"])
         elif r["category"] == "non_payable":
             seen[key] = r["row"]
             line.update(admissible=0.0, reason="non-payable item (IRDAI List I)", clause=policy["non_payable_clause"])
@@ -123,9 +134,17 @@ def audit(case: dict, policy: dict | None) -> dict:
         if r["category"] == "room_rent" and room_ratio < 1:
             l.update(admissible=_r(r["amount"] * room_ratio), clause=policy["room_cap"]["clause"],
                      reason=f"room rent {room_actual:,.2f}/day capped at {room_cap:,.2f}/day ({claim['room_days']:g} days)")
-        elif r["category"] == "icu_rent" and icu_ratio < 1:
-            l.update(admissible=_r(r["amount"] * icu_ratio), clause=policy["icu_cap"]["clause"],
-                     reason=f"ICU {icu_actual:,.2f}/day capped at {icu_cap:,.2f}/day ({claim['icu_days']:g} days)")
+        elif r["category"] == "icu_rent" and (icu_ratio < 1 or (policy.get("proportionate_includes_icu") and room_ratio < 1)):
+            why, clause, amt = [], [], r["amount"]
+            if icu_ratio < 1:
+                amt *= icu_ratio
+                why.append(f"ICU {icu_actual:,.2f}/day capped at {icu_cap:,.2f}/day ({claim['icu_days']:g} days)")
+                clause.append(policy["icu_cap"]["clause"])
+            if policy.get("proportionate_includes_icu") and room_ratio < 1:  # unfair clause (trap policy), REG-NO-PROP-ICU
+                amt *= room_ratio
+                why.append(f"proportionate deduction on ICU: paid at {room_cap:,.2f}/{room_actual:,.2f} = {room_ratio:.4f}")
+                clause.append(policy["proportionate_clause"])
+            l.update(admissible=_r(amt), reason="; ".join(why), clause="; ".join(clause))
         elif r["category"] in PROPORTIONATE and room_ratio < 1:
             l.update(admissible=_r(r["amount"] * room_ratio), clause=policy["proportionate_clause"],
                      reason=f"proportionate deduction: paid at {room_cap:,.2f}/{room_actual:,.2f} = {room_ratio:.4f} of billed")

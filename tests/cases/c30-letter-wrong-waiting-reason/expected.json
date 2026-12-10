@@ -1,0 +1,11 @@
+{
+  "status": "ok",
+  "payable": 18000,
+  "shortfall": 18000,
+  "action": "grievance",
+  "flags": [
+    "WRONG_REJECTION",
+    "WRONG_REASON"
+  ],
+  "working": "Basic, SI 5,00,000, policy start 2022-01-01, admitted 2026-03-10, not pre-existing: no waiting period. Room 15,000/3 = 5,000/day = cap -> ratio 1. Admissible 20,000; co-pay 2,000; payable 18,000. Rejected (paid 0): shortfall 18,000; payable > 0 -> WRONG_REJECTION; reason WAITING_PERIOD but no waiting period -> WRONG_REASON. Action grievance. Note REG-CRC (information only)."
+}

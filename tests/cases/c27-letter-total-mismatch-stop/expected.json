@@ -1,0 +1,8 @@
+{
+  "status": "stopped",
+  "action": "human_review",
+  "flags": [
+    "SETTLEMENT_TOTAL_MISMATCH"
+  ],
+  "working": "Rows paid 41,500 - claim-level 4,150 = 37,350, but the letter states 38,000: differs by more than Rs 1 -> stop SETTLEMENT_TOTAL_MISMATCH, no amount."
+}

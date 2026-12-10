@@ -1,0 +1,9 @@
+bill_row,description,claimed,deducted,paid,reason_code,insurer_clause
+1,Private Room Rent,24000,12000,12000,ROOM_RENT_CAP,Clause 4.1 room rent above 1% of SI
+2,Nursing Charges,4000,2000,2000,PROPORTIONATE,Clause 4.3 proportionate deduction
+3,Surgeon Fee,20000,10000,10000,PROPORTIONATE,Clause 4.3 proportionate deduction
+4,OT Charges,10000,5000,5000,PROPORTIONATE,Clause 4.3 proportionate deduction
+5,Pharmacy,15000,7500,7500,PROPORTIONATE,Clause 4.3 proportionate deduction
+6,Ultrasound Abdomen,3000,0,3000,,
+7,Syringe consumables,2000,0,2000,,
+CLAIM,Co-payment 10%,,4150,,COPAY,Clause 6.1 co-payment

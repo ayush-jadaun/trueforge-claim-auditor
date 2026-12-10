@@ -32,6 +32,9 @@ BB, OMB = "IRDAI Bima Bharosa", "Insurance Ombudsman"
 DECISIONS = ("rejected", "partial", "accepted", "none")
 
 
+DECIDED = {"partial": "partly accepted", "accepted": "accepted only part of"}
+
+
 def load_reply(case_dir) -> dict | None:
     p = Path(case_dir) / "insurer_reply.json"
     if not p.exists():
@@ -116,7 +119,7 @@ def check_escalation(case_dir, res: dict, outbox_dir=None) -> dict:
         return {**out, "status": "wait", "follow_up_date": tat_end.isoformat(), "timeline": timeline,
                 "detail": f"The insurer is still within the 14-day resolution window (until {tat_end})."}
 
-    bb = _route(BB, True, "Grievance not resolved to your satisfaction within 14 days" if decision == "none" else f"Insurer {decision} the grievance", IRDAI)
+    bb = _route(BB, True, "Grievance not resolved to your satisfaction within 14 days" if decision == "none" else f"Insurer {DECIDED.get(decision, decision)} the grievance", IRDAI)
     if r["court_case_pending"]:
         omb = _route(OMB, False, "The same matter is pending before a court/consumer commission/arbitrator", R14_5)
         bb = _route(BB, False, "The matter is pending before a court/consumer commission/arbitrator; follow that process", R14_5)
@@ -133,7 +136,7 @@ def check_escalation(case_dir, res: dict, outbox_dir=None) -> dict:
         omb = _route(OMB, False, f"Amount in dispute {inr(remaining)} exceeds the Ombudsman limit of ₹50,00,000", R17_3)
         status = "bima_bharosa"
     else:
-        omb = _route(OMB, True, "Insurer did not reply within one month" if decision == "none" else f"Insurer {decision} the grievance",
+        omb = _route(OMB, True, "Insurer did not reply within one month" if decision == "none" else f"Insurer {DECIDED.get(decision, decision)} the grievance",
                      f"{R14_3}; {R17_3}", deadline=deadline.isoformat())
         status = "ombudsman"
     out["routes"] = [bb, omb]

@@ -1,0 +1,15 @@
+{
+  "status": "ok",
+  "payable": 0,
+  "shortfall": 0,
+  "action": "none",
+  "flags": [
+    "POLICY_RULE_CONFLICT",
+    "POLICY_RULE_CONFLICT",
+    "POLICY_RULE_CONFLICT",
+    "EXCLUDED_CONDITION",
+    "EXCLUSION_PERMITTED"
+  ],
+  "payable_as_written": 0,
+  "working": "Epilepsy may lawfully be excluded (conditions.yaml can_exclude true) and the trap policy excludes it, so it stays excluded in the corrected result too: payable 0, shortfall 0 (EXCLUDED_CONDITION). EXCLUSION:epilepsy -> EXCLUSION_PERMITTED, no challenge. The 3 trap-policy conflicts are still listed. Action none."
+}

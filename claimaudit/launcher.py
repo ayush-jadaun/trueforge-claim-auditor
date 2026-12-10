@@ -1,0 +1,391 @@
+"""Launcher API: starts a claim audit as a TrueForge session and switches models when one fails (Model 1 -> 2 -> 3).
+
+Served on http://127.0.0.1:8765 (LAUNCHER_PORT; 0 = off) by the same process as the MCP server, for the Next.js page in
+web/. It never answers approvals: those stay in TrueForge's own UI (tool approval), and each session is visible there.
+
+Fallback rules (RUBRIC-independent, see README "Models and fallback"):
+- a failed turn's error text: 401/403/404 -> switch now; 429 -> wait 3 s, retry once on the same model, then switch;
+  5xx, "Cannot connect", anything else -> switch now (TrueForge already retried);
+- watchdog: no event for WATCHDOG_SECONDS while not waiting for a human -> cancel the turn and switch;
+- a switch always starts a FRESH session on the next model with the same instruction (never continues a half answer);
+  the send tools are idempotent per audit (outbox/index.json), so a switch can never send twice;
+- every session gets a title and metadata: case id, model, attempt, run id.
+"""
+import json
+import os
+import queue
+import re
+import sys
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+RUNS: dict[str, dict] = {}
+LOCK = threading.Lock()
+SWITCH_NOW = {401, 403, 404}
+STATUS = re.compile(r"\((\d{3})\)|\b(\d{3})\b")
+ALLOWED_ORIGINS = {"http://localhost:3000", "http://127.0.0.1:3000"}
+MAX_INSTRUCTION = 300
+
+
+def _env():
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from scripts.setup_agent import load_env
+    load_env()
+
+
+def watchdog_seconds() -> float:
+    return float(os.getenv("WATCHDOG_SECONDS", "12"))
+
+
+def classify(error: str) -> str:
+    """'retry' (429: retry once on the same model) or 'switch' (everything else)."""
+    m = re.search(r"\((\d{3})\)", error or "") or re.search(r"\b(4\d\d|5\d\d)\b", error or "")
+    code = int(m.group(1)) if m else None
+    return "retry" if code == 429 else "switch"
+
+
+def short_model(name: str) -> str:
+    n = name.split("/")[-1]
+    return {"deepseek-v4-1-flash-2": "DeepSeek V4.1 Flash", "claude-sonnet-5-5": "Claude Sonnet", "claude-haiku-5-5": "Claude Haiku"}.get(n, n)
+
+
+TITLE_MAX = 50  # TrueForge rejects longer session titles (400)
+
+
+def session_title(case_id: str, model: str, attempt: int) -> str:
+    for t in (f"Audit {case_id} · {short_model(model)} · try {attempt}",
+              f"{case_id} · {short_model(model).split()[0]} · try {attempt}",
+              f"{case_id} · try {attempt}"):
+        if len(t) <= TITLE_MAX:
+            return t
+    return t[:TITLE_MAX]
+
+
+def _g(o, k):
+    return o.get(k) if isinstance(o, dict) else getattr(o, k, None)
+
+
+def delta_tool_names(buf: dict, ev) -> list[str] | None:
+    """Assemble streamed tool-call deltas (name in the first chunk, arguments in pieces) per message. Returns the
+    real tool names once the message finishes with finish_reason tool_calls, else None."""
+    calls = buf.setdefault(ev.id, {})
+    for tc in _g(ev, "tool_calls") or []:
+        fn = _g(tc, "function") or {}
+        slot = calls.setdefault(_g(tc, "index") or 0, ["", ""])
+        slot[0] = _g(fn, "name") or slot[0]
+        slot[1] += _g(fn, "arguments") or ""
+    fr = _g(ev, "finish_reason")
+    if not fr or "tool" not in str(getattr(fr, "value", fr)):
+        return None
+    names = []
+    for name, args in buf.pop(ev.id, {}).values():
+        if name == "call_tool":
+            try:
+                name = json.loads(args or "{}").get("tool_name") or name
+            except json.JSONDecodeError:
+                pass
+        if name and name not in ("list_tools", "get_tool_info"):
+            names.append(name)
+    return names
+
+
+class Attempt:
+    """One session on one model. run() returns (outcome, detail): done | error | stalled."""
+
+    def __init__(self, tf, spec, instruction: str, metadata: dict, title: str, update, watchdog: float):
+        self.tf, self.spec, self.instruction, self.metadata, self.title = tf, spec, instruction, metadata, title
+        self.update, self.watchdog = update, watchdog
+        self.q: queue.Queue = queue.Queue()
+        self.sid = self.turn_id = self.last_id = None
+        self.tokens = [0, 0]
+        self.deltas: dict = {}
+
+    def _reader(self):
+        try:
+            inp = [{"type": "user.message", "content": [{"type": "text", "text": self.instruction}]}]
+            stream = self.tf.sessions.create_turn_stream(session_id=self.sid, input=inp)
+            while True:
+                status, n = None, 0
+                with stream as s:
+                    for ev in s:
+                        n += 1
+                        self.last_id = getattr(ev, "id", self.last_id)
+                        if ev.type == "turn.created":
+                            self.turn_id = ev.turn_id
+                        self.q.put(("ev", ev))
+                        if ev.type in ("turn.update", "turn.done"):
+                            status = ev.state.status
+                            if status != "running":
+                                break
+                if status == "paused" or (status is None and self.turn_id):  # waiting for a human: follow the turn
+                    if not n:
+                        time.sleep(1)
+                    stream = self.tf.sessions.subscribe_to_turn(session_id=self.sid, turn_id=self.turn_id, after_event_id=self.last_id,
+                                                                request_options={"timeout_in_seconds": 3600})
+                    continue
+                self.q.put(("end", status))
+                return
+        except Exception as e:  # connection problems with TrueForge itself
+            self.q.put(("exc", str(e)))
+
+    def run(self) -> tuple[str, str]:
+        self.sid = self.tf.sessions.create(agent={"spec": self.spec}, metadata=self.metadata).data.id
+        self._title()
+        self.update(session_id=self.sid, step="session started")
+        threading.Thread(target=self._reader, daemon=True).start()
+        waiting, error = False, ""
+        while True:
+            try:
+                kind, x = self.q.get(timeout=3600 if waiting else self.watchdog)
+            except queue.Empty:
+                self._cancel()
+                return "stalled", f"no response for {self.watchdog:g} s"
+            if kind == "exc":
+                return "error", x
+            if kind == "end":
+                return ("done", "") if x == "done" else ("error", error or f"turn ended with status {x}")
+            ev = x
+            if ev.type == "tool.approval_required":
+                waiting = True
+                self.update(state="waiting_approval", step="waiting for your approval in TrueForge")
+            elif ev.type == "tool.response_required":
+                waiting = True
+                self.update(state="waiting_answer", step="waiting for your answer in TrueForge")
+            elif ev.type in ("turn.update", "turn.done"):
+                st = ev.state.status
+                if st == "running" and waiting:
+                    waiting = False
+                    self.update(state="running", step="approved, continuing")
+                if st == "error":
+                    error = getattr(ev.state, "message", "") or "model error"
+                m = getattr(ev.state, "metrics", None)
+                if ev.type == "turn.done" and m:
+                    self.tokens = [m.total_input_tokens or 0, m.total_output_tokens or 0]
+            elif ev.type == "model.message.delta":
+                names = delta_tool_names(self.deltas, ev)
+                if names:
+                    waiting = False
+                    self.update(state="running", step="calling " + ", ".join(names))
+
+    def _title(self) -> bool:
+        try:
+            self.tf.sessions.update(session_id=self.sid, title=self.title)
+        except Exception:
+            pass  # the title is cosmetic
+        return True
+
+    def _cancel(self):
+        try:
+            self.tf.sessions.cancel(session_id=self.sid)
+        except Exception:
+            pass
+
+
+def _final_line(tf, sid: str) -> str:
+    try:
+        final = ""
+        for t in tf.sessions.list_turns(session_id=sid):
+            for ev in tf.sessions.list_turn_events(session_id=sid, turn_id=t.id, order="asc"):
+                if ev.type == "model.message" and ev.thread_id == "main" and ev.content and not ev.tool_calls:
+                    final = str(ev.content)
+        return next((ln.strip() for ln in reversed(final.splitlines()) if ln.strip().startswith("Result")), "")
+    except Exception:
+        return ""
+
+
+def run_with_fallback(run: dict, tf, chain: list[str], spec_for, sleep=time.sleep) -> None:
+    """Drive one launcher run through the model chain. `run` is updated in place (the page polls it)."""
+    def update(**kw):
+        with LOCK:
+            run.update(kw)
+            if "step" in kw:
+                run["events"].append({"t": round(time.time() - run["started"], 1), "text": kw["step"]})
+            run["elapsed"] = round(time.time() - run["started"], 1)
+
+    if not chain:
+        update(state="failed", step="no models configured", error="Set MODEL_1 (and MODEL_2 / MODEL_3) in .env")
+        return
+    failures = []
+    for slot, model in chain:
+        retried = False
+        while True:
+            attempt_no = len(run["attempts"]) + 1
+            update(state="running", model=model, model_label=short_model(model), slot=slot, attempt=attempt_no,
+                   step=f"starting Model {slot} ({short_model(model)})")
+            meta = {"case_id": run["case_id"], "model": model, "attempt": str(attempt_no), "run_id": run["run_id"], "launcher": "claim-auditor"}
+            title = session_title(run["case_id"], model, attempt_no)
+            a = Attempt(tf, spec_for(model), run["instruction"], meta, title, update, watchdog_seconds())
+            t0 = time.time()
+            try:
+                outcome, detail = a.run()
+            except Exception as e:
+                outcome, detail = "error", str(e)
+            rec = {"slot": slot, "model": model, "session_id": a.sid, "outcome": outcome, "detail": detail,
+                   "seconds": round(time.time() - t0, 1), "tokens_in": a.tokens[0], "tokens_out": a.tokens[1]}
+            with LOCK:
+                run["attempts"].append(rec)
+                run["tokens_in"] += a.tokens[0]
+                run["tokens_out"] += a.tokens[1]
+            if outcome == "done":
+                update(state="done", step="finished", session_id=a.sid, result_line=_final_line(tf, a.sid))
+                return
+            if outcome == "error" and classify(detail) == "retry" and not retried:
+                retried = True
+                update(notice=f"Model {slot} rate-limited (429): retrying once in 3 s", step="rate-limited, retrying once")
+                run["notices"].append(run["notice"])
+                sleep(3)
+                continue
+            failures.append(f"Model {slot} ({short_model(model)}): {detail}")
+            nxt = next((s for s, _ in chain if s > slot), None)
+            notice = f"Model {slot} failed ({detail[:120]})" + (f", switched to Model {nxt}" if nxt else "")
+            with LOCK:
+                run["notices"].append(notice)
+            update(step=notice)
+            break
+    update(state="failed", step="all models failed", error=f"All {len(chain)} models failed: " + " | ".join(failures))
+
+
+def new_run(case_id: str, instruction: str) -> dict:
+    rid = uuid.uuid4().hex[:10]
+    run = {"run_id": rid, "case_id": case_id, "instruction": instruction, "state": "queued", "step": "queued",
+           "started": time.time(), "elapsed": 0.0, "events": [], "notices": [], "attempts": [], "model": None, "slot": None,
+           "attempt": 0, "session_id": None, "tokens_in": 0, "tokens_out": 0, "result_line": "", "error": ""}
+    with LOCK:
+        RUNS[rid] = run
+    return run
+
+
+def model_chain() -> list[tuple[int, str]]:
+    m1 = os.getenv("MODEL_1") or os.getenv("MODEL_NAME") or ""
+    return [(i, m) for i, m in ((1, m1), (2, os.getenv("MODEL_2", "")), (3, os.getenv("MODEL_3", ""))) if m.strip()]
+
+
+def start_run(case_id: str, instruction: str) -> dict:
+    _env()
+    from scripts.setup_agent import manifest
+    from trueforge_sdk import TrueForge
+    run = new_run(case_id, instruction)
+    tf = TrueForge(base_url=os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790"), token=os.getenv("TRUEFORGE_TOKEN") or None, timeout=120)
+    connector = os.getenv("MCP_CONNECTOR_NAME", "claim-auditor-tools")
+    threading.Thread(target=run_with_fallback, args=(run, tf, model_chain(), lambda m: manifest(m, connector)), daemon=True).start()
+    return run
+
+
+# ------------------------------------------------------------------------------------------------ HTTP API
+def _public(run: dict) -> dict:
+    tf_url = os.getenv("TRUEFORGE_PUBLIC_URL", os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790")).rstrip("/")
+    return {**run, "session_url": f"{tf_url}/sessions/{run['session_id']}" if run.get("session_id") else None,
+            "attempts": [{**a, "session_url": f"{tf_url}/sessions/{a['session_id']}" if a.get("session_id") else None} for a in run["attempts"]]}
+
+
+def case_result(case_id: str) -> dict | None:
+    from claimaudit import server
+    d = server._case_dir(case_id)
+    if not d:
+        return None
+    a = d / "audit.json"
+    out = {"case_id": case_id, "audit": None, "mtime": None, "audited": server._audited(d), "actions": []}
+    if a.exists():
+        out["audit"], out["mtime"] = json.loads(a.read_text(encoding="utf-8")), a.stat().st_mtime
+    box = Path(os.getenv("OUTBOX_DIR", "outbox"))
+    for kind in ("insurer", "email", "ombudsman", "bima_bharosa"):
+        for f in sorted((box / kind).glob(f"*-{case_id}-*.json")) if (box / kind).exists() else []:
+            try:
+                j = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if j.get("case_id") == case_id:
+                out["actions"].append({"kind": kind, "reference": j.get("reference"), "at": f.stat().st_mtime, "text": j.get("text", "")})
+    return out
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code: int, body):
+        data = json.dumps(body, default=str).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        from claimaudit import server
+        p = self.path.split("?")[0].rstrip("/")
+        if p == "/api/health":
+            return self._send(200, {"ok": True})
+        if p == "/api/config":
+            _env()
+            return self._send(200, {"models": [{"slot": s, "name": m, "label": short_model(m)} for s, m in model_chain()],
+                                    "trueforge_url": os.getenv("TRUEFORGE_PUBLIC_URL", os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790")),
+                                    "watchdog_seconds": watchdog_seconds()})
+        if p == "/api/cases":
+            return self._send(200, server.list_cases())
+        if p == "/api/runs":
+            with LOCK:
+                return self._send(200, [_public(r) for r in sorted(RUNS.values(), key=lambda r: -r["started"])][:20])
+        m = re.fullmatch(r"/api/runs/([a-f0-9]{10})", p)
+        if m:
+            with LOCK:
+                r = RUNS.get(m.group(1))
+                return self._send(200, _public(r)) if r else self._send(404, {"error": "unknown run"})
+        m = re.fullmatch(r"/api/result/([A-Za-z0-9_-]{1,64})", p)
+        if m:
+            res = case_result(m.group(1))
+            return self._send(200, res) if res else self._send(404, {"error": "unknown case"})
+        return self._send(404, {"error": "not found"})
+
+    def do_POST(self):
+        from claimaudit import server
+        origin = self.headers.get("Origin")
+        if origin and origin not in ALLOWED_ORIGINS:  # a page on another site may not start runs
+            return self._send(403, {"error": "origin not allowed"})
+        if "application/json" not in (self.headers.get("Content-Type") or ""):
+            return self._send(415, {"error": "send JSON"})
+        try:
+            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 10_000)) or b"{}")
+        except (ValueError, json.JSONDecodeError):
+            return self._send(400, {"error": "bad JSON"})
+        p = self.path.rstrip("/")
+        m = re.fullmatch(r"/api/runs/([a-f0-9]{10})/retry", p)
+        if m:
+            old = RUNS.get(m.group(1))
+            if not old:
+                return self._send(404, {"error": "unknown run"})
+            return self._send(200, _public(start_run(old["case_id"], old["instruction"])))
+        if p != "/api/runs":
+            return self._send(404, {"error": "not found"})
+        cid = str(body.get("case_id") or "")
+        if not server._case_dir(cid):
+            return self._send(400, {"error": f"unknown case '{cid}' (put the folder in cases/)"})
+        instruction = " ".join(str(body.get("instruction") or f"Audit claim {cid}").split())
+        if not instruction or len(instruction) > MAX_INSTRUCTION:
+            return self._send(400, {"error": f"instruction must be 1-{MAX_INSTRUCTION} characters"})
+        with LOCK:
+            busy = [r for r in RUNS.values() if r["case_id"] == cid and r["state"] in ("queued", "running", "waiting_approval", "waiting_answer")]
+        if busy:
+            return self._send(409, {"error": "this case is already running", "run": _public(busy[0])})
+        return self._send(200, _public(start_run(cid, instruction)))
+
+
+def serve(port: int | None = None) -> ThreadingHTTPServer | None:
+    port = int(os.getenv("LAUNCHER_PORT", "8765") if port is None else port)
+    if not port:
+        return None
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd
+
+
+if __name__ == "__main__":
+    serve()
+    print(f"launcher API on http://127.0.0.1:{os.getenv('LAUNCHER_PORT', '8765')}")
+    threading.Event().wait()

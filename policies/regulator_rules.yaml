@@ -1,0 +1,80 @@
+# Regulator rules the engine checks policies and insurer decisions against (a demo set, quick-checked; not legal advice).
+# verified: false until a teammate checks each one against the circular text. The output is the same either way.
+rules:
+  REG-PED-36:
+    title: Pre-existing disease waiting period at most 36 months
+    type: max_waiting
+    limit_months: 36
+    circular: "IRDAI Master Circular on Health Insurance, IRDAI/HLT/CIR/PRO/84/5/2024, 29 May 2024"
+    applies_from: "2024-04-01"
+    source_url: "https://irdai.gov.in"
+    summary: "A policy may not make you wait more than 36 months (was 48) for a pre-existing disease to be covered."
+    verified: false
+  REG-SPECIFIC-36:
+    title: Specific-disease waiting period at most 36 months
+    type: max_waiting
+    limit_months: 36
+    circular: "IRDAI Master Circular on Health Insurance, IRDAI/HLT/CIR/PRO/84/5/2024, 29 May 2024"
+    applies_from: "2024-04-01"
+    source_url: "https://irdai.gov.in"
+    summary: "A waiting period for a specific disease or procedure may not exceed 36 months."
+    verified: false
+  REG-MORATORIUM-60:
+    title: Moratorium after 60 months of continuous cover
+    type: process
+    limit_months: 60
+    circular: "IRDAI Master Circular on Health Insurance, IRDAI/HLT/CIR/PRO/84/5/2024, 29 May 2024"
+    applies_from: "2024-04-01"
+    source_url: "https://irdai.gov.in"
+    summary: "After 60 months of continuous cover a claim cannot be contested for non-disclosure, except for proven fraud."
+    verified: false
+  REG-NO-PROP-ICU:
+    title: No proportionate deduction on ICU charges
+    type: no_proportionate
+    categories: [icu_rent]
+    circular: "IRDAI circular on proportionate deduction norms, June 2020"
+    applies_from: "2020-06-01"
+    source_url: "https://irdai.gov.in"
+    summary: "ICU charges may not be cut in proportion to a room-rent excess."
+    verified: false
+  REG-NO-PROP-NON-AME:
+    title: No proportionate deduction on pharmacy, consumables, implants, devices, diagnostics
+    type: no_proportionate
+    categories: [pharmacy, consumables, implants, diagnostics]
+    circular: "IRDAI circular on proportionate deduction norms, June 2020"
+    applies_from: "2020-06-01"
+    source_url: "https://irdai.gov.in"
+    summary: "Medicines, consumables, implants, medical devices and diagnostics are never cut in proportion to room rent."
+    verified: false
+  REG-CANNOT-EXCLUDE:
+    title: Conditions that cannot be excluded
+    type: cannot_exclude
+    circular: "Guidelines on Standardization of Exclusions in Health Insurance Contracts, IRDA/HLT/REG/CIR/177/09/2019, 27 Sep 2019"
+    applies_from: "2019-10-01"
+    source_url: "https://irdai.gov.in"
+    summary: "Mental illness, neurodegenerative disorders, puberty and menopause disorders, age-related macular degeneration, behavioural and neurodevelopmental disorders and artificial life support cannot be excluded."
+    verified: false
+  REG-MODERN-TREATMENT:
+    title: Modern treatments must be covered
+    type: cannot_exclude
+    circular: "IRDAI Guidelines on Standardization of Exclusions, Sep 2019"
+    applies_from: "2019-10-01"
+    source_url: "https://irdai.gov.in"
+    summary: "12 modern treatments (robotic surgery, oral chemotherapy, immunotherapy, ...) must be covered and cannot be excluded."
+    verified: false
+  REG-AYUSH:
+    title: AYUSH treatment covered up to sum insured
+    type: cannot_exclude
+    circular: "IRDAI Master Circular on Health Insurance, 29 May 2024"
+    applies_from: "2024-04-01"
+    source_url: "https://irdai.gov.in"
+    summary: "AYUSH in-patient treatment is claimable up to the sum insured, with no sub-limit."
+    verified: false
+  REG-CRC:
+    title: Rejections need Claims Review Committee approval
+    type: process
+    circular: "IRDAI Master Circular on Health Insurance, 29 May 2024"
+    applies_from: "2024-04-01"
+    source_url: "https://irdai.gov.in"
+    summary: "No claim may be rejected without the approval of the insurer's Claims Review Committee."
+    verified: false
