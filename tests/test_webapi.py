@@ -103,9 +103,11 @@ def api(tmp_path, monkeypatch):
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
 
-    def call(path, body=None, origin="http://localhost:3000", ctype="application/json", raw=None):
+    def call(path, body=None, origin="http://localhost:3000", ctype="application/json", raw=None, host=None):
         data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
         headers = {"Content-Type": ctype, **({"Origin": origin} if origin else {})} if data is not None else {}
+        if host:
+            headers["Host"] = host
         req = urllib.request.Request(base + path, data=data, headers=headers, method="POST" if data is not None else "GET")
         try:
             r = urllib.request.urlopen(req, timeout=10)
@@ -350,3 +352,12 @@ def test_trueforge_down_is_502(api, monkeypatch):
     for path in ("/api/sessions", "/api/schedules", "/api/approvals"):
         code, r = api.call(path)
         assert code == 502 and "TrueForge" in r["error"]
+
+
+def test_dns_rebinding_host_is_refused(api):
+    """A page on evil.example re-pointed at 127.0.0.1 still sends its own Host: refused, GET and POST."""
+    assert api.call("/api/health", host="evil.example")[0] == 403
+    assert api.call("/api/claims", host="evil.example:8765")[0] == 403
+    assert api.call("/api/verify", {"case_id": "x"}, host="evil.example")[0] == 403
+    for ok in ("localhost:3000", "127.0.0.1:8765", "localhost", "[::1]:8765"):
+        assert api.call("/api/health", host=ok)[0] == 200, ok

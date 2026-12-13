@@ -312,11 +312,13 @@ AGENT_NAME = "claim-auditor"
 def _key(spec) -> dict:
     """The parts of an agent spec that decide what a session can do: model, prompt, tools, gates, step limit."""
     d = spec.model_dump(mode="json") if hasattr(spec, "model_dump") else dict(spec)
-    lists = ("enable_tools", "disable_tools", "require_approval_for_tools")  # missing and [] mean the same
+    lists = ("enable_tools", "disable_tools", "require_approval_for_tools", "preload_tools")  # missing and [] mean the same
     servers = [{"name": x.get("name"), "preload": bool(x.get("preload")), **{k: sorted(x.get(k) or []) for k in lists}}
                for x in (d.get("mcp_servers") or []) if x]
+    params = (d.get("model") or {}).get("params") or {}
     return {"model": (d.get("model") or {}).get("name"), "instructions": (d.get("instructions") or "").replace("\r\n", "\n"),
-            "servers": servers, "iteration_limit": (d.get("config") or {}).get("iteration_limit")}
+            "servers": servers, "iteration_limit": (d.get("config") or {}).get("iteration_limit"),
+            "parallel_tool_calls": params.get("parallel_tool_calls")}
 
 
 def registered_agent_matches(tf, spec) -> bool:
@@ -384,9 +386,27 @@ def case_result(case_id: str) -> dict | None:
     return out
 
 
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
+
+
+def host_ok(host: str | None) -> bool:
+    """DNS rebinding guard: a page on evil.example whose name now resolves to 127.0.0.1 still sends Host: evil.example.
+    Only a loopback host name is served (any port: the Vite proxy forwards Host: localhost:3000)."""
+    h = (host or "").strip().lower()
+    name = h.rsplit(":", 1)[0] if not h.startswith("[") else h.split("]")[0] + "]"
+    return name in LOCAL_HOSTS
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
+
+    def _host_refused(self) -> bool:
+        if host_ok(self.headers.get("Host")):
+            return False
+        self.close_connection = True
+        self._send(403, {"error": "host not allowed"})
+        return True
 
     def _send(self, code: int, body):
         from claimaudit.webapi import Raw
@@ -403,6 +423,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         from claimaudit import server, webapi
+        if self._host_refused():
+            return
         p, _, query = self.path.partition("?")
         p = p.rstrip("/")
         if p == "/api/health":
@@ -441,6 +463,8 @@ class Handler(BaseHTTPRequestHandler):
         # Read the body (bounded) before any rejection: replying while it is still unread can make Windows reset the
         # socket before the client sees the status. Bodies over DRAIN_LIMIT are never read; the connection is closed.
         raw = self.rfile.read(size) if 0 < size <= max(MAX_BODY, DRAIN_LIMIT) else b""
+        if self._host_refused():
+            return
         origin = self.headers.get("Origin")
         if origin and origin not in ALLOWED_ORIGINS:  # a page on another site may not start runs
             return self._send(403, {"error": "origin not allowed"})
