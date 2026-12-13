@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BimaAudit brand system</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2A7469}a:hover{color:#173A35}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.lbl{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#55625D;margin:0}
+</style>
+</helmet>
+<div style="width:1440px;height:1480px;box-sizing:border-box;padding:56px 64px;background:#F7F8F5;font-family:Geist,system-ui,sans-serif;color:#27332F;display:flex;flex-direction:column;gap:28px">
+
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:24px">
+<div style="display:flex;flex-direction:column;gap:8px">
+<p class="lbl">bimaaudit.com · Brand &amp; interface system v1</p>
+<h1 style="margin:0;font-size:44px;line-height:1.1;font-weight:650;letter-spacing:-0.025em">Calm, exact, on your side.</h1>
+<p style="margin:0;font-size:16px;line-height:1.5;color:#55625D;max-width:720px">BimaAudit checks a health-insurance settlement line by line. The look borrows from a bank statement, not a startup deck: white paper, navy ink, one green seal for money you are owed.</p>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+<span style="font-size:13px;padding:6px 10px;border:1px solid #D3DAD5;border-radius:999px;background:#fff;color:#3A4743">Light + Dark</span>
+<span style="font-size:13px;padding:6px 10px;border:1px solid #D3DAD5;border-radius:999px;background:#fff;color:#3A4743">shadcn/ui tokens</span>
+<span style="font-size:13px;padding:6px 10px;border:1px solid #D3DAD5;border-radius:999px;background:#fff;color:#3A4743">WCAG AA</span>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px">
+<div style="background:#fff;border:1px solid #E2E8E4;border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:20px;min-height:220px">
+<p class="lbl">Primary lockup</p>
+<div style="flex:1;display:flex;align-items:center;gap:14px">
+<svg width="265" height="64" viewBox="0 22 869 210" role="img" aria-label="BimaAudit"><g transform="translate(-35 0)"><path fill="#173A35" fill-rule="evenodd" d="M83 22 H133 A50 50 0 0 1 133 122 H139 A50 50 0 0 1 187.01 158.05 A42 42 0 0 0 153.22 222 H35 V70 Z M83 22 L35 70 H83 Z M87 58 H123 A20 20 0 0 1 123 98 H87 Z M87 146 H129 A20 20 0 0 1 129 186 H87 Z"/><path fill="#173A35" d="M73 32 V60 H45 Z"/><path fill="#31877C" fill-rule="evenodd" d="M189 168 A32 32 0 1 1 189 232 A32 32 0 1 1 189 168 Z M174.37 215.0 185.19 185.0H192.8L203.62 215.0H196.96L194.75 208.62H183.22L181.01 215.0ZM185.03 203.35H192.96L189.01 191.74Z"/></g><path fill="#27332F" transform="translate(224 174)" d="M10.37 0.0V-92.0H44.78Q61.63 -92.0 70.39 -86.01Q79.15 -80.03 79.15 -67.1Q79.15 -61.29 76.74 -56.96Q74.33 -52.63 69.74 -50.16Q65.15 -47.68 58.7 -47.37L58.62 -47.74Q70.31 -47.27 76.67 -41.24Q83.03 -35.22 83.03 -25.32Q83.03 -12.59 74.3 -6.3Q65.57 0.0 49.45 0.0ZM27.21 -14.31H48.77Q56.68 -14.31 61.28 -17.54Q65.88 -20.78 65.88 -27.11Q65.88 -33.43 61.3 -36.81Q56.73 -40.19 48.77 -40.19H27.21ZM27.21 -53.36H44.37Q52.61 -53.36 57.3 -56.51Q61.99 -59.66 61.99 -65.54Q61.99 -71.76 57.44 -74.73Q52.89 -77.69 44.37 -77.69H27.21ZM97.62 0.0V-69.19H114.21V0.0ZM97.31 -78.45V-93.11H114.52V-78.45ZM130.92 0.0V-69.19H145.93L146.47 -52.25L144.82 -52.97Q146.09 -58.57 149 -62.52Q151.92 -66.47 156.12 -68.61Q160.31 -70.75 165.34 -70.75Q174.13 -70.75 179.58 -65.75Q185.04 -60.75 186.51 -52.09L184.23 -52.06Q185.37 -58.13 188.24 -62.26Q191.1 -66.4 195.43 -68.57Q199.76 -70.75 205.2 -70.75Q212.43 -70.75 217.59 -67.73Q222.74 -64.71 225.52 -58.85Q228.29 -53 228.29 -44.5V0.0H211.7V-40.14Q211.7 -48.7 208.83 -52.98Q205.95 -57.27 199.91 -57.27Q195.95 -57.27 193.11 -55.2Q190.27 -53.13 188.74 -49.2Q187.21 -45.27 187.21 -39.68V0.0H171.87V-39.68Q171.87 -48.15 169.25 -52.71Q166.64 -57.27 160.29 -57.27Q156.32 -57.27 153.48 -55.2Q150.65 -53.13 149.08 -49.16Q147.51 -45.2 147.51 -39.68V0.0ZM264.93 1.55Q254.15 1.55 247.53 -3.42Q240.91 -8.4 240.91 -17.31Q240.91 -26.33 246.48 -31.36Q252.05 -36.39 263.38 -38.61L286.39 -43.1Q286.39 -50.48 283.01 -54.19Q279.63 -57.9 273.07 -57.9Q267.03 -57.9 263.59 -55.14Q260.14 -52.38 258.95 -47.14L242.08 -48Q244.07 -58.91 252.12 -64.83Q260.17 -70.75 273.07 -70.75Q287.84 -70.75 295.41 -63.32Q302.98 -55.9 302.98 -42.03V-16.82Q302.98 -14.07 303.92 -13.07Q304.87 -12.08 306.81 -12.08H309.02V0.0Q308.24 0.23 306.5 0.4Q304.77 0.57 303 0.57Q298.7 0.57 295.35 -0.84Q291.99 -2.25 290.12 -5.64Q288.26 -9.02 288.26 -14.98L289.76 -13.99Q288.65 -9.43 285.25 -5.9Q281.86 -2.36 276.65 -0.4Q271.44 1.55 264.93 1.55ZM268.36 -10.52Q273.88 -10.52 277.9 -12.69Q281.93 -14.85 284.16 -18.78Q286.39 -22.7 286.39 -27.94V-31.82L268.46 -28.2Q262.96 -27.11 260.52 -24.81Q258.07 -22.52 258.07 -18.87Q258.07 -14.9 260.75 -12.71Q263.43 -10.52 268.36 -10.52ZM311.92 0.0 345.09 -92.0H365.67L398.84 0.0H381.17L373.57 -21.77H337.13L329.54 0.0ZM342.08 -36.18H368.67L355.41 -74.97ZM431.62 1.55Q421.07 1.55 414.97 -5.38Q408.87 -12.31 408.87 -24.65V-69.19H425.45V-28.71Q425.45 -20.03 428.32 -15.98Q431.18 -11.92 437.17 -11.92Q443.88 -11.92 447.61 -16.39Q451.34 -20.86 451.34 -29.39V-69.19H467.93V0.0H452.69L452.33 -19L454.48 -18.35Q452.82 -8.58 446.99 -3.51Q441.16 1.55 431.62 1.55ZM509.29 1.55Q500.45 1.55 494.01 -2.88Q487.57 -7.31 484.1 -15.42Q480.63 -23.53 480.63 -34.6Q480.63 -45.66 484.13 -53.77Q487.63 -61.89 494.09 -66.32Q500.56 -70.75 509.29 -70.75Q516.52 -70.75 522.02 -67.76Q527.51 -64.76 530.31 -59.4V-92.0H546.89V0.0H531.19L530.8 -10.26Q527.95 -4.69 522.25 -1.57Q516.55 1.55 509.29 1.55ZM514.29 -11.87Q519.45 -11.87 523.01 -14.51Q526.58 -17.16 528.44 -22.25Q530.31 -27.34 530.31 -34.6Q530.31 -42.01 528.44 -47.06Q526.58 -52.12 523.01 -54.72Q519.45 -57.32 514.29 -57.32Q506.73 -57.32 502.26 -51.25Q497.79 -45.17 497.79 -34.6Q497.79 -24.21 502.28 -18.04Q506.78 -11.87 514.29 -11.87ZM563.58 0.0V-69.19H580.17V0.0ZM563.27 -78.45V-93.11H580.48V-78.45ZM624.51 0.0Q614.2 0.0 609.34 -4.77Q604.48 -9.54 604.48 -19.8V-85.42H621.07V-21.41Q621.07 -16.53 623.16 -14.69Q625.26 -12.85 629.59 -12.85H639.34V0.0ZM593.65 -56.34V-69.19H639.34V-56.34Z"/></svg>
+</div>
+<p style="margin:0;font-size:13px;line-height:1.5;color:#55625D">The B of Bima is your policy page, corner folded where we checked it. The green seal is the A of Audit — the stamp that every rupee was checked.</p>
+</div>
+<div style="background:#173A35;border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:20px;min-height:220px">
+<p class="lbl" style="color:#CFE0D9">Reversed, on Deep Forest</p>
+<div style="flex:1;display:flex;align-items:center;gap:14px">
+<svg width="265" height="64" viewBox="0 22 869 210" role="img" aria-label="BimaAudit"><g transform="translate(-35 0)"><path fill="#FFFFFF" fill-rule="evenodd" d="M83 22 H133 A50 50 0 0 1 133 122 H139 A50 50 0 0 1 187.01 158.05 A42 42 0 0 0 153.22 222 H35 V70 Z M83 22 L35 70 H83 Z M87 58 H123 A20 20 0 0 1 123 98 H87 Z M87 146 H129 A20 20 0 0 1 129 186 H87 Z"/><path fill="#FFFFFF" d="M73 32 V60 H45 Z"/><path fill="#7CC4B8" fill-rule="evenodd" d="M189 168 A32 32 0 1 1 189 232 A32 32 0 1 1 189 168 Z M174.37 215.0 185.19 185.0H192.8L203.62 215.0H196.96L194.75 208.62H183.22L181.01 215.0ZM185.03 203.35H192.96L189.01 191.74Z"/></g><path fill="#FFFFFF" transform="translate(224 174)" d="M10.37 0.0V-92.0H44.78Q61.63 -92.0 70.39 -86.01Q79.15 -80.03 79.15 -67.1Q79.15 -61.29 76.74 -56.96Q74.33 -52.63 69.74 -50.16Q65.15 -47.68 58.7 -47.37L58.62 -47.74Q70.31 -47.27 76.67 -41.24Q83.03 -35.22 83.03 -25.32Q83.03 -12.59 74.3 -6.3Q65.57 0.0 49.45 0.0ZM27.21 -14.31H48.77Q56.68 -14.31 61.28 -17.54Q65.88 -20.78 65.88 -27.11Q65.88 -33.43 61.3 -36.81Q56.73 -40.19 48.77 -40.19H27.21ZM27.21 -53.36H44.37Q52.61 -53.36 57.3 -56.51Q61.99 -59.66 61.99 -65.54Q61.99 -71.76 57.44 -74.73Q52.89 -77.69 44.37 -77.69H27.21ZM97.62 0.0V-69.19H114.21V0.0ZM97.31 -78.45V-93.11H114.52V-78.45ZM130.92 0.0V-69.19H145.93L146.47 -52.25L144.82 -52.97Q146.09 -58.57 149 -62.52Q151.92 -66.47 156.12 -68.61Q160.31 -70.75 165.34 -70.75Q174.13 -70.75 179.58 -65.75Q185.04 -60.75 186.51 -52.09L184.23 -52.06Q185.37 -58.13 188.24 -62.26Q191.1 -66.4 195.43 -68.57Q199.76 -70.75 205.2 -70.75Q212.43 -70.75 217.59 -67.73Q222.74 -64.71 225.52 -58.85Q228.29 -53 228.29 -44.5V0.0H211.7V-40.14Q211.7 -48.7 208.83 -52.98Q205.95 -57.27 199.91 -57.27Q195.95 -57.27 193.11 -55.2Q190.27 -53.13 188.74 -49.2Q187.21 -45.27 187.21 -39.68V0.0H171.87V-39.68Q171.87 -48.15 169.25 -52.71Q166.64 -57.27 160.29 -57.27Q156.32 -57.27 153.48 -55.2Q150.65 -53.13 149.08 -49.16Q147.51 -45.2 147.51 -39.68V0.0ZM264.93 1.55Q254.15 1.55 247.53 -3.42Q240.91 -8.4 240.91 -17.31Q240.91 -26.33 246.48 -31.36Q252.05 -36.39 263.38 -38.61L286.39 -43.1Q286.39 -50.48 283.01 -54.19Q279.63 -57.9 273.07 -57.9Q267.03 -57.9 263.59 -55.14Q260.14 -52.38 258.95 -47.14L242.08 -48Q244.07 -58.91 252.12 -64.83Q260.17 -70.75 273.07 -70.75Q287.84 -70.75 295.41 -63.32Q302.98 -55.9 302.98 -42.03V-16.82Q302.98 -14.07 303.92 -13.07Q304.87 -12.08 306.81 -12.08H309.02V0.0Q308.24 0.23 306.5 0.4Q304.77 0.57 303 0.57Q298.7 0.57 295.35 -0.84Q291.99 -2.25 290.12 -5.64Q288.26 -9.02 288.26 -14.98L289.76 -13.99Q288.65 -9.43 285.25 -5.9Q281.86 -2.36 276.65 -0.4Q271.44 1.55 264.93 1.55ZM268.36 -10.52Q273.88 -10.52 277.9 -12.69Q281.93 -14.85 284.16 -18.78Q286.39 -22.7 286.39 -27.94V-31.82L268.46 -28.2Q262.96 -27.11 260.52 -24.81Q258.07 -22.52 258.07 -18.87Q258.07 -14.9 260.75 -12.71Q263.43 -10.52 268.36 -10.52ZM311.92 0.0 345.09 -92.0H365.67L398.84 0.0H381.17L373.57 -21.77H337.13L329.54 0.0ZM342.08 -36.18H368.67L355.41 -74.97ZM431.62 1.55Q421.07 1.55 414.97 -5.38Q408.87 -12.31 408.87 -24.65V-69.19H425.45V-28.71Q425.45 -20.03 428.32 -15.98Q431.18 -11.92 437.17 -11.92Q443.88 -11.92 447.61 -16.39Q451.34 -20.86 451.34 -29.39V-69.19H467.93V0.0H452.69L452.33 -19L454.48 -18.35Q452.82 -8.58 446.99 -3.51Q441.16 1.55 431.62 1.55ZM509.29 1.55Q500.45 1.55 494.01 -2.88Q487.57 -7.31 484.1 -15.42Q480.63 -23.53 480.63 -34.6Q480.63 -45.66 484.13 -53.77Q487.63 -61.89 494.09 -66.32Q500.56 -70.75 509.29 -70.75Q516.52 -70.75 522.02 -67.76Q527.51 -64.76 530.31 -59.4V-92.0H546.89V0.0H531.19L530.8 -10.26Q527.95 -4.69 522.25 -1.57Q516.55 1.55 509.29 1.55ZM514.29 -11.87Q519.45 -11.87 523.01 -14.51Q526.58 -17.16 528.44 -22.25Q530.31 -27.34 530.31 -34.6Q530.31 -42.01 528.44 -47.06Q526.58 -52.12 523.01 -54.72Q519.45 -57.32 514.29 -57.32Q506.73 -57.32 502.26 -51.25Q497.79 -45.17 497.79 -34.6Q497.79 -24.21 502.28 -18.04Q506.78 -11.87 514.29 -11.87ZM563.58 0.0V-69.19H580.17V0.0ZM563.27 -78.45V-93.11H580.48V-78.45ZM624.51 0.0Q614.2 0.0 609.34 -4.77Q604.48 -9.54 604.48 -19.8V-85.42H621.07V-21.41Q621.07 -16.53 623.16 -14.69Q625.26 -12.85 629.59 -12.85H639.34V0.0ZM593.65 -56.34V-69.19H639.34V-56.34Z"/></svg>
+</div>
+<p style="margin:0;font-size:13px;line-height:1.5;color:#CFE0D9">Clear space = the seal's diameter on every side. Never on photos or gradients.</p>
+</div>
+<div style="background:#fff;border:1px solid #E2E8E4;border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:20px;min-height:220px">
+<p class="lbl">App icon &amp; favicon</p>
+<div style="flex:1;display:flex;align-items:center;gap:24px">
+<div style="width:96px;height:96px;border-radius:22px;background:#173A35;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 2px rgba(16,24,40,.08),0 8px 24px -8px rgba(20,58,123,.45)">
+<svg width="60" height="60" viewBox="23 22 210 210" aria-hidden="true"><path fill="#FFFFFF" fill-rule="evenodd" d="M83 22 H133 A50 50 0 0 1 133 122 H139 A50 50 0 0 1 187.01 158.05 A42 42 0 0 0 153.22 222 H35 V70 Z M83 22 L35 70 H83 Z M87 58 H123 A20 20 0 0 1 123 98 H87 Z M87 146 H129 A20 20 0 0 1 129 186 H87 Z"/><path fill="#FFFFFF" d="M73 32 V60 H45 Z"/><path fill="#7CC4B8" fill-rule="evenodd" d="M189 168 A32 32 0 1 1 189 232 A32 32 0 1 1 189 168 Z M174.37 215.0 185.19 185.0H192.8L203.62 215.0H196.96L194.75 208.62H183.22L181.01 215.0ZM185.03 203.35H192.96L189.01 191.74Z"/></svg>
+</div>
+<div style="width:56px;height:56px;border-radius:13px;background:#173A35;display:flex;align-items:center;justify-content:center">
+<svg width="34" height="34" viewBox="23 22 210 210" aria-hidden="true"><path fill="#FFFFFF" fill-rule="evenodd" d="M83 22 H133 A50 50 0 0 1 133 122 H139 A50 50 0 0 1 187.01 158.05 A42 42 0 0 0 153.22 222 H35 V70 Z M83 22 L35 70 H83 Z M87 58 H123 A20 20 0 0 1 123 98 H87 Z M87 146 H129 A20 20 0 0 1 129 186 H87 Z"/><path fill="#FFFFFF" d="M73 32 V60 H45 Z"/><path fill="#7CC4B8" fill-rule="evenodd" d="M189 168 A32 32 0 1 1 189 232 A32 32 0 1 1 189 168 Z M174.37 215.0 185.19 185.0H192.8L203.62 215.0H196.96L194.75 208.62H183.22L181.01 215.0ZM185.03 203.35H192.96L189.01 191.74Z"/></svg>
+</div>
+<svg width="24" height="24" viewBox="23 22 210 210" aria-hidden="true"><path fill="#173A35" fill-rule="evenodd" d="M83 22 H133 A50 50 0 0 1 133 122 H139 A50 50 0 0 1 187.01 158.05 A42 42 0 0 0 153.22 222 H35 V70 Z M83 22 L35 70 H83 Z M87 58 H123 A20 20 0 0 1 123 98 H87 Z M87 146 H129 A20 20 0 0 1 129 186 H87 Z"/><path fill="#173A35" d="M73 32 V60 H45 Z"/><path fill="#31877C" fill-rule="evenodd" d="M189 168 A32 32 0 1 1 189 232 A32 32 0 1 1 189 168 Z M174.37 215.0 185.19 185.0H192.8L203.62 215.0H196.96L194.75 208.62H183.22L181.01 215.0ZM185.03 203.35H192.96L189.01 191.74Z"/></svg>
+</div>
+<p style="margin:0;font-size:13px;line-height:1.5;color:#55625D">iOS / Android 1024 px master · 48 px · below 20 px the A drops out and a plain green seal dot remains.</p>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:20px">
+<div style="grid-column:span 7;background:#fff;border:1px solid #E2E8E4;border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:18px">
+<p class="lbl">Colour — two brand colours, four working colours</p>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+<div style="display:flex;flex-direction:column;gap:8px"><div style="height:72px;border-radius:10px;background:#173A35"></div><div style="font-size:14px;font-weight:600">Deep Forest</div><div class="mono" style="font-size:12px;color:#55625D">#31877C · primary, links</div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><div style="height:72px;border-radius:10px;background:#31877C"></div><div style="font-size:14px;font-weight:600">Teal</div><div class="mono" style="font-size:12px;color:#55625D">#31877C · owed to you, OK</div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><div style="height:72px;border-radius:10px;background:#27332F"></div><div style="font-size:14px;font-weight:600">Graphite</div><div class="mono" style="font-size:12px;color:#55625D">#27332F · text</div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><div style="height:72px;border-radius:10px;background:#F7F8F5;border:1px solid #E2E8E4"></div><div style="font-size:14px;font-weight:600">Paper</div><div class="mono" style="font-size:12px;color:#55625D">#F7F8F5 · canvas</div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><div style="height:44px;border-radius:10px;background:#B94B45"></div><div style="font-size:14px;font-weight:600">Cut</div><div class="mono" style="font-size:12px;color:#55625D">#B94B45 · deductions</div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><div style="height:44px;border-radius:10px;background:#7D5B12"></div><div style="font-size:14px;font-weight:600">Attention</div><div class="mono" style="font-size:12px;color:#55625D">#7D5B12 · needs you</div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><div style="height:44px;border-radius:10px;background:#E5EFEB;border:1px solid #CFE3DC"></div><div style="font-size:14px;font-weight:600">Navy 50</div><div class="mono" style="font-size:12px;color:#55625D">#E5EFEB · selected</div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><div style="height:44px;border-radius:10px;background:#0F1F1C;border:1px solid #24403A"></div><div style="font-size:14px;font-weight:600">Night</div><div class="mono" style="font-size:12px;color:#55625D">#0F1F1C · dark ground</div></div>
+</div>
+<p style="margin:0;font-size:13px;line-height:1.5;color:#55625D">Colour carries meaning only: green = in your favour, red = money cut, amber = waiting on you. Every pair passes 4.5:1; status is also written as a word, never colour alone.</p>
+</div>
+
+<div style="grid-column:span 5;background:#fff;border:1px solid #E2E8E4;border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:14px">
+<p class="lbl">Type — Geist &amp; Geist Mono</p>
+<div style="font-size:34px;line-height:1.15;font-weight:650;letter-spacing:-0.025em">Insurer underpaid by <span class="mono" style="font-weight:600;color:#31877C">₹6,750</span></div>
+<div style="display:flex;flex-direction:column;gap:8px;border-top:1px solid #E6EBE7;padding-top:14px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:24px;font-weight:600;letter-spacing:-0.015em">Display 24 / 600</span><span class="mono" style="font-size:12px;color:#55625D">page titles</span></div>
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:18px;font-weight:600">Heading 18 / 600</span><span class="mono" style="font-size:12px;color:#55625D">sections</span></div>
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:15px">Body 15 / 400 — plain words, short lines</span><span class="mono" style="font-size:12px;color:#55625D">reading</span></div>
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span class="mono" style="font-size:15px;font-weight:500">₹ 44,100.00</span><span class="mono" style="font-size:12px;color:#55625D">every amount, right-aligned</span></div>
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#55625D">Label 12 caps</span><span class="mono" style="font-size:12px;color:#55625D">table heads</span></div>
+</div>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:20px">
+<div style="grid-column:span 8;background:#fff;border:1px solid #E2E8E4;border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:18px">
+<p class="lbl">Components (shadcn/ui base, one radius scale: 6 · 10 · 16)</p>
+<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+<button style="height:40px;padding:0 16px;border-radius:10px;border:0;background:#2A7469;color:#fff;font:600 14px Geist,sans-serif;box-shadow:0 1px 2px rgba(16,24,40,.12)">Approve &amp; send</button>
+<button style="height:40px;padding:0 16px;border-radius:10px;border:1px solid #D3DAD5;background:#fff;color:#27332F;font:600 14px Geist,sans-serif">Edit letter</button>
+<button style="height:40px;padding:0 16px;border-radius:10px;border:0;background:transparent;color:#2A7469;font:600 14px Geist,sans-serif">View clause §4.3</button>
+<button style="height:40px;padding:0 16px;border-radius:10px;border:1px solid #E8C3C0;background:#fff;color:#B94B45;font:600 14px Geist,sans-serif">Deny</button>
+<span style="width:1px;height:28px;background:#E2E8E4"></span>
+<span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#E5EFEB;color:#2A7469">Agreed</span>
+<span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#F8ECEA;color:#B94B45">Cut too much</span>
+<span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#FAF1DD;color:#7D5B12">Waiting for you</span>
+<span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#E5EFEB;color:#2A7469">Grievance sent</span>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:end">
+<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#3A4743">Claim number
+<input value="CLM-2026-0412" style="height:40px;border:1px solid #D3DAD5;border-radius:10px;padding:0 12px;font:15px Geist,sans-serif;color:#27332F;outline:3px solid #CFE3DC;outline-offset:0"></label>
+<div style="display:flex;background:#EEF2EF;border-radius:10px;padding:4px;gap:4px">
+<span style="flex:1;text-align:center;font-size:13px;font-weight:600;padding:8px;border-radius:7px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.1)">Why cut</span>
+<span style="flex:1;text-align:center;font-size:13px;font-weight:500;padding:8px;color:#55625D">Line by line</span>
+<span style="flex:1;text-align:center;font-size:13px;font-weight:500;padding:8px;color:#55625D">Letter</span>
+</div>
+<div style="border:1px solid #E2E8E4;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:2px">
+<span style="font-size:12px;color:#55625D">Shortfall</span>
+<span class="mono" style="font-size:22px;font-weight:600;color:#31877C">₹6,750.00</span>
+<span style="font-size:11px;color:#55625D">payable − insurer paid</span>
+</div>
+</div>
+</div>
+<div style="grid-column:span 4;background:#0F1F1C;border:1px solid #24403A;border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:14px;color:#E7EEEA">
+<p class="lbl" style="color:#9AA59F">Dark theme — same tokens, flipped</p>
+<div style="border:1px solid #24403A;background:#152825;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:4px">
+<span style="font-size:12px;color:#9AA59F">Insurer paid</span><span class="mono" style="font-size:20px;font-weight:600">₹37,350.00</span>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:rgba(60,203,145,.14);color:#7CC4B8">Agreed</span>
+<span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:rgba(249,112,102,.14);color:#E0A29E">Cut too much</span>
+</div>
+<button style="height:40px;border-radius:10px;border:0;background:#7CC4B8;color:#0F1F1C;font:600 14px Geist,sans-serif">Approve &amp; send</button>
+<p style="margin:0;font-size:12px;line-height:1.5;color:#9AA59F">No neon, no glow. Navy lifts to #7CC4B8 for contrast; surfaces step up by lightness, not shadow.</p>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:14px;font-weight:600">Money is mono</span><span style="font-size:13px;line-height:1.5;color:#55625D">Tabular figures, right-aligned, ₹ with Indian grouping.</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:14px;font-weight:600">Every figure has a source</span><span style="font-size:13px;line-height:1.5;color:#55625D">Bill row or policy clause, one click away.</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:14px;font-weight:600">Plain words first</span><span style="font-size:13px;line-height:1.5;color:#55625D">"Your room cost twice the limit" before "§4.3 proportionate".</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:14px;font-weight:600">Motion with purpose</span><span style="font-size:13px;line-height:1.5;color:#55625D">150–220 ms ease-out; numbers count up once; respects reduced motion.</span></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1480}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BimaAudit — Claims board</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*::-webkit-scrollbar{width:12px;height:12px}
+*::-webkit-scrollbar-track,*::-webkit-scrollbar-corner{background:transparent}
+*::-webkit-scrollbar-thumb{background:#C7D2CC;border-radius:999px;border:3px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background-color:#93A39C}
+*::-webkit-scrollbar-thumb:active{background-color:#2A7469}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:#C7D2CC transparent}}
+a{color:#2A7469;text-decoration:none}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.card{background:#fff;border:1px solid #E2E8E4;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;color:#27332F;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.card:hover{border-color:#CFE0D9}
+</style>
+</helmet>
+<div style="height:100vh;display:flex;overflow:hidden;background:#F7F8F5;font-family:Geist,system-ui,sans-serif;color:#27332F">
+<dc-import name="Sidebar" active="claims" hint-size="248px,100vh"></dc-import>
+<div style="flex:1;min-width:0;height:100vh;display:flex;flex-direction:column">
+<header style="flex:none;background:#fff;border-bottom:1px solid #E6EBE7">
+<div style="padding:0 28px;height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px">
+<div style="display:flex;flex-direction:column"><h1 style="margin:0;font-size:20px;font-weight:650;letter-spacing:-0.02em">Claims</h1><span style="font-size:13px;color:#55625D">7 claims · <span class="mono" style="color:#2A7469">₹10,950</span> you may be owed · 3 need you</span></div>
+<div style="display:flex;gap:10px;align-items:center">
+<div role="tablist" aria-label="View" style="display:flex;background:#EEF2EF;border-radius:9px;padding:3px;gap:2px">
+<a role="tab" aria-selected="true" href="Web-Board.dc.html" style="height:30px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:7px;background:#fff;color:#27332F;font-size:13px;font-weight:600;box-shadow:0 1px 2px rgba(16,24,40,.1)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h5v16H4zM10 4h5v10h-5zM16 4h4v13h-4z"/></svg>Board</a>
+<a role="tab" aria-selected="false" href="Web-Claims.dc.html" style="height:30px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:7px;color:#55625D;font-size:13px;font-weight:500"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>List</a>
+</div>
+<a href="Web-Assistant.dc.html" style="height:38px;display:flex;align-items:center;gap:8px;padding:0 14px;border-radius:10px;background:#2A7469;color:#fff;font-size:14px;font-weight:600"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New audit</a>
+</div>
+</div>
+</header>
+
+<div style="flex:1;min-height:0;overflow:auto;padding:20px 28px 28px">
+<div style="display:grid;grid-template-columns:repeat(5,minmax(210px,1fr));gap:14px;align-items:start;min-width:1100px">
+
+<section aria-label="New" style="background:#EEF2EF;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 4px"><span style="display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600"><span style="width:8px;height:8px;border-radius:999px;background:#9AA59F"></span>New</span><span class="mono" style="font-size:12px;color:#55625D">3</span></div>
+<a href="Web-Assistant.dc.html" class="card"><span style="font-size:14px;font-weight:600">sample-pdf-bill</span><span style="font-size:12px;color:#55625D">PDF bill · Shield Plus</span><span style="align-self:flex-start;font-size:12px;font-weight:600;padding:3px 9px;border-radius:8px;border:1px solid #D3DAD5;color:#27332F">Ask assistant to audit</span></a>
+<a href="Web-Assistant.dc.html" class="card"><span style="font-size:14px;font-weight:600">sample-policy-pdf</span><span style="font-size:12px;color:#55625D">Imported Metro Care policy</span><span style="align-self:flex-start;font-size:12px;font-weight:600;padding:3px 9px;border-radius:8px;border:1px solid #D3DAD5;color:#27332F">Ask assistant to audit</span></a>
+<a href="Web-Assistant.dc.html" class="card"><span style="font-size:14px;font-weight:600">sample-estimate</span><span style="font-size:12px;color:#55625D">Hospital quote · before admission</span><span style="align-self:flex-start;font-size:12px;font-weight:600;padding:3px 9px;border-radius:8px;border:1px solid #D3DAD5;color:#27332F">Get estimate</span></a>
+</section>
+
+<section aria-label="Audited" style="background:#EEF2EF;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 4px"><span style="display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600"><span style="width:8px;height:8px;border-radius:999px;background:#173A35"></span>Audited</span><span class="mono" style="font-size:12px;color:#55625D">1</span></div>
+<a href="Web-Policy.dc.html" class="card"><div style="display:flex;justify-content:space-between;gap:8px"><span style="font-size:14px;font-weight:600">sample-trap-policy</span></div><span style="font-size:12px;color:#55625D">Policy itself breaks an IRDAI rule</span><span style="align-self:flex-start;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#F8ECEA;color:#B94B45">Policy breaks a rule</span><span style="font-size:12px;color:#55625D">Both amounts shown: as written, and as IRDAI allows</span></a>
+</section>
+
+<section aria-label="Waiting for you" style="background:#FAF1DD;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 4px"><span style="display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600;color:#7D5B12"><span style="width:8px;height:8px;border-radius:999px;background:#D9A441"></span>Waiting for you</span><span class="mono" style="font-size:12px;color:#7D5B12">2</span></div>
+<a href="Web-Assistant.dc.html" class="card" style="border-color:#E9CD8E"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span style="font-size:14px;font-weight:600">CLM-2026-0412</span><span class="mono" style="font-size:14px;font-weight:600;color:#2A7469">₹6,750</span></div><span style="font-size:12px;color:#55625D">Medicines halved — not allowed</span>
+<div style="height:6px;border-radius:999px;background:#EEF2EF;overflow:hidden"><div style="width:50%;height:100%;background:#D9A441;border-radius:999px"></div></div>
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:12px;font-weight:600;color:#7D5B12">Approve grievance</span><span style="font-size:11px;color:#55625D">2 min</span></div></a>
+<a href="Web-Approval.dc.html" class="card" style="border-color:#E9CD8E"><div style="display:flex;justify-content:space-between;gap:8px"><span style="font-size:14px;font-weight:600">sample-missing-docs</span></div><span style="font-size:12px;color:#55625D">Discharge summary and reports missing</span>
+<div style="height:6px;border-radius:999px;background:#EEF2EF;overflow:hidden"><div style="width:30%;height:100%;background:#D9A441;border-radius:999px"></div></div>
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:12px;font-weight:600;color:#7D5B12">Approve email to hospital</span><span style="font-size:11px;color:#55625D">18 min</span></div></a>
+</section>
+
+<section aria-label="With insurer" style="background:#EEF2EF;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 4px"><span style="display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600"><span style="width:8px;height:8px;border-radius:999px;background:#7CC4B8"></span>With insurer</span><span class="mono" style="font-size:12px;color:#55625D">1</span></div>
+<a href="Web-Escalations.dc.html" class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span style="font-size:14px;font-weight:600">SAMPLE-NORMAL</span><span class="mono" style="font-size:14px;font-weight:600;color:#2A7469">₹4,200</span></div><span style="font-size:12px;color:#55625D">Grievance GRV-0311 sent</span>
+<div style="height:6px;border-radius:999px;background:#EEF2EF;overflow:hidden"><div style="width:36%;height:100%;background:#173A35;border-radius:999px"></div></div>
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:12px;font-weight:600;color:#2A7469">Reply due in 9 days</span><span class="mono" style="font-size:11px;color:#55625D">5/14</span></div></a>
+</section>
+
+<section aria-label="Resolved" style="background:#EEF2EF;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 4px"><span style="display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600"><span style="width:8px;height:8px;border-radius:999px;background:#31877C"></span>Resolved</span><span class="mono" style="font-size:12px;color:#55625D">0</span></div>
+<div style="border:1.5px dashed #D3DAD5;border-radius:12px;padding:20px 12px;text-align:center;font-size:13px;line-height:1.5;color:#55625D">Claims land here when the insurer pays up or the Ombudsman decides.</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

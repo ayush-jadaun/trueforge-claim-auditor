@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BimaAudit — Settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*::-webkit-scrollbar{width:12px;height:12px}
+*::-webkit-scrollbar-track,*::-webkit-scrollbar-corner{background:transparent}
+*::-webkit-scrollbar-thumb{background:#C7D2CC;border-radius:999px;border:3px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background-color:#93A39C}
+*::-webkit-scrollbar-thumb:active{background-color:#2A7469}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:#C7D2CC transparent}}
+a{color:#2A7469;text-decoration:none}a:hover{color:#173A35}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="height:100vh;display:flex;overflow:hidden;background:#F7F8F5;font-family:Geist,system-ui,sans-serif;color:#27332F">
+<dc-import name="Sidebar" active="settings" hint-size="248px,100vh"></dc-import>
+<div style="flex:1;min-width:0;height:100vh;overflow-y:auto;overflow-x:hidden">
+<header style="position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #E6EBE7">
+<div style="padding:0 36px;height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px">
+<div style="display:flex;flex-direction:column"><h1 style="margin:0;font-size:20px;font-weight:650;letter-spacing:-0.02em">Settings</h1><span style="font-size:13px;color:#55625D">Agent, models and appearance</span></div>
+<button style="height:40px;padding:0 16px;border-radius:10px;border:0;background:#2A7469;color:#fff;font:600 14px Geist,sans-serif">Save changes</button>
+</div>
+</header>
+<main style="padding:28px 36px 48px;display:flex;flex-direction:column;gap:20px;max-width:960px">
+
+<section style="background:#fff;border:1px solid #E2E8E4;border-radius:14px;overflow:hidden">
+<div style="padding:18px 20px;border-bottom:1px solid #E6EBE7"><h2 style="margin:0;font-size:16px;font-weight:600">Connection</h2><p style="margin:4px 0 0;font-size:13px;color:#55625D">The agent runs on TrueForge in the background. You never need to open it.</p></div>
+<div style="padding:18px 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+<div style="border:1px solid #E6EBE7;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span style="display:flex;gap:6px;align-items:center;font-size:13px;font-weight:600"><span style="width:7px;height:7px;border-radius:999px;background:#31877C"></span>TrueForge</span><span class="mono" style="font-size:12px;color:#55625D">localhost:8790</span></div>
+<div style="border:1px solid #E6EBE7;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span style="display:flex;gap:6px;align-items:center;font-size:13px;font-weight:600"><span style="width:7px;height:7px;border-radius:999px;background:#31877C"></span>Rules engine (MCP)</span><span class="mono" style="font-size:12px;color:#55625D">localhost:8000 · token set</span></div>
+<div style="border:1px solid #E6EBE7;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span style="display:flex;gap:6px;align-items:center;font-size:13px;font-weight:600"><span style="width:7px;height:7px;border-radius:999px;background:#31877C"></span>Launcher API</span><span class="mono" style="font-size:12px;color:#55625D">localhost:8765</span></div>
+</div>
+</section>
+
+<section style="background:#fff;border:1px solid #E2E8E4;border-radius:14px;overflow:hidden">
+<div style="padding:18px 20px;border-bottom:1px solid #E6EBE7"><h2 style="margin:0;font-size:16px;font-weight:600">Models, in fallback order</h2><p style="margin:4px 0 0;font-size:13px;color:#55625D">If a model fails or goes quiet, the next one takes over in a fresh session. Sends never repeat.</p></div>
+<div style="display:flex;flex-direction:column">
+<div style="padding:14px 20px;display:flex;align-items:center;gap:14px;border-bottom:1px solid #E6EBE7"><span class="mono" style="width:26px;height:26px;border-radius:8px;background:#E5EFEB;color:#2A7469;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center">1</span><span style="flex:1;font-size:14px;font-weight:600">MODEL_1 <span class="mono" style="font-weight:400;color:#55625D">azure-foundry/deepseek-v4-1-flash-2</span></span><span style="font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#E5EFEB;color:#2A7469">Primary</span></div>
+<div style="padding:14px 20px;display:flex;align-items:center;gap:14px;border-bottom:1px solid #E6EBE7"><span class="mono" style="width:26px;height:26px;border-radius:8px;background:#EEF2EF;color:#3A4743;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center">2</span><span style="flex:1;font-size:14px;font-weight:600">MODEL_2 <span class="mono" style="font-weight:400;color:#55625D">[backup model]</span></span><span style="font-size:12px;color:#55625D">Backup</span></div>
+<div style="padding:14px 20px;display:flex;align-items:center;gap:14px"><span class="mono" style="width:26px;height:26px;border-radius:8px;background:#EEF2EF;color:#55625D;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center">3</span><span style="flex:1;font-size:14px;color:#55625D">MODEL_3 not set</span><button style="height:32px;padding:0 12px;border-radius:8px;border:1px solid #D3DAD5;background:#fff;font:600 13px Geist,sans-serif;color:#27332F">Add</button></div>
+</div>
+<div style="padding:14px 20px;border-top:1px solid #E6EBE7;background:#FAFBF8;display:flex;align-items:center;gap:12px;font-size:14px"><label for="wd" style="flex:1">Switch model after no response for</label><input id="wd" value="12" style="width:64px;height:36px;border:1px solid #D3DAD5;border-radius:8px;padding:0 10px;font:14px 'Geist Mono',monospace;text-align:right"><span style="color:#55625D">seconds</span></div>
+</section>
+
+<section style="background:#fff;border:1px solid #E2E8E4;border-radius:14px;overflow:hidden">
+<div style="padding:18px 20px;border-bottom:1px solid #E6EBE7"><h2 style="margin:0;font-size:16px;font-weight:600">Appearance</h2></div>
+<div style="padding:18px 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+<button aria-pressed="true" style="border:2px solid #31877C;border-radius:12px;padding:10px;background:#fff;display:flex;flex-direction:column;gap:8px;text-align:left;font:600 13px Geist,sans-serif;color:#27332F"><span style="height:64px;border-radius:8px;background:#F7F8F5;border:1px solid #E2E8E4;display:flex;gap:6px;padding:6px;box-sizing:border-box"><span style="width:28%;background:#fff;border-radius:4px"></span><span style="flex:1;background:#fff;border-radius:4px"></span></span>Light</button>
+<button aria-pressed="false" style="border:1px solid #E2E8E4;border-radius:12px;padding:10px;background:#fff;display:flex;flex-direction:column;gap:8px;text-align:left;font:600 13px Geist,sans-serif;color:#27332F"><span style="height:64px;border-radius:8px;background:#0F1F1C;display:flex;gap:6px;padding:6px;box-sizing:border-box"><span style="width:28%;background:#152825;border-radius:4px"></span><span style="flex:1;background:#152825;border-radius:4px"></span></span>Dark</button>
+<button aria-pressed="false" style="border:1px solid #E2E8E4;border-radius:12px;padding:10px;background:#fff;display:flex;flex-direction:column;gap:8px;text-align:left;font:600 13px Geist,sans-serif;color:#27332F"><span style="height:64px;border-radius:8px;background:linear-gradient(90deg,#F7F8F5 50%,#0F1F1C 50%);border:1px solid #E2E8E4"></span>Match system</button>
+</div>
+</section>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

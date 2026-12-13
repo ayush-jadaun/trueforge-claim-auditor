@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BimaAudit: check whether your health-insurance claim was settled correctly</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*::-webkit-scrollbar{width:12px;height:12px}
+*::-webkit-scrollbar-track,*::-webkit-scrollbar-corner{background:transparent}
+*::-webkit-scrollbar-thumb{background:#C7D2CC;border-radius:999px;border:3px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background-color:#93A39C}
+*::-webkit-scrollbar-thumb:active{background-color:#2A7469}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:#C7D2CC transparent}}
+::selection{background:#CFE3DC;color:#27332F}
+.lp h1,.lp h2{color:#173A35}
+.lp{container-type:inline-size;background:#fff;font-family:Geist,system-ui,sans-serif;color:#27332F;-webkit-font-smoothing:antialiased}
+.lp a{color:#2A7469;text-decoration:none;text-underline-offset:3px}
+.lp a:hover{text-decoration:underline}
+.lp :focus-visible{outline:2px solid #31877C;outline-offset:3px;border-radius:6px}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.wrap{max-width:1200px;margin:0 auto;padding:0 32px;box-sizing:border-box}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 22px;border-radius:10px;font:600 16px Geist,system-ui,sans-serif;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.lp a.btn:hover{text-decoration:none}
+.btn-p{background:#2A7469;color:#fff !important;border:1px solid #2A7469;box-shadow:0 1px 2px rgba(16,24,40,.08)}
+.btn-p:hover{background:#173A35}
+.btn-s{background:#fff;color:#27332F !important;border:1px solid #D3DAD5}
+.btn-s:hover{background:#FAFBF8}
+.h2{margin:0;font-size:40px;line-height:1.12;font-weight:650;letter-spacing:-0.028em;text-wrap:balance;max-width:20ch}
+.h3{margin:0;font-size:18px;line-height:1.35;font-weight:600;letter-spacing:-0.01em}
+.lead{margin:0;font-size:18px;line-height:1.6;color:#3A4743;max-width:62ch}
+.body{margin:0;font-size:15.5px;line-height:1.6;color:#55625D;max-width:60ch}
+.sec{padding:112px 0}
+.sec-head{display:flex;flex-direction:column;gap:16px;margin-bottom:48px}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.t-ok{background:#EEF2EF;color:#3A4743}
+.t-cut{background:#E5EFEB;color:#2A7469}
+.t-bad{background:#F8ECEA;color:#B94B45}
+.t-maybe{background:#FAF1DD;color:#7D5B12}
+/* hero sheet */
+.sheet{position:relative;background:#fff;border:1px solid #D3DAD5;border-radius:6px 30px 6px 6px;box-shadow:0 1px 2px rgba(16,24,40,.06),0 24px 48px -24px rgba(20,58,123,.28)}
+.sheet:before{content:"";position:absolute;top:-1px;right:-1px;width:30px;height:30px;background:linear-gradient(225deg,#F7F8F5 50%,#E2E8E4 50%);border-left:1px solid #D3DAD5;border-bottom:1px solid #D3DAD5;border-radius:0 0 0 6px}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) 84px 84px 132px;gap:12px;align-items:center;padding:11px 20px;border-top:1px solid #EEF2EF;font-size:14px}
+.srow .mono{text-align:right;font-size:13.5px}
+.mark{opacity:0;transform:translateY(4px);animation:markIn .45s cubic-bezier(.2,.7,.2,1) forwards}
+.scan{position:absolute;left:0;right:0;height:44px;background:linear-gradient(180deg,rgba(214,226,247,0),rgba(214,226,247,.55),rgba(214,226,247,0));top:96px;opacity:0;animation:scan 2.6s cubic-bezier(.45,0,.55,1) .3s forwards;pointer-events:none}
+.flagrow{animation:flag .6s ease-out 2.75s forwards}
+.note{opacity:0;transform:translateX(-8px);animation:noteIn .5s cubic-bezier(.2,.7,.2,1) 3s forwards}
+@keyframes markIn{to{opacity:1;transform:none}}
+@keyframes scan{0%{opacity:1;top:96px}92%{opacity:1;top:300px}100%{opacity:0;top:300px}}
+@keyframes flag{to{background:#FCF5F4;box-shadow:inset 0 0 0 1.5px #E8C3C0}}
+@keyframes noteIn{to{opacity:1;transform:none}}
+/* pipeline */
+.pipe{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px}
+.rail{position:absolute;left:24px;right:24px;top:23px;height:2px;background:#E2E8E4}
+.rail i{position:absolute;left:0;top:-9px;width:20px;height:20px;border-radius:4px 7px 4px 4px;background:#31877C;box-shadow:0 0 0 4px #fff;animation:travel 7s cubic-bezier(.65,0,.35,1) infinite}
+@keyframes travel{0%,8%{left:0}25%,33%{left:calc(33.3% - 10px)}50%,58%{left:calc(66.6% - 14px)}75%,100%{left:calc(100% - 20px)}}
+.step-n{position:relative;z-index:1;width:48px;height:48px;border-radius:12px;background:#fff;border:1.5px solid #D3DAD5;display:flex;align-items:center;justify-content:center;font:600 17px Geist,sans-serif;color:#2A7469}
+/* tables */
+.tbl{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:15px}
+.tbl th{font-size:13px;font-weight:600;color:#55625D;text-align:left;padding:12px 16px;border-bottom:1px solid #D3DAD5;background:#FAFBF8}
+.tbl td,.tbl tbody th{padding:16px;border-bottom:1px solid #E6EBE7;vertical-align:top;line-height:1.55;font-size:15px}
+.t-checks tbody tr:last-child td,.t-checks tbody tr:last-child th{border-bottom:0}
+.checks-wide{border:1px solid #E6EBE7;border-radius:12px;overflow:clip}
+.checks-narrow{display:none}
+.tbl td.num,.tbl th.num{text-align:right;white-space:nowrap}
+.rep tr.pick{cursor:pointer}
+.rep tr.pick:hover td{background:#FAFBF8}
+.rep tr.sel td{background:#E5EFEB}
+.seg{display:inline-flex;padding:3px;border-radius:10px;background:#EEF2EF;gap:2px}
+.seg button{border:0;background:transparent;padding:7px 12px;border-radius:8px;font:500 14px Geist,sans-serif;color:#55625D;cursor:pointer}
+.seg button[aria-pressed="true"]{background:#fff;color:#27332F;box-shadow:0 1px 2px rgba(16,24,40,.1)}
+.bar-row{display:grid;grid-template-columns:150px minmax(0,1fr) 92px;gap:14px;align-items:center}
+.bar{display:block;height:12px}
+.bar>span{display:block;height:12px;border-radius:4px}
+.scroll-hint{display:none}
+.faq button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:22px 0;border:0;background:transparent;text-align:left;font:600 18px Geist,sans-serif;color:#27332F;cursor:pointer}
+.faq svg{transition:transform .2s ease;flex:none}
+.faq button[aria-expanded="true"] svg{transform:rotate(45deg)}
+.nav{position:sticky;top:0;z-index:20;transition:background-color .2s ease,box-shadow .2s ease}
+.nav-row{height:68px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:24px}
+.nav-brand{display:flex;align-items:center;gap:10px;color:#27332F !important;justify-self:start;text-decoration:none !important}
+.navlinks{display:flex;gap:4px}
+.navlinks a{white-space:nowrap;position:relative;display:inline-flex;align-items:center;height:36px;padding:0 12px;border-radius:8px;color:#3A4743;font-size:15px;font-weight:500;text-decoration:none !important;transition:background-color .15s ease,color .15s ease}
+.navlinks a:hover{background:rgba(16,24,40,.05);color:#27332F}
+.navlinks a.on{color:#2A7469;font-weight:600}
+.navlinks a.on:after{content:"";position:absolute;left:12px;right:12px;bottom:-16px;height:2px;border-radius:2px;background:#31877C}
+.nav-actions{display:flex;align-items:center;gap:8px;justify-self:end}
+.nav-signin{white-space:nowrap;display:inline-flex;align-items:center;height:40px;padding:0 14px;border-radius:9px;color:#3A4743 !important;font-size:15px;font-weight:500;text-decoration:none !important}
+.nav-signin:hover{background:rgba(16,24,40,.05);color:#27332F !important}
+.nav-sep{width:1px;height:20px;background:#D3DAD5;margin:0 4px}
+.nav-cta{height:40px !important;padding:0 16px !important;font-size:15px !important;border-radius:9px !important}
+.menu-btn{display:none;width:42px;height:42px;border-radius:10px;border:1px solid #D3DAD5;background:#fff;align-items:center;justify-content:center;cursor:pointer}
+.m-menu{border-top:1px solid #E6EBE7;background:#fff;padding:8px 20px 20px;display:flex;flex-direction:column;box-shadow:0 16px 32px -16px rgba(16,24,40,.2)}
+.m-link{display:flex;justify-content:space-between;align-items:center;min-height:52px;border-bottom:1px solid #EEF2EF;font-size:17px;font-weight:500;color:#27332F !important;text-decoration:none !important}
+.m-link[aria-current="true"]{color:#2A7469 !important;font-weight:600}
+/* responsive (container queries, so the canvas frame width drives the layout) */
+@container (max-width: 1040px){
+ .navlinks a{padding:0 9px}
+ .nav-sep{display:none}
+ .hero-grid{grid-template-columns:minmax(0,1fr) !important}
+ .split{grid-template-columns:minmax(0,1fr) !important}
+ .report-grid{grid-template-columns:minmax(0,1fr) !important}
+ .pipe{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rail{display:none}
+}
+@container (max-width: 760px){
+ .wrap{padding:0 20px}
+ .sec{padding:72px 0}
+ .h2{font-size:30px}
+ .lead{font-size:17px}
+ .navlinks,.nav-signin,.nav-sep{display:none !important}
+ .menu-btn{display:inline-flex}
+ .nav-row{grid-template-columns:minmax(0,1fr) auto;height:64px}
+ .nav-cta{height:42px !important;padding:0 14px !important}
+ .pipe{grid-template-columns:minmax(0,1fr)}
+ .srow{grid-template-columns:minmax(0,1fr) 72px 110px;padding:11px 14px}
+ .srow .c-bill{display:none}
+ .checks-wide{display:none}
+ .checks-narrow{display:block}
+ .cta-row{flex-direction:column;align-items:stretch !important}
+ .cta-row .btn{width:100%}
+ .bar-row{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+ .bar{grid-column:1/-1;grid-row:2}
+ .scroll-hint{display:block}
+ .h1{font-size:34px !important}
+}
+@media (prefers-reduced-motion: reduce){
+ .mark,.note{animation:none;opacity:1;transform:none}
+ .scan{display:none}
+ .flagrow{animation:none;background:#FCF5F4;box-shadow:inset 0 0 0 1.5px #E8C3C0}
+ .rail i{animation:none;left:calc(100% - 20px)}
+ .faq svg{transition:none}
+ .nav,.navlinks a{transition:none}
+}
+</style>
+</helmet>
+<div class="lp" id="top">
+
+<!-- ============ NAV ============ -->
+<header class="nav" style="background:{{ navBg }};box-shadow:{{ navShadow }}">
+<div class="wrap nav-row">
+<a href="#top" aria-label="BimaAudit home" class="nav-brand">
+<svg width="28" height="28" viewBox="23 22 210 210" aria-hidden="true"><path fill="#173A35" fill-rule="evenodd" d="M83 22 H133 A50 50 0 0 1 133 122 H139 A50 50 0 0 1 187.01 158.05 A42 42 0 0 0 153.22 222 H35 V70 Z M83 22 L35 70 H83 Z M87 58 H123 A20 20 0 0 1 123 98 H87 Z M87 146 H129 A20 20 0 0 1 129 186 H87 Z"/><path fill="#173A35" d="M73 32 V60 H45 Z"/><path fill="#31877C" fill-rule="evenodd" d="M189 168 A32 32 0 1 1 189 232 A32 32 0 1 1 189 168 Z M174.37 215.0 185.19 185.0H192.8L203.62 215.0H196.96L194.75 208.62H183.22L181.01 215.0ZM185.03 203.35H192.96L189.01 191.74Z"/></svg>
+<span style="font-size:19px;font-weight:600;letter-spacing:-0.012em">BimaAudit</span>
+</a>
+<nav class="navlinks" aria-label="Main">
+<sc-for list="{{ navItems }}" as="n" hint-placeholder-count="4">
+<a href="{{ n.href }}" class="{{ n.cls }}" aria-current="{{ n.current }}">{{ n.label }}</a>
+</sc-for>
+</nav>
+<div class="nav-actions">
+<a class="nav-signin" href="Web-Assistant.dc.html">Sign in</a>
+<span class="nav-sep" aria-hidden="true"></span>
+<a class="btn btn-p nav-cta" href="Web-Assistant.dc.html">Check my claim</a>
+<button class="menu-btn" onClick="{{ toggleMenu }}" aria-expanded="{{ menuOpen }}" aria-controls="m-menu" aria-label="{{ menuLabel }}">
+<sc-if value="{{ menuClosed }}" hint-placeholder-val="{{ true }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#27332F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></sc-if>
+<sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#27332F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></sc-if>
+</button>
+</div>
+</div>
+<sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
+<nav id="m-menu" aria-label="Main, mobile" class="m-menu">
+<sc-for list="{{ navItems }}" as="n" hint-placeholder-count="4">
+<a href="{{ n.href }}" onClick="{{ closeMenu }}" aria-current="{{ n.current }}" class="m-link">{{ n.label }}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9AA59F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+</sc-for>
+<div style="display:flex;flex-direction:column;gap:10px;padding-top:16px">
+<a class="btn btn-s" href="Web-Assistant.dc.html" style="width:100%">Sign in</a>
+</div>
+</nav>
+</sc-if>
+</header>
+
+<main>
+<!-- ============ 1. HERO ============ -->
+<section aria-labelledby="h-hero" style="background:#F7F8F5;border-bottom:1px solid #E6EBE7">
+<div class="wrap hero-grid" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:64px;align-items:center;padding-top:88px;padding-bottom:96px">
+<div style="display:flex;flex-direction:column;gap:28px">
+<h1 id="h-hero" class="h1" style="margin:0;font-size:54px;line-height:1.06;font-weight:650;letter-spacing:-0.034em;text-wrap:balance">Check whether your health-insurance claim was settled correctly</h1>
+<p class="lead">Upload your hospital bill, the insurer's settlement letter and your policy wording. BimaAudit checks every deduction against your policy and shows which ones don't follow it, with the bill line and the clause behind each finding.</p>
+<div class="cta-row" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+<a class="btn btn-p" href="Web-Assistant.dc.html">Check my claim</a>
+<a class="btn btn-s" href="#report">See a sample report</a>
+</div>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;font-size:15px;color:#3A4743">
+<li style="display:flex;gap:10px;align-items:flex-start"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M20 6 9 17l-5-5"/></svg><span>Amounts are calculated by a fixed set of rules, not estimated by AI.</span></li>
+<li style="display:flex;gap:10px;align-items:flex-start"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M20 6 9 17l-5-5"/></svg><span>Nothing is sent to your insurer unless you approve it.</span></li>
+</ul>
+</div>
+
+<figure style="margin:0;display:flex;flex-direction:column;gap:12px" aria-labelledby="cap-hero">
+<div class="sheet" role="img" aria-label="A sample settlement sheet being checked. Room rent, nursing and surgeon fee cuts follow the policy. The pharmacy cut of 7,500 rupees does not, because the policy says proportionate deduction is not applied to pharmacy.">
+<div style="padding:18px 20px 14px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+<div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:15px;font-weight:600">Settlement sheet, claim SAMPLE-0412</span><span style="font-size:13px;color:#55625D">Shield Basic policy, 4 days in hospital</span></div>
+<span class="tag t-ok" style="margin-right:22px">Sample</span>
+</div>
+<div class="srow" style="border-top:1px solid #E6EBE7;font-size:12.5px;color:#55625D;font-weight:600;padding-top:9px;padding-bottom:9px"><span>Bill item</span><span class="mono c-bill" style="font-family:Geist,sans-serif;font-size:12.5px">Billed</span><span class="mono" style="font-family:Geist,sans-serif;font-size:12.5px">Insurer paid</span><span>Our check</span></div>
+<div class="scan" aria-hidden="true"></div>
+<div class="srow"><span>Room rent, 4 days</span><span class="mono c-bill">24,000</span><span class="mono">12,000</span><span class="mark" style="animation-delay:.7s"><span class="tag t-cut">Follows policy</span></span></div>
+<div class="srow"><span>Nursing</span><span class="mono c-bill">4,000</span><span class="mono">2,000</span><span class="mark" style="animation-delay:1.1s"><span class="tag t-cut">Follows policy</span></span></div>
+<div class="srow"><span>Surgeon fee</span><span class="mono c-bill">20,000</span><span class="mono">10,000</span><span class="mark" style="animation-delay:1.5s"><span class="tag t-cut">Follows policy</span></span></div>
+<div class="srow flagrow"><span style="font-weight:600">Pharmacy</span><span class="mono c-bill">15,000</span><span class="mono" style="color:#B94B45;font-weight:600">7,500</span><span class="mark" style="animation-delay:2.6s"><span class="tag t-bad">Cut wrongly</span></span></div>
+<div class="srow"><span>Ultrasound</span><span class="mono c-bill">3,000</span><span class="mono">3,000</span><span class="mark" style="animation-delay:2.2s"><span class="tag t-ok">Paid in full</span></span></div>
+<div class="note" style="margin:6px 20px 0;padding:14px 16px;border-radius:10px;background:#F8ECEA;border:1px solid #E8C3C0;display:flex;flex-direction:column;gap:6px">
+<span style="font-size:14px;font-weight:600;color:#8E3833">Why the pharmacy cut is wrong</span>
+<span style="font-size:14px;line-height:1.5;color:#8E3833">The insurer reduced medicines by half because the room cost more than the limit. Your policy's own clause §4.3 says this reduction is "not applied to pharmacy, consumables, implants, diagnostics".</span>
+</div>
+<div style="margin-top:16px;padding:16px 20px;border-top:1px solid #E6EBE7;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+<div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:12.5px;color:#55625D">Insurer paid</span><span class="mono" style="font-size:18px;font-weight:600">₹37,350</span></div>
+<div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:12.5px;color:#55625D">Policy allows</span><span class="mono" style="font-size:18px;font-weight:600">₹44,100</span></div>
+<div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:12.5px;color:#55625D">Difference</span><span class="mono" style="font-size:18px;font-weight:600;color:#B94B45">₹6,750</span></div>
+</div>
+</div>
+<figcaption id="cap-hero" style="font-size:13px;color:#55625D">Sample claim with made-up data. Figures from BimaAudit's rules engine, after the policy's 10% co-payment.</figcaption>
+</figure>
+</div>
+</section>
+
+<!-- ============ 2. PROBLEM ============ -->
+<section aria-labelledby="h-problem" class="sec">
+<div class="wrap split" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:20px">
+<h2 id="h-problem" class="h2">A settlement letter tells you what was cut, rarely why</h2>
+<p class="lead">To know whether a deduction is fair, you have to match each line of the bill against the right clause of your policy. Most people never get that far.</p>
+<figure style="margin:16px 0 0;background:#FAFBF8;border:1px solid #E6EBE7;border-radius:12px;padding:20px 22px;display:flex;flex-direction:column;gap:10px">
+<figcaption style="font-size:13px;color:#55625D">What an insurer's deduction sheet often looks like (sample)</figcaption>
+<div class="mono" style="font-size:13.5px;line-height:1.9;color:#3A4743;display:flex;flex-direction:column">
+<span style="display:flex;justify-content:space-between;gap:12px"><span>RR excess, prop. ded. 50%</span><span>12,000.00</span></span>
+<span style="display:flex;justify-content:space-between;gap:12px"><span>Assoc. med. exp. prop. ded.</span><span>17,000.00</span></span>
+<span style="display:flex;justify-content:space-between;gap:12px"><span>Pharmacy prop. ded.</span><span>7,500.00</span></span>
+<span style="display:flex;justify-content:space-between;gap:12px"><span>Co-pay 10%</span><span>4,150.00</span></span>
+<span style="display:flex;justify-content:space-between;gap:12px;border-top:1px solid #D3DAD5;margin-top:4px;padding-top:4px;font-weight:600;color:#27332F"><span>Net payable</span><span>37,350.00</span></span>
+</div>
+</figure>
+</div>
+<div style="display:flex;flex-direction:column">
+<div style="padding:4px 0 28px;border-bottom:1px solid #E6EBE7;display:flex;flex-direction:column;gap:8px">
+<h3 class="h3">Deductions arrive as codes and totals</h3>
+<p class="body">"Pharmacy prop. ded. ₹7,500" doesn't say which clause was used, or whether that clause allows a cut on medicines at all.</p>
+</div>
+<div style="padding:28px 0;border-bottom:1px solid #E6EBE7;display:flex;flex-direction:column;gap:8px">
+<h3 class="h3">The rules are spread across your policy wording</h3>
+<p class="body">Room-rent limits, co-payment, sub-limits, waiting periods and non-payable items each sit in a different clause, written in legal language.</p>
+</div>
+<div style="padding:28px 0 0;display:flex;flex-direction:column;gap:8px">
+<h3 class="h3">Some cuts are allowed and some are not</h3>
+<p class="body">If your room cost more than your limit, a policy may reduce related charges like nursing in the same ratio. Many policies, and IRDAI guidelines, say medicines, consumables and tests must not be reduced this way. A deduction sheet like the sample here doesn't tell them apart.</p>
+</div>
+</div>
+</div>
+</section>
+
+<!-- ============ 3. HOW IT WORKS ============ -->
+<section id="how" aria-labelledby="h-how" class="sec" style="background:#F7F8F5;border-top:1px solid #E6EBE7;border-bottom:1px solid #E6EBE7">
+<div class="wrap">
+<div class="sec-head">
+<h2 id="h-how" class="h2">How the audit works</h2>
+<p class="lead">AI reads your documents and explains the results. The amounts come from a fixed rules engine, so the same claim always gives the same answer.</p>
+</div>
+<div style="position:relative">
+<div class="rail" aria-hidden="true"><i></i></div>
+<ol class="pipe" style="list-style:none;margin:0;padding:0">
+<li style="display:flex;flex-direction:column;gap:14px"><span class="step-n" aria-hidden="true">1</span><h3 class="h3">Add your documents</h3><p class="body">Your hospital bill (PDF or CSV), the insurer's settlement letter, and your policy wording as a PDF. If something is missing, the report says which document and why it matters.</p></li>
+<li style="display:flex;flex-direction:column;gap:14px"><span class="step-n" aria-hidden="true">2</span><h3 class="h3">Every bill line gets a category</h3><p class="body">Room, nursing, pharmacy, consumables and so on, matched from a published keyword list. If a line can't be matched, we ask you to choose, and the report marks it as your choice.</p></li>
+<li style="display:flex;flex-direction:column;gap:14px"><span class="step-n" aria-hidden="true">3</span><h3 class="h3">Each deduction is checked</h3><p class="body">The rules engine applies your policy's clauses to every line and recalculates what the insurer should have paid. Each figure cites the bill row and the clause it came from.</p></li>
+<li style="display:flex;flex-direction:column;gap:14px"><span class="step-n" aria-hidden="true">4</span><h3 class="h3">You decide what happens next</h3><p class="body">Read the report. If there's a discrepancy, we draft a grievance letter for you to approve, edit or discard. Nothing is sent without your approval.</p></li>
+</ol>
+</div>
+</div>
+</section>
+
+<!-- ============ 4. WHAT WE CHECK ============ -->
+<section id="checks" aria-labelledby="h-checks" class="sec">
+<div class="wrap">
+<div class="sec-head">
+<h2 id="h-checks" class="h2">What we check in your claim</h2>
+<p class="lead">These are the rules insurers most often apply when they reduce a claim. We check each one against the wording of your own policy.</p>
+</div>
+<div class="checks-wide"><table class="tbl t-checks" style="width:100%">
+<caption style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Checks BimaAudit runs, with plain explanations and example clauses</caption>
+<thead><tr><th scope="col" style="width:22%">Check</th><th scope="col" style="width:42%">In plain words</th><th scope="col" style="width:36%">Example clause from a sample policy</th></tr></thead><tbody>
+<tr><th scope="row" style="font-weight:600;text-align:left">Room-rent limit</th><td style="color:#3A4743">Your plan pays up to a fixed amount per day for your room. Anything above it is yours to pay.</td><td style="color:#55625D">"Room rent limited to 1% of Sum Insured per day" <span style="white-space:nowrap">(§4.1)</span></td></tr>
+<tr><th scope="row" style="font-weight:600;text-align:left">Proportionate deduction</th><td style="color:#3A4743">If your room cost more than the limit, some related charges can be cut in the same ratio. Medicines, consumables, implants and tests should not be.</td><td style="color:#55625D">"…not applied to pharmacy, consumables, implants, diagnostics" <span style="white-space:nowrap">(§4.3)</span></td></tr>
+<tr><th scope="row" style="font-weight:600;text-align:left">Non-payable items</th><td style="color:#3A4743">Things like admission kits and toiletries that policies exclude.</td><td style="color:#55625D">"Items in IRDAI List I (non-medical / non-payable) are excluded" <span style="white-space:nowrap">(§5.1)</span></td></tr>
+<tr><th scope="row" style="font-weight:600;text-align:left">Sub-limits</th><td style="color:#3A4743">A maximum payout for specific treatments, whatever the bill.</td><td style="color:#55625D">"Cataract limited to INR 40,000 per eye" <span style="white-space:nowrap">(§7.1)</span></td></tr>
+<tr><th scope="row" style="font-weight:600;text-align:left">Co-payment</th><td style="color:#3A4743">The share of every claim you always pay yourself.</td><td style="color:#55625D">"Co-payment of 10% on every admissible claim" <span style="white-space:nowrap">(§6.1)</span></td></tr>
+<tr><th scope="row" style="font-weight:600;text-align:left">Waiting periods</th><td style="color:#3A4743">How long after buying the policy some illnesses start being covered.</td><td style="color:#55625D">"30 days initial, 36 months pre-existing, 24 months listed procedures" <span style="white-space:nowrap">(§3)</span></td></tr>
+<tr><th scope="row" style="font-weight:600;text-align:left">Before and after hospital</th><td style="color:#3A4743">Bills from the days before admission and after discharge that are covered.</td><td style="color:#55625D">"Pre-hospitalisation 30 days, post-hospitalisation 60 days" <span style="white-space:nowrap">(§2.3)</span></td></tr>
+<tr><th scope="row" style="font-weight:600;text-align:left">Sum insured left</th><td style="color:#3A4743">The payout can't be more than the cover you have left this policy year.</td><td style="color:#55625D">Your policy schedule</td></tr>
+<tr><th scope="row" style="font-weight:600;text-align:left">The insurer's own arithmetic</th><td style="color:#3A4743">Whether the numbers on the settlement letter add up, line by line.</td><td style="color:#55625D">The settlement letter itself</td></tr>
+<tr><th scope="row" style="font-weight:600;text-align:left">Missing documents</th><td style="color:#3A4743">Whether a claim was held back because a required document wasn't sent.</td><td style="color:#55625D">"Documents required for reimbursement" <span style="white-space:nowrap">(§9.2)</span></td></tr>
+</tbody></table></div>
+<ul class="checks-narrow" style="margin:0;padding:0;list-style:none;border-top:1px solid #E6EBE7">
+<li style="padding:18px 0;border-bottom:1px solid #E6EBE7;display:flex;flex-direction:column;gap:6px"><h3 class="h3" style="font-size:17px">Room-rent limit</h3><p style="margin:0;font-size:15.5px;line-height:1.55;color:#3A4743">Your plan pays up to a fixed amount per day for your room. Anything above it is yours to pay.</p><p style="margin:0;font-size:14px;line-height:1.5;color:#55625D">"Room rent limited to 1% of Sum Insured per day" <span style="white-space:nowrap">(§4.1)</span></p></li>
+<li style="padding:18px 0;border-bottom:1px solid #E6EBE7;display:flex;flex-direction:column;gap:6px"><h3 class="h3" style="font-size:17px">Proportionate deduction</h3><p style="margin:0;font-size:15.5px;line-height:1.55;color:#3A4743">If your room cost more than the limit, some related charges can be cut in the same ratio. Medicines, consumables, implants and tests should not be.</p><p style="margin:0;font-size:14px;line-height:1.5;color:#55625D">"…not applied to pharmacy, consumables, implants, diagnostics" <span style="white-space:nowrap">(§4.3)</span></p></li>
+<li style="padding:18px 0;border-bottom:1px solid #E6EBE7;display:flex;flex-direction:column;gap:6px"><h3 class="h3" style="font-size:17px">Non-payable items</h3><p style="margin:0;font-size:15.5px;line-height:1.55;color:#3A4743">Things like admission kits and toiletries that policies exclude.</p><p style="margin:0;font-size:14px;line-height:1.5;color:#55625D">"Items in IRDAI List I (non-medical / non-payable) are excluded" <span style="white-space:nowrap">(§5.1)</span></p></li>
+<li style="padding:18px 0;border-bottom:1px solid #E6EBE7;display:flex;flex-direction:column;gap:6px"><h3 class="h3" style="font-size:17px">Sub-limits</h3><p style="margin:0;font-size:15.5px;line-height:1.55;color:#3A4743">A maximum payout for specific treatments, whatever the bill.</p><p style="margin:0;font-size:14px;line-height:1.5;color:#55625D">"Cataract limited to INR 40,000 per eye" <span style="white-space:nowrap">(§7.1)</span></p></li>
+<li style="padding:18px 0;border-bottom:1px solid #E6EBE7;display:flex;flex-direction:column;gap:6px"><h3 class="h3" style="font-size:17px">Co-payment</h3><p style="margin:0;font-size:15.5px;line-height:1.55;color:#3A4743">The share of every claim you always pay yourself.</p><p style="margin:0;font-size:14px;line-height:1.5;color:#55625D">"Co-payment of 10% on every admissible claim" <span style="white-space:nowrap">(§6.1)</span></p></li>
+<li style="padding:18px 0;border-bottom:1px solid #E6EBE7;display:flex;flex-direction:column;gap:6px"><h3 class="h3" style="font-size:17px">Waiting periods</h3><p style="margin:0;font-size:15.5px;line-height:1.55;color:#3A4743">How long after buying the policy some illnesses start being covered.</p><p style="margin:0;font-size:14px;line-height:1.5;color:#55625D">"30 days initial, 36 months pre-existing, 24 months listed procedures" <span style="white-space:nowrap">(§3)</span></p></li>
+<li style="padding:18px 0;border-bottom:1px solid #E6EBE7;display:flex;flex-direction:column;gap:6px"><h3 class="h3" style="font-size:17px">Before and after hospital</h3><p style="margin:0;font-size:15.5px;line-height:1.55;color:#3A4743">Bills from the days before admission and after discharge that are covered.</p><p style="margin:0;font-size:14px;line-height:1.5;color:#55625D">"Pre-hospitalisation 30 days, post-hospitalisation 60 days" <span style="white-space:nowrap">(§2.3)</span></p></li>
+<li style="padding:18px 0;border-bottom:1px solid #E6EBE7;display:flex;flex-direction:column;gap:6px"><h3 class="h3" style="font-size:17px">Sum insured left</h3><p style="margin:0;font-size:15.5px;line-height:1.55;color:#3A4743">The payout can't be more than the cover you have left this policy year.</p><p style="margin:0;font-size:14px;line-height:1.5;color:#55625D">Your policy schedule</p></li>
+<li style="padding:18px 0;border-bottom:1px solid #E6EBE7;display:flex;flex-direction:column;gap:6px"><h3 class="h3" style="font-size:17px">The insurer's own arithmetic</h3><p style="margin:0;font-size:15.5px;line-height:1.55;color:#3A4743">Whether the numbers on the settlement letter add up, line by line.</p><p style="margin:0;font-size:14px;line-height:1.5;color:#55625D">The settlement letter itself</p></li>
+<li style="padding:18px 0;border-bottom:1px solid #E6EBE7;display:flex;flex-direction:column;gap:6px"><h3 class="h3" style="font-size:17px">Missing documents</h3><p style="margin:0;font-size:15.5px;line-height:1.55;color:#3A4743">Whether a claim was held back because a required document wasn't sent.</p><p style="margin:0;font-size:14px;line-height:1.5;color:#55625D">"Documents required for reimbursement" <span style="white-space:nowrap">(§9.2)</span></p></li>
+</ul>
+<p style="margin:16px 0 0;font-size:13px;color:#55625D">Clauses quoted from Shield Basic, a sample policy used for testing. Your report quotes your own policy.</p>
+</div>
+</section>
+
+<!-- ============ 5. AUDIT RESULTS ============ -->
+<section id="report" aria-labelledby="h-report" class="sec" style="background:#F7F8F5;border-top:1px solid #E6EBE7;border-bottom:1px solid #E6EBE7">
+<div class="wrap">
+<div class="sec-head">
+<h2 id="h-report" class="h2">What you get back</h2>
+<p class="lead">A report that compares what you were billed, what your policy allows and what the insurer paid, with every deduction explained. Select a line to see the reasoning.</p>
+</div>
+
+<div class="report-grid" style="display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:24px;align-items:start">
+<div style="background:#fff;border:1px solid #E6EBE7;border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.05)">
+<div style="padding:22px 24px;border-bottom:1px solid #E6EBE7;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start">
+<div style="display:flex;flex-direction:column;gap:4px"><h3 class="h3">Audit report, sample claim</h3><span style="font-size:14px;color:#55625D">Shield Basic, sum insured ₹3,00,000, 4 days in a single private room</span></div>
+<span class="tag t-bad">1 confirmed discrepancy</span>
+</div>
+<div style="padding:22px 24px;border-bottom:1px solid #E6EBE7;display:flex;flex-direction:column;gap:14px">
+<h4 style="margin:0;font-size:14px;font-weight:600;color:#3A4743">Amounts compared</h4>
+<div style="display:flex;flex-direction:column;gap:10px;font-size:14px">
+<div class="bar-row"><span style="color:#3A4743">Amount billed</span><span class="bar"><span style="background:#E2E8E4;width:100%"></span></span><span class="mono" style="text-align:right">₹78,000</span></div>
+<div class="bar-row"><span style="color:#3A4743">Policy allows</span><span class="bar"><span style="background:#173A35;width:56.5%"></span></span><span class="mono" style="text-align:right">₹44,100</span></div>
+<div class="bar-row"><span style="color:#3A4743">Insurer paid</span><span class="bar"><span style="background:#93A39C;width:47.9%"></span></span><span class="mono" style="text-align:right">₹37,350</span></div>
+<div class="bar-row"><span style="color:#B94B45;font-weight:600">Underpaid</span><span class="bar"><span style="margin-left:47.9%;width:8.6%;background:repeating-linear-gradient(135deg,#B94B45 0 3px,#F8ECEA 3px 6px);border:1px solid #B94B45;box-sizing:border-box;border-radius:3px"></span></span><span class="mono" style="text-align:right;color:#B94B45;font-weight:600">₹6,750</span></div>
+</div>
+<p style="margin:0;font-size:13px;color:#55625D">"Policy allows" and "Insurer paid" are after the 10% co-payment. Bars share one scale.</p>
+</div>
+<div style="padding:16px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+<h4 style="margin:0;font-size:14px;font-weight:600;color:#3A4743">Line by line</h4>
+<div class="seg" role="group" aria-label="Filter lines">
+<button onClick="{{ fAll }}" aria-pressed="{{ isAll }}">All 7</button>
+<button onClick="{{ fCut }}" aria-pressed="{{ isCut }}">Reduced 5</button>
+<button onClick="{{ fBad }}" aria-pressed="{{ isBad }}">Disputed 1</button>
+</div>
+</div>
+<p class="scroll-hint" style="margin:0;padding:0 24px 10px;font-size:13px;color:#55625D">Swipe the table sideways to see each finding.</p>
+<div style="overflow-x:auto;border-top:1px solid #E6EBE7">
+<table class="tbl rep" style="min-width:560px">
+<caption style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Each bill line with billed amount, amount the policy allows, amount the insurer allowed, and our finding</caption>
+<thead><tr><th scope="col" style="width:27%">Bill line</th><th scope="col" class="num" style="width:14%">Billed</th><th scope="col" class="num" style="width:16%">Policy allows</th><th scope="col" class="num" style="width:17%">Insurer allowed</th><th scope="col" style="width:26%">Finding</th></tr></thead>
+<tbody>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="7">
+<tr class="{{ r.cls }}" onClick="{{ r.pick }}" tabIndex="0" onKeyDown="{{ r.key }}" aria-current="{{ r.current }}">
+<td style="font-weight:500">{{ r.name }}</td>
+<td class="num mono">{{ r.billed }}</td>
+<td class="num mono">{{ r.allowed }}</td>
+<td class="num mono" style="color:{{ r.paidFg }};font-weight:{{ r.paidW }}">{{ r.paid }}</td>
+<td><span class="tag {{ r.tagCls }}">{{ r.tag }}</span></td>
+</tr>
+</sc-for>
+</tbody>
+<tfoot><tr><td style="font-weight:600;border-bottom:0">Total before co-pay</td><td class="num mono" style="font-weight:600;border-bottom:0">78,000</td><td class="num mono" style="font-weight:600;border-bottom:0">49,000</td><td class="num mono" style="font-weight:600;border-bottom:0">41,500</td><td style="border-bottom:0"><br></td></tr></tfoot>
+</table>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:16px">
+<div aria-live="polite" style="background:#fff;border:1px solid {{ dBorder }};border-radius:14px;padding:22px 24px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><h3 class="h3">{{ dTitle }}</h3><span class="tag {{ dTagCls }}">{{ dTag }}</span></div>
+<p style="margin:0;font-size:15px;line-height:1.6;color:#3A4743">{{ dText }}</p>
+<blockquote style="margin:0;padding:12px 14px;border-radius:10px;background:#FAFBF8;border:1px solid #E6EBE7;display:flex;flex-direction:column;gap:4px"><span style="font-size:12.5px;font-weight:600;color:#55625D">{{ dSrc }}</span><span style="font-size:14px;line-height:1.5;color:#27332F">{{ dQuote }}</span></blockquote>
+</div>
+<div style="background:#fff;border:1px solid #E6EBE7;border-radius:14px;padding:22px 24px;display:flex;flex-direction:column;gap:16px">
+<h3 class="h3">Confirmed or possible?</h3>
+<div style="display:flex;flex-direction:column;gap:6px"><span class="tag t-bad" style="align-self:flex-start">Confirmed discrepancy</span><p style="margin:0;font-size:14.5px;line-height:1.55;color:#3A4743">The bill line, the clause and the calculation all point the same way, for example a pharmacy cut your policy rules out. We include it in the grievance letter.</p></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span class="tag t-maybe" style="align-self:flex-start">Possible discrepancy</span><p style="margin:0;font-size:14.5px;line-height:1.55;color:#3A4743">The answer depends on something we can't confirm from your documents, such as a bill item we couldn't categorise or a missing report. We show both outcomes and ask you before using it.</p></div>
+</div>
+</div>
+</div>
+
+<div style="margin-top:56px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px" class="split">
+<div style="display:flex;flex-direction:column;gap:8px;padding-top:20px;border-top:2px solid #31877C"><h3 class="h3">A line-by-line report</h3><p class="body">Every bill line with what the policy allows, what was paid, and the clause used.</p></div>
+<div style="display:flex;flex-direction:column;gap:8px;padding-top:20px;border-top:2px solid #31877C"><h3 class="h3">A grievance letter to approve</h3><p class="body">When there's a confirmed discrepancy, we draft the letter to your insurer with the figures and clauses filled in. You approve, edit or discard it.</p></div>
+<div style="display:flex;flex-direction:column;gap:8px;padding-top:20px;border-top:2px solid #31877C"><h3 class="h3">What to do if they say no</h3><p class="body">The insurer has 14 days to reply to a grievance. If it refuses or stays silent, we show the next step, Bima Bharosa or the Insurance Ombudsman, and its deadline.</p></div>
+</div>
+</div>
+</section>
+
+<!-- ============ 6. TRUST ============ -->
+<section aria-labelledby="h-trust" class="sec">
+<div class="wrap">
+<div class="sec-head">
+<h2 id="h-trust" class="h2">What BimaAudit does, and what it doesn't</h2>
+<p class="lead">Insurance decisions are serious. Here is exactly where the answers come from and where their limits are.</p>
+</div>
+<div class="split" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px">
+<div style="border:1px solid #BFDAD2;border-radius:14px;padding:28px;display:flex;flex-direction:column;gap:20px;background:#EFF6F3">
+<h3 class="h3" style="color:#2A7469">What it does</h3>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:16px;font-size:15.5px;line-height:1.55;color:#27332F">
+<li style="display:flex;gap:12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M20 6 9 17l-5-5"/></svg><span>Calculates every amount with a fixed rules engine. AI reads your documents and writes the explanations, but never produces a number.</span></li>
+<li style="display:flex;gap:12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M20 6 9 17l-5-5"/></svg><span>Shows its sources. Each figure links to the bill row and the policy clause it came from, so you can check it yourself.</span></li>
+<li style="display:flex;gap:12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M20 6 9 17l-5-5"/></svg><span>Uses your own policy. Upload the wording PDF and we extract its rules, quoting each one word for word. You approve them before your claim is checked.</span></li>
+<li style="display:flex;gap:12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M20 6 9 17l-5-5"/></svg><span>Waits for you. Letters to your insurer are drafted, never sent, until you approve them.</span></li>
+</ul>
+</div>
+<div style="border:1px solid #E6EBE7;border-radius:14px;padding:28px;display:flex;flex-direction:column;gap:20px;background:#FAFBF8">
+<h3 class="h3">What it doesn't do</h3>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:16px;font-size:15.5px;line-height:1.55;color:#27332F">
+<li style="display:flex;gap:12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6B7772" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M5 12h14"/></svg><span>It doesn't decide your claim. A discrepancy is our reading of your policy. Only the insurer, or the Ombudsman, can change the settlement.</span></li>
+<li style="display:flex;gap:12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6B7772" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M5 12h14"/></svg><span>It isn't legal advice, and it doesn't promise you'll get money back.</span></li>
+<li style="display:flex;gap:12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6B7772" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M5 12h14"/></svg><span>It doesn't read photos or scanned bills yet. Bills need to be a text PDF or a CSV file.</span></li>
+<li style="display:flex;gap:12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6B7772" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M5 12h14"/></svg><span>It doesn't guess. When a document is missing or a line is unclear, the report says so instead of assuming.</span></li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<!-- ============ 7. FAQ ============ -->
+<section id="faq" aria-labelledby="h-faq" class="sec" style="background:#F7F8F5;border-top:1px solid #E6EBE7">
+<div class="wrap split" style="display:grid;grid-template-columns:minmax(0,0.8fr) minmax(0,1.2fr);gap:72px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:16px">
+<h2 id="h-faq" class="h2">Questions people ask before checking a claim</h2>
+<p class="body">Something else on your mind? Ask the assistant once you start; it answers from your own documents.</p>
+</div>
+<div class="faq" style="border-top:1px solid #D3DAD5">
+<sc-for list="{{ faqs }}" as="q" hint-placeholder-count="7">
+<div style="border-bottom:1px solid #D3DAD5">
+<h3 style="margin:0"><button onClick="{{ q.toggle }}" aria-expanded="{{ q.open }}" aria-controls="{{ q.pid }}" id="{{ q.bid }}">{{ q.q }}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h3>
+<sc-if value="{{ q.open }}" hint-placeholder-val="{{ false }}">
+<div id="{{ q.pid }}" role="region" aria-labelledby="{{ q.bid }}" style="padding:0 40px 24px 0"><p class="body" style="max-width:64ch;color:#3A4743">{{ q.a }}</p></div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+</section>
+
+<!-- ============ 8. FINAL CTA ============ -->
+<section aria-labelledby="h-cta" style="background:#173A35;color:#fff">
+<div class="wrap split" style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:56px;align-items:center;padding-top:96px;padding-bottom:96px">
+<div style="display:flex;flex-direction:column;gap:18px">
+<h2 id="h-cta" class="h2" style="color:#fff">Check your settlement against your policy</h2>
+<p class="lead" style="color:#CFE0D9">Have three documents ready. The report shows each deduction, whether it follows your policy, and what you can do next.</p>
+<div class="cta-row" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px">
+<a class="btn" href="Web-Assistant.dc.html" style="background:#fff;color:#2A7469;border:1px solid #fff">Check my claim</a>
+<a class="btn" href="#report" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4)">See the sample report</a>
+</div>
+</div>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;border-top:1px solid rgba(255,255,255,.18)">
+<li style="padding:18px 0;border-bottom:1px solid rgba(255,255,255,.18);display:flex;justify-content:space-between;gap:16px"><span style="font-weight:600">Hospital bill</span><span style="color:#CFE0D9;text-align:right">Itemised, as a text PDF or CSV</span></li>
+<li style="padding:18px 0;border-bottom:1px solid rgba(255,255,255,.18);display:flex;justify-content:space-between;gap:16px"><span style="font-weight:600">Settlement letter</span><span style="color:#CFE0D9;text-align:right">The insurer's deduction sheet</span></li>
+<li style="padding:18px 0;border-bottom:1px solid rgba(255,255,255,.18);display:flex;justify-content:space-between;gap:16px"><span style="font-weight:600">Policy wording</span><span style="color:#CFE0D9;text-align:right">The full document, as a PDF</span></li>
+</ul>
+</div>
+</section>
+</main>
+
+<footer style="background:#27332F;color:#CFE0D9">
+<div class="wrap" style="padding-top:48px;padding-bottom:40px;display:flex;flex-direction:column;gap:28px">
+<div style="display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;align-items:center">
+<a href="#top" aria-label="BimaAudit home" style="display:flex;align-items:center;gap:10px;color:#fff"><svg width="24" height="24" viewBox="23 22 210 210" aria-hidden="true"><path fill="#FFFFFF" fill-rule="evenodd" d="M83 22 H133 A50 50 0 0 1 133 122 H139 A50 50 0 0 1 187.01 158.05 A42 42 0 0 0 153.22 222 H35 V70 Z M83 22 L35 70 H83 Z M87 58 H123 A20 20 0 0 1 123 98 H87 Z M87 146 H129 A20 20 0 0 1 129 186 H87 Z"/><path fill="#FFFFFF" d="M73 32 V60 H45 Z"/><path fill="#7CC4B8" fill-rule="evenodd" d="M189 168 A32 32 0 1 1 189 232 A32 32 0 1 1 189 168 Z M174.37 215.0 185.19 185.0H192.8L203.62 215.0H196.96L194.75 208.62H183.22L181.01 215.0ZM185.03 203.35H192.96L189.01 191.74Z"/></svg><span style="font-size:18px;font-weight:600;letter-spacing:-0.012em">BimaAudit</span></a>
+<nav aria-label="Footer" style="display:flex;gap:24px;flex-wrap:wrap;font-size:14px">
+<a href="#how" style="color:#CFE0D9">How it works</a><a href="#checks" style="color:#CFE0D9">What we check</a><a href="#faq" style="color:#CFE0D9">Questions</a><a href="#top" style="color:#CFE0D9">Privacy</a><a href="#top" style="color:#CFE0D9">Terms</a>
+</nav>
+</div>
+<div style="border-top:1px solid #24403A;padding-top:24px"><p style="margin:0;font-size:13px;line-height:1.6;color:#9AA59F;max-width:90ch">BimaAudit identifies possible discrepancies between a claim settlement and the policy wording for you to review. It is not legal advice and does not guarantee that an insurer will change its decision. © 2026 BimaAudit.</p></div>
+</div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { sel: 'pharmacy', filter: 'all', faq: 0, menu: false, scrolled: false, active: '' }; }
+componentDidMount() {
+ this.onScroll = () => {
+  const y = window.scrollY || document.documentElement.scrollTop || 0;
+  let active = '';
+  ['how', 'checks', 'report', 'faq'].forEach((id) => { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top < 140) active = id; });
+  const scrolled = y > 8;
+  if (scrolled !== this.state.scrolled || active !== this.state.active) this.setState({ scrolled, active });
+ };
+ window.addEventListener('scroll', this.onScroll, { passive: true });
+ this.onScroll();
+}
+componentWillUnmount() { window.removeEventListener('scroll', this.onScroll); }
+renderVals() {
+const { sel, filter, faq, menu, scrolled, active } = this.state;
+const NAV = [['#how', 'how', 'How it works'], ['#checks', 'checks', 'What we check'], ['#report', 'report', 'Sample report'], ['#faq', 'faq', 'Questions']];
+const navItems = NAV.map((n) => ({ href: n[0], label: n[2], current: active === n[1] ? 'true' : 'false', cls: active === n[1] ? 'on' : '' }));
+const R = [
+ { id: 'room', name: 'Room rent, 4 days', billed: '24,000', allowed: '12,000', paid: '12,000', kind: 'cut',
+   title: 'Room rent: reduced, follows your policy', text: 'Your room cost ₹6,000 a day. The policy pays up to 1% of your ₹3,00,000 sum insured, which is ₹3,000 a day, so ₹12,000 is the most it covers for 4 days.', src: 'Shield Basic §4.1', quote: '"Room rent limited to 1% of Sum Insured per day"' },
+ { id: 'nursing', name: 'Nursing', billed: '4,000', allowed: '2,000', paid: '2,000', kind: 'cut',
+   title: 'Nursing: reduced, follows your policy', text: 'Because the room cost twice the limit, the policy pays associated charges like nursing at the same 50% ratio.', src: 'Shield Basic §4.3', quote: '"If room rent exceeds limit, associated medical expenses are paid in the same proportion"' },
+ { id: 'surgeon', name: 'Surgeon fee', billed: '20,000', allowed: '10,000', paid: '10,000', kind: 'cut',
+   title: 'Surgeon fee: reduced, follows your policy', text: 'Surgeon fees count as an associated expense, so the same 50% ratio applies under clause §4.3.', src: 'Shield Basic §4.3', quote: '"…associated medical expenses are paid in the same proportion"' },
+ { id: 'ot', name: 'Operation theatre', billed: '10,000', allowed: '5,000', paid: '5,000', kind: 'cut',
+   title: 'Operation theatre: reduced, follows your policy', text: 'Operation theatre charges are also an associated expense and are paid at the 50% ratio.', src: 'Shield Basic §4.3', quote: '"…associated medical expenses are paid in the same proportion"' },
+ { id: 'pharmacy', name: 'Pharmacy', billed: '15,000', allowed: '15,000', paid: '7,500', kind: 'bad',
+   title: 'Pharmacy: cut wrongly by ₹7,500', text: 'The insurer applied the 50% room-rent ratio to medicines. The same clause it relies on says the ratio is not applied to pharmacy. After the 10% co-payment, you are owed ₹6,750 more.', src: 'Shield Basic §4.3, and IRDAI guidelines on proportionate deduction', quote: '"…(not applied to pharmacy, consumables, implants, diagnostics)"' },
+ { id: 'us', name: 'Ultrasound', billed: '3,000', allowed: '3,000', paid: '3,000', kind: 'ok',
+   title: 'Ultrasound: paid in full', text: 'Diagnostic tests are not reduced for room rent, and the insurer paid this line in full.', src: 'Shield Basic §4.3', quote: '"…not applied to … diagnostics"' },
+ { id: 'cons', name: 'Consumables', billed: '2,000', allowed: '2,000', paid: '2,000', kind: 'ok',
+   title: 'Consumables: paid in full', text: 'Consumables are not reduced for room rent, and the insurer paid this line in full.', src: 'Shield Basic §4.3', quote: '"…not applied to … consumables"' }
+];
+const TAG = { cut: ['t-cut', 'Follows policy'], bad: ['t-bad', 'Confirmed discrepancy'], ok: ['t-ok', 'Paid in full'] };
+const show = R.filter((r) => filter === 'all' || (filter === 'cut' && r.kind !== 'ok') || (filter === 'bad' && r.kind === 'bad'));
+const rows = show.map((r) => ({
+ name: r.name, billed: r.billed, allowed: r.allowed, paid: r.paid,
+ paidFg: r.kind === 'bad' ? '#B94B45' : '#27332F', paidW: r.kind === 'bad' ? '600' : '400',
+ tagCls: TAG[r.kind][0], tag: TAG[r.kind][1], current: sel === r.id ? 'true' : 'false',
+ cls: 'pick' + (sel === r.id ? ' sel' : ''),
+ pick: () => this.setState({ sel: r.id }),
+ key: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.setState({ sel: r.id }); } }
+}));
+const d = R.find((r) => r.id === sel) || R[4];
+const F = [
+ ['Is this legal advice?', 'No. BimaAudit compares your settlement with your policy wording and shows where they don\'t match. For a legal opinion, speak to a lawyer or an insurance adviser.'],
+ ['Will my insurer have to pay the difference?', 'Not necessarily. A discrepancy is our reading of your policy, and the insurer makes the decision. If it refuses or doesn\'t reply within 14 days, you can take the complaint to Bima Bharosa or the Insurance Ombudsman. We show you how and by when.'],
+ ['Which documents do I need?', 'Your itemised hospital bill, the insurer\'s settlement letter or deduction sheet, and your policy wording. If you don\'t have the settlement letter yet, we can still check the bill against your policy.'],
+ ['Can I upload a photo or a scanned bill?', 'Not yet. The bill needs to be a PDF with selectable text, or a CSV file.'],
+ ['Does AI decide the amounts?', 'No. AI reads your documents and writes the explanations. Every amount is calculated by a fixed rules engine, and each one cites the bill line and policy clause it came from.'],
+ ['Does it work with my insurer\'s policy?', 'Upload your policy wording as a PDF. We extract its rules, quote each one word for word from the document, and ask you to approve them before your claim is checked.'],
+ ['Is anything sent to my insurer automatically?', 'No. If we draft a grievance letter, it waits for you to approve, edit or discard it.']
+];
+const faqs = F.map((f, i) => ({ q: f[0], a: f[1], open: faq === i, bid: 'faq-b' + i, pid: 'faq-p' + i, toggle: () => this.setState({ faq: faq === i ? -1 : i }) }));
+return {
+ rows, faqs,
+ isAll: filter === 'all', isCut: filter === 'cut', isBad: filter === 'bad',
+ fAll: () => this.setState({ filter: 'all' }), fCut: () => this.setState({ filter: 'cut' }), fBad: () => this.setState({ filter: 'bad', sel: 'pharmacy' }),
+ dTitle: d.title, dText: d.text, dSrc: d.src, dQuote: d.quote,
+ dTagCls: TAG[d.kind][0], dTag: TAG[d.kind][1], dBorder: d.kind === 'bad' ? '#E8C3C0' : '#E6EBE7',
+ navItems, menuClosed: !menu, menuLabel: menu ? 'Close menu' : 'Open menu',
+ navBg: (scrolled || menu) ? 'rgba(255,255,255,0.97)' : '#F7F8F5', navShadow: (scrolled || menu) ? '0 1px 0 #E6EBE7, 0 8px 24px -16px rgba(16,24,40,0.18)' : 'none',
+ menuOpen: menu, toggleMenu: () => this.setState({ menu: !menu }), closeMenu: () => this.setState({ menu: false })
+};
+}
+}
+</script>
+</body>
+</html>

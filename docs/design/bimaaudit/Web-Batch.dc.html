@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BimaAudit — Batch inbox</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*::-webkit-scrollbar{width:12px;height:12px}
+*::-webkit-scrollbar-track,*::-webkit-scrollbar-corner{background:transparent}
+*::-webkit-scrollbar-thumb{background:#C7D2CC;border-radius:999px;border:3px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background-color:#93A39C}
+*::-webkit-scrollbar-thumb:active{background-color:#2A7469}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:#C7D2CC transparent}}
+a{color:#2A7469;text-decoration:none}a:hover{color:#173A35}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:14px}
+.t th{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#55625D;text-align:left;padding:10px 16px;background:#FAFBF8;border-bottom:1px solid #E6EBE7}
+.t td{padding:13px 16px;border-bottom:1px solid #E6EBE7;vertical-align:middle}
+.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="height:100vh;display:flex;overflow:hidden;background:#F7F8F5;font-family:Geist,system-ui,sans-serif;color:#27332F">
+<dc-import name="Sidebar" active="batch" hint-size="248px,100vh"></dc-import>
+<div style="flex:1;min-width:0;height:100vh;overflow-y:auto;overflow-x:hidden">
+<header style="position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #E6EBE7">
+<div style="padding:0 36px;height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px">
+<div style="display:flex;flex-direction:column"><h1 style="margin:0;font-size:20px;font-weight:650;letter-spacing:-0.02em">Batch inbox</h1><span style="font-size:13px;color:#55625D">A second agent audits every new claim in parallel. It can read and audit, never send.</span></div>
+<button style="height:40px;padding:0 16px;border-radius:10px;border:0;background:#2A7469;color:#fff;font:600 14px Geist,sans-serif;display:flex;gap:8px;align-items:center"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>Audit all new claims</button>
+</div>
+</header>
+<main style="padding:28px 36px 48px;display:flex;flex-direction:column;gap:20px">
+
+<div style="display:grid;grid-template-columns:2fr 1fr;gap:16px">
+<section style="background:#fff;border:1px solid #E2E8E4;border-radius:14px;padding:20px;display:flex;align-items:center;gap:18px">
+<span style="width:44px;height:44px;border-radius:12px;background:#E5EFEB;display:flex;align-items:center;justify-content:center;flex:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+<div style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="font-size:15px;font-weight:600">Inbox watcher · every hour</span><span style="font-size:13px;color:#55625D">Picks up new claim folders on its own and audits them. Currently paused.</span></div>
+<button role="switch" aria-checked="{{ on }}" aria-label="Hourly inbox watcher" onClick="{{ toggle }}" style="width:48px;height:28px;border-radius:999px;border:0;padding:3px;background:{{ trackBg }};display:flex;justify-content:{{ knobSide }};cursor:pointer"><span style="width:22px;height:22px;border-radius:999px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.25)"></span></button>
+</section>
+<section style="background:#fff;border:1px solid #E2E8E4;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:4px"><span style="font-size:13px;color:#55625D">Last batch run</span><span class="mono" style="font-size:24px;font-weight:600">4 claims · 38s</span><span style="font-size:12px;color:#55625D">one sub-agent per claim</span></section>
+</div>
+
+<section style="background:#fff;border:1px solid #E2E8E4;border-radius:14px;overflow:hidden">
+<div style="padding:14px 16px;border-bottom:1px solid #E6EBE7;display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:16px;font-weight:600">Last run results</h2><span style="font-size:13px;color:#55625D">Anything to send moves to Approvals</span></div>
+<table class="t">
+<thead><tr>
+<th scope="col" style="width:28%">Claim</th>
+<th scope="col" style="width:14%">Sub-agent</th>
+<th scope="col" style="width:16%;text-align:right">You're owed</th>
+<th scope="col" style="width:24%">Result</th>
+<th scope="col" style="width:18%">Next step</th>
+</tr></thead>
+<tbody>
+<tr><th scope="row" style="text-align:left;font-weight:600"><a href="Web-Claim.dc.html" style="color:#27332F">CLM-2026-0412</a></th><td style="font-size:13px;color:#55625D"><span style="color:#31877C;font-weight:600">Done</span> · 11.4s</td><td class="mono" style="text-align:right;color:#2A7469;font-weight:600">₹6,750</td><td><span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#F8ECEA;color:#B94B45">Underpaid</span></td><td><a href="Web-Approval.dc.html" style="font-size:13px;font-weight:600">Draft grievance</a></td></tr>
+<tr><th scope="row" style="text-align:left;font-weight:600"><a href="Web-Claim.dc.html" style="color:#27332F">SAMPLE-NORMAL</a></th><td style="font-size:13px;color:#55625D"><span style="color:#31877C;font-weight:600">Done</span> · 8.9s</td><td class="mono" style="text-align:right;color:#2A7469;font-weight:600">₹4,200</td><td><span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#F8ECEA;color:#B94B45">Underpaid</span></td><td><a href="Web-Escalations.dc.html" style="font-size:13px;font-weight:600">Track reply</a></td></tr>
+<tr><th scope="row" style="text-align:left;font-weight:600">sample-missing-docs</th><td style="font-size:13px;color:#55625D"><span style="color:#31877C;font-weight:600">Done</span> · 6.2s</td><td class="mono" style="text-align:right;color:#55625D">—</td><td><span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#FAF1DD;color:#7D5B12">Documents missing</span></td><td><a href="Web-Approval.dc.html" style="font-size:13px;font-weight:600">Request documents</a></td></tr>
+<tr><th scope="row" style="text-align:left;font-weight:600">sample-trap-policy</th><td style="font-size:13px;color:#55625D"><span style="color:#31877C;font-weight:600">Done</span> · 9.5s</td><td class="mono" style="text-align:right;color:#55625D">—</td><td><span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#F8ECEA;color:#B94B45">Policy breaks a rule</span></td><td><a href="Web-Policy.dc.html" style="font-size:13px;font-weight:600">See both amounts</a></td></tr>
+</tbody>
+</table>
+</section>
+<p style="margin:0;font-size:12px;color:#55625D">The batch agent has every sending tool disabled by TrueForge, so it can't file or email anything.</p>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { on: false }; }
+renderVals() {
+const on = this.state.on;
+return { on, toggle: () => this.setState({ on: !on }), trackBg: on ? '#31877C' : '#D3DAD5', knobSide: on ? 'flex-end' : 'flex-start' };
+}
+}
+</script>
+</body>
+</html>

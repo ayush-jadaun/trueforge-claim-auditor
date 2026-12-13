@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BimaAudit — Approve grievance</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*::-webkit-scrollbar{width:12px;height:12px}
+*::-webkit-scrollbar-track,*::-webkit-scrollbar-corner{background:transparent}
+*::-webkit-scrollbar-thumb{background:#C7D2CC;border-radius:999px;border:3px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background-color:#93A39C}
+*::-webkit-scrollbar-thumb:active{background-color:#2A7469}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:#C7D2CC transparent}}
+a{color:#2A7469;text-decoration:none}a:hover{color:#173A35}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.fig{font-family:'Geist Mono',monospace;background:#E5EFEB;color:#2A7469;border-radius:4px;padding:0 4px;font-weight:600}
+</style>
+</helmet>
+<div style="height:100vh;display:flex;overflow:hidden;background:#F7F8F5;font-family:Geist,system-ui,sans-serif;color:#27332F">
+<dc-import name="Sidebar" active="approvals" hint-size="248px,100vh"></dc-import>
+<div style="flex:1;min-width:0;height:100vh;overflow-y:auto;overflow-x:hidden">
+
+<header style="position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #E6EBE7">
+<div style="max-width:1360px;margin:0 auto;padding:0 32px;height:60px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+<div style="display:flex;align-items:center;gap:14px;font-size:14px">
+<nav aria-label="Breadcrumb" style="display:flex;gap:8px;align-items:center;color:#55625D"><a href="Web-Dashboard.dc.html" style="color:#55625D">Approvals</a><span aria-hidden="true">/</span><span style="color:#27332F;font-weight:600">Grievance · CLM-2026-0412</span></nav>
+</div>
+<span style="font-size:13px;color:#55625D;display:flex;gap:6px;align-items:center"><span style="width:8px;height:8px;border-radius:999px;background:#D9A441"></span>Agent paused · nothing sent until you decide</span>
+</div>
+</header>
+
+<div style="max-width:1360px;margin:0 auto;padding:24px 32px 48px;box-sizing:border-box;display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start">
+
+<nav aria-label="Waiting for you" style="flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:8px">
+<span style="font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#55625D;padding:0 4px">Waiting for you · 3</span>
+<a href="Web-Approval.dc.html" aria-current="true" style="background:#fff;border:1px solid #31877C;box-shadow:0 0 0 3px #CFE3DC;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:4px;color:#27332F"><span style="font-size:14px;font-weight:600">Grievance to insurer</span><span style="font-size:13px;color:#55625D">CLM-2026-0412 · asks <span class="mono">₹6,750</span></span><span style="font-size:12px;color:#55625D">2 min ago</span></a>
+<a href="Web-Approval.dc.html" style="background:#fff;border:1px solid #E2E8E4;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:4px;color:#27332F"><span style="font-size:14px;font-weight:600">Email to hospital</span><span style="font-size:13px;color:#55625D">sample-missing-docs · 2 documents</span><span style="font-size:12px;color:#55625D">18 min ago</span></a>
+<a href="Web-Dashboard.dc.html" style="background:#fff;border:1px solid #E2E8E4;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:4px;color:#27332F"><span style="font-size:14px;font-weight:600">Question: bill item category</span><span style="font-size:13px;color:#55625D">"Romsons Ryles tube kit"</span><span style="font-size:12px;color:#55625D">1 h ago</span></a>
+</nav>
+
+<main style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-direction:column;gap:6px">
+<h1 style="margin:0;font-size:26px;font-weight:650;letter-spacing:-0.02em">The agent wants to send this grievance</h1>
+<p style="margin:0;font-size:15px;color:#55625D">Read it like you'd read any letter. Green figures were checked against the audit. Approve, edit, or say no.</p>
+</div>
+
+<div style="background:#fff;border:1px solid #E2E8E4;border-radius:16px;box-shadow:0 1px 2px rgba(16,24,40,.04);overflow:hidden">
+<div style="padding:16px 24px;border-bottom:1px solid #E6EBE7;display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px 12px;font-size:14px">
+<span style="color:#55625D">To</span><span><b style="font-weight:600">DemoCare Insurance Co.</b> — Grievance Redressal Officer <span style="font-size:12px;color:#55625D">(mock portal)</span></span>
+<span style="color:#55625D">Subject</span><span style="font-weight:600">Grievance: wrongful proportionate deduction on pharmacy, claim CLM-2026-0412</span>
+<span style="color:#55625D">Attached</span><span style="display:flex;gap:8px;flex-wrap:wrap"><span style="font-size:12px;padding:2px 8px;border-radius:6px;background:#EEF2EF">audit-report.pdf</span><span style="font-size:12px;padding:2px 8px;border-radius:6px;background:#EEF2EF">bill.csv</span><span style="font-size:12px;padding:2px 8px;border-radius:6px;background:#EEF2EF">settlement.pdf</span></span>
+</div>
+<div style="padding:28px 32px;font-size:15px;line-height:1.7;color:#24403A;display:flex;flex-direction:column;gap:14px;max-width:720px">
+<p style="margin:0">Dear Grievance Redressal Officer,</p>
+<p style="margin:0">I am writing about the settlement of my reimbursement claim CLM-2026-0412 under the Synthetic Shield Basic policy. You settled <span class="fig">₹37,350</span> against a bill of <span class="fig">₹78,000</span>.</p>
+<p style="margin:0">I accept the room-rent cap (§4.1), the proportionate deduction on nursing, surgeon and OT charges (§4.3), and the 10% co-payment (§6.1).</p>
+<p style="margin:0">However, row 5 of your settlement letter pays <span class="fig">₹7,500</span> of a <span class="fig">₹15,000</span> pharmacy bill, citing proportionate deduction. Clause §4.3 of the policy states that this deduction is "not applied to pharmacy, consumables, implants, diagnostics", in line with the IRDAI circular on proportionate deduction norms (June 2020).</p>
+<p style="margin:0">After the 10% co-payment, the amount payable under the policy is <span class="fig">₹44,100</span>. I request that you pay the balance of <span class="fig">₹6,750</span> and reply within 14 days as required.</p>
+<p style="margin:0">Yours faithfully,<br>[Policyholder name]</p>
+</div>
+<div style="padding:12px 24px;border-top:1px solid #E6EBE7;background:#FAFBF8;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;color:#55625D">
+<span>1,018 characters · draft 1 of 3 allowed</span>
+<button onClick="{{ toggleRaw }}" aria-expanded="{{ rawOpen }}" style="border:0;background:transparent;color:#2A7469;font:600 13px Geist,sans-serif;display:flex;gap:6px;align-items:center;padding:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg>{{ rawLabel }}</button>
+</div>
+<sc-if value="{{ rawOpen }}" hint-placeholder-val="{{ false }}">
+<pre class="mono" style="margin:0;padding:16px 24px;background:#0F1F1C;color:#CFE0D9;font-size:12px;line-height:1.6;overflow-x:auto;white-space:pre">tool  submit_grievance          approval  required
+args  {
+  "case_id": "sample-settlement-pdf",
+  "amount_claimed": 6750.00,
+  "grounds": ["REG-NO-PROP-NON-AME", "BASIC §4.3"],
+  "letter": "Dear Grievance Redressal Officer, …"
+}</pre>
+</sc-if>
+</div>
+
+<div style="position:sticky;bottom:16px;background:#fff;border:1px solid #E2E8E4;border-radius:14px;padding:14px 16px;box-shadow:0 12px 32px -12px rgba(16,24,40,.25);display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+<label style="flex:1 1 240px;display:flex;flex-direction:column;gap:4px;font-size:12px;color:#55625D">Note to the agent (optional)
+<input placeholder="e.g. mention I was in ICU for one night" style="height:38px;border:1px solid #D3DAD5;border-radius:9px;padding:0 12px;font:14px Geist,sans-serif"></label>
+<button style="height:42px;padding:0 16px;border-radius:10px;border:1px solid #E8C3C0;background:#fff;color:#B94B45;font:600 14px Geist,sans-serif">Don't send</button>
+<button style="height:42px;padding:0 16px;border-radius:10px;border:1px solid #D3DAD5;background:#fff;color:#27332F;font:600 14px Geist,sans-serif">Edit letter</button>
+<button onClick="{{ approve }}" style="height:42px;padding:0 18px;border-radius:10px;border:0;background:{{ approveBg }};color:#fff;font:600 14px Geist,sans-serif;display:flex;gap:8px;align-items:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>{{ approveLabel }}</button>
+</div>
+</main>
+
+<aside style="flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:16px">
+<section style="background:#fff;border:1px solid #E2E8E4;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px">
+<h2 style="margin:0;font-size:16px;font-weight:600">Checked before you see it</h2>
+<ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px;font-size:14px">
+<li style="display:flex;gap:10px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="2.4" aria-hidden="true" style="flex:none;margin-top:2px"><path d="M5 12l5 5 9-10"/></svg><div><b style="font-weight:600">Every ₹ figure matches the audit</b><div style="font-size:13px;color:#55625D">6 of 6 figures found in audit.json</div></div></li>
+<li style="display:flex;gap:10px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="2.4" aria-hidden="true" style="flex:none;margin-top:2px"><path d="M5 12l5 5 9-10"/></svg><div><b style="font-weight:600">Required facts present</b><div style="font-size:13px;color:#55625D">Claim number, amount, clause, deadline</div></div></li>
+<li style="display:flex;gap:10px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="2.4" aria-hidden="true" style="flex:none;margin-top:2px"><path d="M5 12l5 5 9-10"/></svg><div><b style="font-weight:600">No promises or threats</b><div style="font-size:13px;color:#55625D">Language check passed</div></div></li>
+<li style="display:flex;gap:10px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="2.4" aria-hidden="true" style="flex:none;margin-top:2px"><path d="M5 12l5 5 9-10"/></svg><div><b style="font-weight:600">Allowed for this claim</b><div style="font-size:13px;color:#55625D">Audit says underpaid</div></div></li>
+</ul>
+</section>
+<section style="background:#fff;border:1px solid #E2E8E4;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:10px;font-size:14px">
+<h2 style="margin:0;font-size:16px;font-weight:600">What approving does</h2>
+<p style="margin:0;line-height:1.55;color:#55625D">Files the grievance once on DemoCare's portal and starts the 14-day reply clock. Sending twice is impossible, even if the agent retries.</p>
+<a href="Web-Claim.dc.html" style="font-weight:600;font-size:13px">Back to the audit</a>
+</section>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { rawOpen: false, sent: false }; }
+renderVals() {
+const s = this.state;
+return {
+rawOpen: s.rawOpen,
+rawLabel: s.rawOpen ? 'Hide technical details' : 'Technical details',
+toggleRaw: () => this.setState({ rawOpen: !s.rawOpen }),
+approve: () => this.setState({ sent: true }),
+approveLabel: s.sent ? 'Sent · ref GRV-0412' : 'Approve & send',
+approveBg: s.sent ? '#31877C' : '#31877C'
+};
+}
+}
+</script>
+</body>
+</html>

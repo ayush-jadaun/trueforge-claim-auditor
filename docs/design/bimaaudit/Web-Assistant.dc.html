@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BimaAudit — Assistant</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*::-webkit-scrollbar{width:12px;height:12px}
+*::-webkit-scrollbar-track,*::-webkit-scrollbar-corner{background:transparent}
+*::-webkit-scrollbar-thumb{background:#C7D2CC;border-radius:999px;border:3px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background-color:#93A39C}
+*::-webkit-scrollbar-thumb:active{background-color:#2A7469}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:#C7D2CC transparent}}
+a{color:#2A7469;text-decoration:none}a:hover{color:#173A35}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.fig{font-family:'Geist Mono',monospace;background:#E5EFEB;color:#2A7469;border-radius:4px;padding:0 4px;font-weight:600}
+.opt:hover{border-color:#2A7469 !important}
+</style>
+</helmet>
+<div style="height:100vh;display:flex;overflow:hidden;background:#F7F8F5;font-family:Geist,system-ui,sans-serif;color:#27332F">
+<dc-import name="Sidebar" active="assistant" hint-size="248px,100vh"></dc-import>
+
+<section aria-label="Chat" style="flex:1;min-width:0;height:100vh;display:flex;flex-direction:column;background:#fff">
+<header style="height:60px;flex:none;border-bottom:1px solid #E6EBE7;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 24px">
+<div style="display:flex;align-items:center;gap:10px;min-width:0"><h1 style="margin:0;font-size:16px;font-weight:600;white-space:nowrap">Audit CLM-2026-0412</h1><span style="font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:{{ pillBg }};color:{{ pillFg }};white-space:nowrap">{{ pillText }}</span></div>
+<div style="display:flex;gap:8px"><a href="Web-Claim.dc.html" style="height:34px;display:flex;align-items:center;padding:0 12px;border-radius:9px;border:1px solid #D3DAD5;color:#27332F;font-size:13px;font-weight:600">Full audit</a><a href="Web-Policy.dc.html" style="height:34px;display:flex;align-items:center;padding:0 12px;border-radius:9px;border:1px solid #D3DAD5;color:#27332F;font-size:13px;font-weight:600">Policy</a></div>
+</header>
+
+<div style="flex:1;min-height:0;overflow-y:auto">
+<div style="max-width:780px;margin:0 auto;padding:28px 24px 32px;display:flex;flex-direction:column;gap:24px">
+
+<div style="align-self:flex-end;max-width:78%;display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+<div style="background:#E5EFEB;color:#27332F;border-radius:18px 18px 4px 18px;padding:12px 16px;font-size:15px;line-height:1.55">Can you check this claim? I've attached the hospital bill and the insurer's settlement letter. They paid much less than I expected.</div>
+<div style="display:flex;gap:6px"><span style="display:flex;gap:6px;align-items:center;font-size:12px;padding:5px 10px;border:1px solid #E2E8E4;border-radius:8px;background:#fff"><span class="mono" style="font-size:10px;font-weight:600;padding:1px 4px;border-radius:3px;background:#EEF2EF">CSV</span>bill.csv</span><span style="display:flex;gap:6px;align-items:center;font-size:12px;padding:5px 10px;border:1px solid #E2E8E4;border-radius:8px;background:#fff"><span class="mono" style="font-size:10px;font-weight:600;padding:1px 4px;border-radius:3px;background:#F8ECEA;color:#B94B45">PDF</span>settlement.pdf</span></div>
+</div>
+
+<div style="display:flex;gap:12px;align-items:flex-start">
+<span style="width:30px;height:30px;border-radius:9px;background:#173A35;display:flex;align-items:center;justify-content:center;flex:none"><svg width="18" height="18" viewBox="23 22 210 210" aria-hidden="true"><path fill="#FFFFFF" fill-rule="evenodd" d="M83 22 H133 A50 50 0 0 1 133 122 H139 A50 50 0 0 1 187.01 158.05 A42 42 0 0 0 153.22 222 H35 V70 Z M83 22 L35 70 H83 Z M87 58 H123 A20 20 0 0 1 123 98 H87 Z M87 146 H129 A20 20 0 0 1 129 186 H87 Z"/><path fill="#FFFFFF" d="M73 32 V60 H45 Z"/><path fill="#7CC4B8" d="M189 168 A32 32 0 1 1 189 232 A32 32 0 1 1 189 168 Z"/></svg></span>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:14px">
+
+<div style="border:1px solid #E6EBE7;border-radius:12px;background:#FAFBF8;overflow:hidden">
+<button onClick="{{ toggleSteps }}" aria-expanded="{{ stepsOpen }}" style="width:100%;border:0;background:transparent;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;font:500 13px Geist,sans-serif;color:#3A4743;cursor:pointer"><span style="display:flex;gap:8px;align-items:center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="2.6" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Checked 7 bill rows and the insurer's letter against your policy · 10s</span><span style="color:#2A7469;font-weight:600">{{ stepsLabel }}</span></button>
+<sc-if value="{{ stepsOpen }}" hint-placeholder-val="{{ false }}">
+<ol style="margin:0;padding:4px 14px 12px 38px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:#55625D">
+<li>Read your claim details and the 7-row bill <span class="mono" style="font-size:11px">get_claim</span></li>
+<li>Read the insurer's settlement letter (PDF, 1 page) <span class="mono" style="font-size:11px">read_settlement_pdf</span></li>
+<li>Worked out every rupee with the rules engine <span class="mono" style="font-size:11px">audit_claim</span></li>
+<li>Checked the draft letter's figures against the audit <span class="mono" style="font-size:11px">verify_text</span></li>
+</ol>
+</sc-if>
+</div>
+
+<p style="margin:0;font-size:15px;line-height:1.65">You're right to check. <b>The insurer underpaid you by <span class="mono" style="color:#31877C">₹6,750</span>.</b> Three of their four cuts follow your policy. The fourth doesn't: they halved your medicines because your room cost more than your limit, and that's not allowed.</p>
+
+<div style="border:1px solid #E2E8E4;border-radius:14px;overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+<div style="padding:14px 16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;border-bottom:1px solid #E6EBE7">
+<div><div style="font-size:12px;color:#55625D">Billed</div><div class="mono" style="font-size:16px;font-weight:600">₹78,000</div></div>
+<div><div style="font-size:12px;color:#55625D">Policy allows</div><div class="mono" style="font-size:16px;font-weight:600">₹44,100</div></div>
+<div><div style="font-size:12px;color:#55625D">Insurer paid</div><div class="mono" style="font-size:16px;font-weight:600">₹37,350</div></div>
+<div><div style="font-size:12px;color:#2A7469">You're owed</div><div class="mono" style="font-size:16px;font-weight:600;color:#2A7469">₹6,750</div></div>
+</div>
+<div style="display:flex;flex-direction:column;font-size:14px">
+<a href="Web-Claim.dc.html" style="display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid #E6EBE7;background:#FCF5F4;color:#27332F"><span style="width:8px;height:8px;border-radius:999px;background:#B94B45;flex:none"></span><span style="flex:1;font-weight:600">Medicines halved — not allowed</span><span style="font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:#F8ECEA;color:#B94B45">Cut too much</span><span class="mono" style="width:76px;text-align:right;font-weight:600;color:#B94B45">₹7,500</span></a>
+<a href="Web-Claim.dc.html" style="display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid #E6EBE7;color:#27332F"><span style="width:8px;height:8px;border-radius:999px;background:#31877C;flex:none"></span><span style="flex:1">Room cost twice your limit</span><span style="font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:#E5EFEB;color:#2A7469">Correct</span><span class="mono" style="width:76px;text-align:right">₹12,000</span></a>
+<a href="Web-Claim.dc.html" style="display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid #E6EBE7;color:#27332F"><span style="width:8px;height:8px;border-radius:999px;background:#31877C;flex:none"></span><span style="flex:1">Doctor, OT, nursing paid at 50%</span><span style="font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:#E5EFEB;color:#2A7469">Correct</span><span class="mono" style="width:76px;text-align:right">₹17,000</span></a>
+<a href="Web-Claim.dc.html" style="display:flex;align-items:center;gap:12px;padding:11px 16px;color:#27332F"><span style="width:8px;height:8px;border-radius:999px;background:#31877C;flex:none"></span><span style="flex:1">10% co-pay (your share)</span><span style="font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:#E5EFEB;color:#2A7469">Correct</span><span class="mono" style="width:76px;text-align:right">₹4,900</span></a>
+</div>
+<div style="padding:10px 16px;background:#FAFBF8;border-top:1px solid #E6EBE7;display:flex;gap:18px;font-size:13px;font-weight:600"><a href="Web-Claim.dc.html">See why, line by line</a><a href="Web-Policy.dc.html">Read §4.3 in your policy</a></div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:8px">
+<span style="font-size:15px;font-weight:600">What would you like to do?</span>
+<button class="opt" onClick="{{ pickGrievance }}" aria-pressed="{{ isGrievance }}" style="display:flex;gap:12px;align-items:center;text-align:left;padding:12px 14px;border-radius:12px;border:1.5px solid {{ gBorder }};background:{{ gBg }};font-family:Geist,sans-serif;cursor:pointer"><span style="width:18px;height:18px;border-radius:999px;border:2px solid {{ gBorder }};box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex:none"><span style="width:8px;height:8px;border-radius:999px;background:{{ gDot }}"></span></span><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;font-weight:600;color:#27332F">Ask the insurer for the ₹6,750</span><span style="font-size:13px;color:#55625D">I'll draft a grievance. You read it before anything is sent.</span></span><span style="font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;background:#E5EFEB;color:#2A7469">Recommended</span></button>
+<button class="opt" onClick="{{ pickExplain }}" aria-pressed="{{ isExplain }}" style="display:flex;gap:12px;align-items:center;text-align:left;padding:12px 14px;border-radius:12px;border:1.5px solid {{ eBorder }};background:{{ eBg }};font-family:Geist,sans-serif;cursor:pointer"><span style="width:18px;height:18px;border-radius:999px;border:2px solid {{ eBorder }};box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex:none"><span style="width:8px;height:8px;border-radius:999px;background:{{ eDot }}"></span></span><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;font-weight:600;color:#27332F">Explain the room-rent rule first</span><span style="font-size:13px;color:#55625D">In plain words, with your numbers.</span></span></button>
+<button class="opt" onClick="{{ pickReport }}" aria-pressed="{{ isReport }}" style="display:flex;gap:12px;align-items:center;text-align:left;padding:12px 14px;border-radius:12px;border:1.5px solid {{ rBorder }};background:{{ rBg }};font-family:Geist,sans-serif;cursor:pointer"><span style="width:18px;height:18px;border-radius:999px;border:2px solid {{ rBorder }};box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex:none"><span style="width:8px;height:8px;border-radius:999px;background:{{ rDot }}"></span></span><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;font-weight:600;color:#27332F">Just give me the report</span><span style="font-size:13px;color:#55625D">A PDF you can keep or share. Nothing is sent.</span></span></button>
+</div>
+</div>
+</div>
+
+<div style="align-self:flex-end;background:#E5EFEB;border-radius:18px 18px 4px 18px;padding:10px 16px;font-size:15px">{{ userReply }}</div>
+
+<sc-if value="{{ isGrievance }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;gap:12px;align-items:flex-start">
+<span style="width:30px;height:30px;border-radius:9px;background:#173A35;display:flex;align-items:center;justify-content:center;flex:none"><svg width="18" height="18" viewBox="23 22 210 210" aria-hidden="true"><path fill="#FFFFFF" fill-rule="evenodd" d="M83 22 H133 A50 50 0 0 1 133 122 H139 A50 50 0 0 1 187.01 158.05 A42 42 0 0 0 153.22 222 H35 V70 Z M83 22 L35 70 H83 Z M87 58 H123 A20 20 0 0 1 123 98 H87 Z M87 146 H129 A20 20 0 0 1 129 186 H87 Z"/><path fill="#FFFFFF" d="M73 32 V60 H45 Z"/><path fill="#7CC4B8" d="M189 168 A32 32 0 1 1 189 232 A32 32 0 1 1 189 168 Z"/></svg></span>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:14px">
+<p style="margin:0;font-size:15px;line-height:1.65">Here's the letter. It accepts the three fair cuts and disputes only the medicines, quoting your policy. Every amount in green was checked against the audit.</p>
+<div style="border:1.5px solid {{ cardBorder }};border-radius:14px;overflow:hidden">
+<div style="padding:10px 16px;background:{{ cardHeadBg }};display:flex;justify-content:space-between;align-items:center;gap:10px"><span style="font-size:13px;font-weight:600;color:{{ cardHeadFg }};display:flex;gap:8px;align-items:center"><span style="width:8px;height:8px;border-radius:999px;background:{{ cardHeadFg }}"></span>{{ cardHeadText }}</span><span style="font-size:12px;color:#55625D">To DemoCare Insurance · Grievance Officer</span></div>
+<div style="padding:16px 18px;font-size:14px;line-height:1.65;color:#24403A;display:flex;flex-direction:column;gap:10px;border-top:1px solid #E6EBE7">
+<p style="margin:0;font-weight:600">Grievance: wrongful proportionate deduction on pharmacy, claim CLM-2026-0412</p>
+<p style="margin:0">You settled <span class="fig">₹37,350</span> against a bill of <span class="fig">₹78,000</span>. I accept the room-rent cap, the proportionate deduction on nursing, surgeon and OT charges, and the 10% co-payment.</p>
+<p style="margin:0">However, you paid <span class="fig">₹7,500</span> of a <span class="fig">₹15,000</span> pharmacy bill. Clause §4.3 says this deduction is "not applied to pharmacy…". Please pay the balance of <span class="fig">₹6,750</span> within 14 days.</p>
+<a href="Web-Approval.dc.html" style="font-size:13px;font-weight:600">Read the full letter</a>
+</div>
+<div style="padding:10px 16px;border-top:1px solid #E6EBE7;display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#3A4743;background:#FAFBF8">
+<span style="display:flex;gap:5px;align-items:center"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>6 of 6 figures match</span>
+<span style="display:flex;gap:5px;align-items:center"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Clause and deadline included</span>
+<span style="display:flex;gap:5px;align-items:center"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Sent once only</span>
+</div>
+<sc-if value="{{ notSent }}" hint-placeholder-val="{{ true }}">
+<div style="padding:12px 16px;border-top:1px solid #E6EBE7;display:flex;gap:8px;justify-content:flex-end">
+<button style="height:38px;padding:0 14px;border-radius:10px;border:1px solid #E8C3C0;background:#fff;color:#B94B45;font:600 14px Geist,sans-serif">Don't send</button>
+<button style="height:38px;padding:0 14px;border-radius:10px;border:1px solid #D3DAD5;background:#fff;color:#27332F;font:600 14px Geist,sans-serif">Edit</button>
+<button onClick="{{ approve }}" style="height:38px;padding:0 16px;border-radius:10px;border:0;background:#2A7469;color:#fff;font:600 14px Geist,sans-serif;display:flex;gap:6px;align-items:center;cursor:pointer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Approve &amp; send</button>
+</div>
+</sc-if>
+</div>
+<sc-if value="{{ sent }}" hint-placeholder-val="{{ false }}">
+<p style="margin:0;font-size:15px;line-height:1.65">Done — filed with DemoCare as <b class="mono">GRV-0412</b>. They have <b>14 days</b> to reply. I'll keep an eye on it, and if they refuse or stay silent I'll prepare a Bima Bharosa complaint for you to approve.</p>
+</sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isExplain }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;gap:12px;align-items:flex-start"><span style="width:30px;height:30px;border-radius:9px;background:#173A35;display:flex;align-items:center;justify-content:center;flex:none"><svg width="18" height="18" viewBox="23 22 210 210" aria-hidden="true"><path fill="#FFFFFF" fill-rule="evenodd" d="M83 22 H133 A50 50 0 0 1 133 122 H139 A50 50 0 0 1 187.01 158.05 A42 42 0 0 0 153.22 222 H35 V70 Z M83 22 L35 70 H83 Z M87 58 H123 A20 20 0 0 1 123 98 H87 Z M87 146 H129 A20 20 0 0 1 129 186 H87 Z"/><path fill="#FFFFFF" d="M73 32 V60 H45 Z"/><path fill="#7CC4B8" d="M189 168 A32 32 0 1 1 189 232 A32 32 0 1 1 189 168 Z"/></svg></span>
+<p style="margin:0;flex:1;font-size:15px;line-height:1.65">Your plan pays up to <span class="mono">₹3,000</span> a day for the room (1% of your <span class="mono">₹3,00,000</span> cover). Your room was <span class="mono">₹6,000</span>, so the insurer pays doctor, OT and nursing at the same 50%. That rule never applies to medicines, consumables or tests — which is why the <span class="mono">₹7,500</span> cut on medicines is wrong. Want me to draft the grievance now?</p></div>
+</sc-if>
+
+<sc-if value="{{ isReport }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;gap:12px;align-items:flex-start"><span style="width:30px;height:30px;border-radius:9px;background:#173A35;display:flex;align-items:center;justify-content:center;flex:none"><svg width="18" height="18" viewBox="23 22 210 210" aria-hidden="true"><path fill="#FFFFFF" fill-rule="evenodd" d="M83 22 H133 A50 50 0 0 1 133 122 H139 A50 50 0 0 1 187.01 158.05 A42 42 0 0 0 153.22 222 H35 V70 Z M83 22 L35 70 H83 Z M87 58 H123 A20 20 0 0 1 123 98 H87 Z M87 146 H129 A20 20 0 0 1 129 186 H87 Z"/><path fill="#FFFFFF" d="M73 32 V60 H45 Z"/><path fill="#7CC4B8" d="M189 168 A32 32 0 1 1 189 232 A32 32 0 1 1 189 168 Z"/></svg></span>
+<div style="flex:1;display:flex;flex-direction:column;gap:10px"><p style="margin:0;font-size:15px;line-height:1.65">Here's your report. Nothing has been sent to anyone.</p>
+<a href="Web-Claim.dc.html" style="align-self:flex-start;display:flex;gap:10px;align-items:center;padding:12px 14px;border:1px solid #E2E8E4;border-radius:12px;color:#27332F"><span class="mono" style="font-size:10px;font-weight:600;padding:2px 5px;border-radius:4px;background:#F8ECEA;color:#B94B45">PDF</span><span style="font-size:14px;font-weight:600">CLM-2026-0412 audit report</span><span style="font-size:12px;color:#55625D">4 pages</span></a></div></div>
+</sc-if>
+</div>
+</div>
+
+<div style="flex:none;border-top:1px solid #E6EBE7;padding:12px 24px 16px;background:#fff">
+<div style="max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<button style="height:32px;padding:0 12px;border-radius:999px;border:1px solid #D3DAD5;background:#fff;font:500 13px Geist,sans-serif;color:#3A4743">What if they refuse?</button>
+<button style="height:32px;padding:0 12px;border-radius:999px;border:1px solid #D3DAD5;background:#fff;font:500 13px Geist,sans-serif;color:#3A4743">Which room should I pick next time?</button>
+<button style="height:32px;padding:0 12px;border-radius:999px;border:1px solid #D3DAD5;background:#fff;font:500 13px Geist,sans-serif;color:#3A4743">Check another claim</button>
+</div>
+<div style="border:1px solid #D3DAD5;border-radius:16px;padding:10px 10px 10px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 2px rgba(16,24,40,.05)">
+<label for="ask" style="position:absolute;width:1px;height:1px;overflow:hidden">Message the assistant</label>
+<textarea id="ask" rows="1" placeholder="Ask anything about your claim, or drop a bill here…" style="border:0;outline:0;resize:none;font:15px/1.5 Geist,sans-serif;color:#27332F;background:transparent"></textarea>
+<div style="display:flex;justify-content:space-between;align-items:center">
+<div style="display:flex;gap:6px;align-items:center">
+<button aria-label="Attach files" style="width:34px;height:34px;border-radius:9px;border:1px solid #E2E8E4;background:#fff;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3A4743" stroke-width="2" aria-hidden="true"><path d="M21 11.5l-8.5 8.5a5 5 0 0 1-7-7L14 4.5a3.5 3.5 0 0 1 5 5L10.5 18a2 2 0 0 1-3-3L15 7.5"/></svg></button>
+<span style="font-size:12px;font-weight:500;padding:5px 10px;border-radius:8px;background:#EEF2EF;color:#3A4743">Claim · CLM-2026-0412</span>
+</div>
+<button aria-label="Send" style="width:36px;height:36px;border-radius:10px;border:0;background:#173A35;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+</div>
+</div>
+<span style="font-size:12px;color:#55625D;text-align:center">Every ₹ figure comes from the rules engine, not the AI. Nothing is sent without your OK.</span>
+</div>
+</div>
+</section>
+
+<aside aria-label="Claim tracker" style="width:340px;flex:none;height:100vh;overflow-y:auto;box-sizing:border-box;border-left:1px solid #E6EBE7;background:#F7F8F5;padding:20px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#55625D">This claim</span><span style="font-size:17px;font-weight:650">CLM-2026-0412</span><span style="font-size:13px;color:#55625D">Shield Basic · DemoCare · 4 days in hospital</span></div>
+
+<section style="background:#fff;border:1px solid #E2E8E4;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<h2 style="margin:0;font-size:14px;font-weight:600">Progress</h2>
+<ol style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px;font-size:13px">
+<li style="display:flex;gap:10px;align-items:center"><span style="width:20px;height:20px;border-radius:999px;background:#31877C;display:flex;align-items:center;justify-content:center;flex:none"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span><span style="flex:1">Papers received</span><span style="color:#55625D">2 files</span></li>
+<li style="display:flex;gap:10px;align-items:center"><span style="width:20px;height:20px;border-radius:999px;background:#31877C;display:flex;align-items:center;justify-content:center;flex:none"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span><span style="flex:1">Audit done</span><span class="mono" style="color:#2A7469">₹6,750 owed</span></li>
+<li style="display:flex;gap:10px;align-items:center"><span style="width:20px;height:20px;border-radius:999px;box-sizing:border-box;border:2px solid {{ s3Ring }};background:{{ s3Fill }};flex:none"></span><span style="flex:1;font-weight:600">Your decision</span><span style="color:{{ s3Fg }};font-weight:600">{{ s3Text }}</span></li>
+<li style="display:flex;gap:10px;align-items:center"><span style="width:20px;height:20px;border-radius:999px;box-sizing:border-box;border:2px solid {{ s4Ring }};flex:none"></span><span style="flex:1;color:{{ s4Fg }}">Insurer replies</span><span style="color:#55625D">{{ s4Text }}</span></li>
+<li style="display:flex;gap:10px;align-items:center"><span style="width:20px;height:20px;border-radius:999px;box-sizing:border-box;border:2px solid #D3DAD5;flex:none"></span><span style="flex:1;color:#55625D">Escalate, if needed</span><a href="Web-Escalations.dc.html" style="font-weight:600">Plan</a></li>
+</ol>
+</section>
+
+<section style="background:#fff;border:1px solid #E2E8E4;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px">
+<h2 style="margin:0;font-size:14px;font-weight:600">To do</h2>
+<label style="display:flex;gap:10px;align-items:flex-start;font-size:13px"><input type="checkbox" checked="{{ sent }}" onChange="{{ approve }}" style="width:16px;height:16px;margin:1px 0 0;accent-color:#2A7469"><span>Approve the grievance for <span class="mono">₹6,750</span></span></label>
+<label style="display:flex;gap:10px;align-items:flex-start;font-size:13px"><input type="checkbox" style="width:16px;height:16px;margin:1px 0 0;accent-color:#2A7469"><span>Add your name to the letter</span></label>
+<label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;color:#55625D"><input type="checkbox" checked style="width:16px;height:16px;margin:1px 0 0;accent-color:#2A7469"><span style="text-decoration:line-through">Upload the settlement letter</span></label>
+</section>
+
+<section style="background:#fff;border:1px solid #E2E8E4;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px;font-size:13px">
+<h2 style="margin:0 0 2px;font-size:14px;font-weight:600">Money</h2>
+<div style="display:flex;justify-content:space-between"><span style="color:#55625D">Billed</span><span class="mono">₹78,000</span></div>
+<div style="display:flex;justify-content:space-between"><span style="color:#55625D">Policy allows</span><span class="mono">₹44,100</span></div>
+<div style="display:flex;justify-content:space-between"><span style="color:#55625D">Insurer paid</span><span class="mono">₹37,350</span></div>
+<div style="display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid #E6EBE7;font-weight:600"><span style="color:#2A7469">You're owed</span><span class="mono" style="color:#2A7469">₹6,750</span></div>
+</section>
+
+<section style="background:#fff;border:1px solid #E2E8E4;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px;font-size:13px">
+<h2 style="margin:0 0 2px;font-size:14px;font-weight:600">Files</h2>
+<a href="Web-Claim.dc.html" style="display:flex;justify-content:space-between;color:#27332F"><span>bill.csv</span><span style="color:#55625D">7 rows</span></a>
+<a href="Web-Claim.dc.html" style="display:flex;justify-content:space-between;color:#27332F"><span>settlement.pdf</span><span style="color:#55625D">1 page</span></a>
+<a href="Web-Policy.dc.html" style="display:flex;justify-content:space-between;color:#27332F"><span>Policy wording · Shield Basic</span><span style="font-weight:600;color:#2A7469">View</span></a>
+</section>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { choice: 'grievance', sent: false, steps: false }; }
+renderVals() {
+const { choice, sent, steps } = this.state;
+const sel = (k) => choice === k;
+const opt = (k) => ({ b: sel(k) ? '#31877C' : '#E2E8E4', bg: sel(k) ? '#EFF5F2' : '#fff', dot: sel(k) ? '#31877C' : 'transparent' });
+const g = opt('grievance'), e = opt('explain'), r = opt('report');
+const replies = { grievance: 'Ask the insurer for the ₹6,750', explain: 'Explain the room-rent rule first', report: 'Just give me the report' };
+const isG = sel('grievance');
+const waiting = isG && !sent;
+return {
+stepsOpen: steps, stepsLabel: steps ? 'Hide steps' : 'Show steps', toggleSteps: () => this.setState({ steps: !steps }),
+pickGrievance: () => this.setState({ choice: 'grievance' }), pickExplain: () => this.setState({ choice: 'explain', sent: false }), pickReport: () => this.setState({ choice: 'report', sent: false }),
+isGrievance: isG, isExplain: sel('explain'), isReport: sel('report'),
+gBorder: g.b, gBg: g.bg, gDot: g.dot, eBorder: e.b, eBg: e.bg, eDot: e.dot, rBorder: r.b, rBg: r.bg, rDot: r.dot,
+userReply: replies[choice],
+sent, notSent: !sent, approve: () => this.setState({ sent: true, choice: 'grievance' }),
+cardBorder: sent ? '#BFDAD2' : '#E9CD8E', cardHeadBg: sent ? '#EFF6F3' : '#FAF1DD', cardHeadFg: sent ? '#2A7469' : '#7D5B12',
+cardHeadText: sent ? 'Sent · ref GRV-0412' : 'Ready to send — needs your OK',
+pillBg: sent ? '#E5EFEB' : '#FAF1DD', pillFg: sent ? '#31877C' : '#7D5B12', pillText: sent ? 'Grievance sent' : (waiting ? 'Waiting for you' : 'Audit done'),
+s3Ring: sent ? '#31877C' : '#D9A441', s3Fill: sent ? '#31877C' : '#FAF1DD', s3Fg: sent ? '#2A7469' : '#7D5B12', s3Text: sent ? 'Approved' : 'Now',
+s4Ring: sent ? '#D9A441' : '#D3DAD5', s4Fg: sent ? '#27332F' : '#55625D', s4Text: sent ? '14 days left' : 'within 14 days'
+};
+}
+}
+</script>
+</body>
+</html>

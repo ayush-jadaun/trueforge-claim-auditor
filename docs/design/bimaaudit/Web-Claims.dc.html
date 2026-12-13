@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BimaAudit — Claims</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*::-webkit-scrollbar{width:12px;height:12px}
+*::-webkit-scrollbar-track,*::-webkit-scrollbar-corner{background:transparent}
+*::-webkit-scrollbar-thumb{background:#C7D2CC;border-radius:999px;border:3px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background-color:#93A39C}
+*::-webkit-scrollbar-thumb:active{background-color:#2A7469}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:#C7D2CC transparent}}
+a{color:#2A7469;text-decoration:none}a:hover{color:#173A35}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:14px}
+.t th{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#55625D;text-align:left;padding:10px 16px;background:#FAFBF8;border-bottom:1px solid #E6EBE7}
+.t td{padding:14px 16px;border-bottom:1px solid #E6EBE7;vertical-align:middle}
+.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="height:100vh;display:flex;overflow:hidden;background:#F7F8F5;font-family:Geist,system-ui,sans-serif;color:#27332F">
+<dc-import name="Sidebar" active="claims" hint-size="248px,100vh"></dc-import>
+<div style="flex:1;min-width:0;height:100vh;overflow-y:auto;overflow-x:hidden">
+<header style="position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #E6EBE7">
+<div style="padding:0 36px;height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px">
+<div style="display:flex;flex-direction:column"><h1 style="margin:0;font-size:20px;font-weight:650;letter-spacing:-0.02em">Claims</h1><span style="font-size:13px;color:#55625D">7 claims · 4 audited</span></div>
+<div style="display:flex;gap:10px;align-items:center">
+<div role="tablist" aria-label="View" style="display:flex;background:#EEF2EF;border-radius:9px;padding:3px;gap:2px"><a role="tab" aria-selected="false" href="Web-Board.dc.html" style="height:30px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:7px;color:#55625D;font-size:13px;font-weight:500"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h5v16H4zM10 4h5v10h-5zM16 4h4v13h-4z"/></svg>Board</a><a role="tab" aria-selected="true" href="Web-Claims.dc.html" style="height:30px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:7px;background:#fff;color:#27332F;font-size:13px;font-weight:600;box-shadow:0 1px 2px rgba(16,24,40,.1)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>List</a></div>
+<label style="display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border:1px solid #D3DAD5;border-radius:10px;background:#fff;width:240px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B7772" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span style="position:absolute;width:1px;height:1px;overflow:hidden">Search claims</span><input placeholder="Search by claim, hospital, policy" style="border:0;outline:0;font:14px Geist,sans-serif;flex:1;min-width:0;background:transparent"></label>
+<button style="height:38px;padding:0 14px;border-radius:10px;border:1px solid #D3DAD5;background:#fff;font:600 13px Geist,sans-serif;color:#27332F;display:flex;gap:6px;align-items:center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>Run all new</button>
+</div>
+</div>
+</header>
+<main style="padding:28px 36px 48px;display:flex;flex-direction:column;gap:24px">
+
+<section style="border:1.5px dashed #CFE0D9;background:#fff;border-radius:16px;padding:24px;display:flex;align-items:center;gap:20px">
+<span style="width:48px;height:48px;border-radius:12px;background:#E5EFEB;display:flex;align-items:center;justify-content:center;flex:none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#31877C" stroke-width="2" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></span>
+<div style="flex:1;display:flex;flex-direction:column;gap:4px"><span style="font-size:16px;font-weight:600">Start a new audit</span><span style="font-size:14px;color:#55625D">Drop the hospital bill (PDF or CSV), the claim form, and the insurer's settlement letter if you have it.</span></div>
+<div style="display:flex;gap:8px">
+<button style="height:40px;padding:0 14px;border-radius:10px;border:1px solid #D3DAD5;background:#fff;font:600 14px Geist,sans-serif;color:#27332F">Pre-admission estimate</button>
+<button style="height:40px;padding:0 16px;border-radius:10px;border:0;background:#2A7469;color:#fff;font:600 14px Geist,sans-serif">Choose files</button>
+</div>
+</section>
+
+<section style="background:#fff;border:1px solid #E2E8E4;border-radius:14px;overflow:hidden">
+<div style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #E6EBE7">
+<div style="display:flex;background:#EEF2EF;border-radius:9px;padding:3px;gap:2px;font-size:13px">
+<span style="padding:6px 12px;border-radius:7px;background:#fff;font-weight:600;box-shadow:0 1px 2px rgba(16,24,40,.1)">All <span class="mono" style="color:#55625D">7</span></span>
+<span style="padding:6px 12px;color:#55625D">Underpaid <span class="mono">2</span></span>
+<span style="padding:6px 12px;color:#55625D">Needs me <span class="mono">3</span></span>
+<span style="padding:6px 12px;color:#55625D">Not audited <span class="mono">3</span></span>
+</div>
+<span style="font-size:13px;color:#55625D">Sorted by last activity</span>
+</div>
+<table class="t">
+<thead><tr>
+<th scope="col" style="width:25%">Claim</th>
+<th scope="col" style="width:11%;text-align:right">Billed</th>
+<th scope="col" style="width:12%;text-align:right">Policy allows</th>
+<th scope="col" style="width:11%;text-align:right">Insurer paid</th>
+<th scope="col" style="width:11%;text-align:right">You're owed</th>
+<th scope="col" style="width:18%">Status</th>
+<th scope="col" style="width:12%">Updated</th>
+</tr></thead>
+<tbody>
+<tr><th scope="row" style="text-align:left;font-weight:400"><a href="Web-Claim.dc.html" style="display:flex;flex-direction:column;gap:2px;color:#27332F"><span style="font-weight:600">CLM-2026-0412</span><span style="font-size:12px;color:#55625D">sample-settlement-pdf · Shield Basic</span></a></th><td class="mono" style="text-align:right">₹78,000</td><td class="mono" style="text-align:right">₹44,100</td><td class="mono" style="text-align:right">₹37,350</td><td class="mono" style="text-align:right;color:#2A7469;font-weight:600">₹6,750</td><td><span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#FAF1DD;color:#7D5B12">Letter waiting for you</span></td><td style="font-size:13px;color:#55625D">2 min ago</td></tr>
+<tr><th scope="row" style="text-align:left;font-weight:400"><a href="Web-Claim.dc.html" style="display:flex;flex-direction:column;gap:2px;color:#27332F"><span style="font-weight:600">SAMPLE-NORMAL</span><span style="font-size:12px;color:#55625D">sample-normal · Shield Plus</span></a></th><td class="mono" style="text-align:right">₹40,000</td><td class="mono" style="text-align:right">₹39,200</td><td class="mono" style="text-align:right">₹35,000</td><td class="mono" style="text-align:right;color:#2A7469;font-weight:600">₹4,200</td><td><span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#E5EFEB;color:#2A7469">Grievance sent</span></td><td style="font-size:13px;color:#55625D">5 days ago</td></tr>
+<tr><th scope="row" style="text-align:left;font-weight:400"><a href="Web-Approval.dc.html" style="display:flex;flex-direction:column;gap:2px;color:#27332F"><span style="font-weight:600">sample-missing-docs</span><span style="font-size:12px;color:#55625D">CSV bill · Shield Plus</span></a></th><td class="mono" style="text-align:right;color:#55625D">—</td><td class="mono" style="text-align:right;color:#55625D">—</td><td class="mono" style="text-align:right;color:#55625D">—</td><td class="mono" style="text-align:right;color:#55625D">—</td><td><span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#FAF1DD;color:#7D5B12">Documents missing</span></td><td style="font-size:13px;color:#55625D">18 min ago</td></tr>
+<tr><th scope="row" style="text-align:left;font-weight:400"><a href="Web-Policy.dc.html" style="display:flex;flex-direction:column;gap:2px;color:#27332F"><span style="font-weight:600">sample-trap-policy</span><span style="font-size:12px;color:#55625D">CSV bill · Trap policy</span></a></th><td class="mono" style="text-align:right;color:#55625D">—</td><td class="mono" style="text-align:right;color:#55625D">—</td><td class="mono" style="text-align:right;color:#55625D">—</td><td class="mono" style="text-align:right;color:#55625D">—</td><td><span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#F8ECEA;color:#B94B45">Policy breaks a rule</span></td><td style="font-size:13px;color:#55625D">1 h ago</td></tr>
+<tr><th scope="row" style="text-align:left;font-weight:400"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:600">sample-pdf-bill</span><span style="font-size:12px;color:#55625D">PDF bill · new</span></span></th><td class="mono" style="text-align:right;color:#55625D">—</td><td class="mono" style="text-align:right;color:#55625D">—</td><td class="mono" style="text-align:right;color:#55625D">—</td><td class="mono" style="text-align:right;color:#55625D">—</td><td><span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#EEF2EF;color:#3A4743">Not audited</span></td><td><button style="height:30px;padding:0 12px;border-radius:8px;border:1px solid #D3DAD5;background:#fff;font:600 13px Geist,sans-serif;color:#27332F">Run</button></td></tr>
+<tr><th scope="row" style="text-align:left;font-weight:400"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:600">sample-policy-pdf</span><span style="font-size:12px;color:#55625D">CSV bill · imported Metro Care</span></span></th><td class="mono" style="text-align:right;color:#55625D">—</td><td class="mono" style="text-align:right;color:#55625D">—</td><td class="mono" style="text-align:right;color:#55625D">—</td><td class="mono" style="text-align:right;color:#55625D">—</td><td><span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#EEF2EF;color:#3A4743">Not audited</span></td><td><button style="height:30px;padding:0 12px;border-radius:8px;border:1px solid #D3DAD5;background:#fff;font:600 13px Geist,sans-serif;color:#27332F">Run</button></td></tr>
+<tr><th scope="row" style="text-align:left;font-weight:400"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:600">sample-estimate</span><span style="font-size:12px;color:#55625D">Hospital quote · pre-admission</span></span></th><td class="mono" style="text-align:right;color:#55625D">—</td><td class="mono" style="text-align:right;color:#55625D">—</td><td class="mono" style="text-align:right;color:#55625D">—</td><td class="mono" style="text-align:right;color:#55625D">—</td><td><span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#EEF2EF;color:#3A4743">Not audited</span></td><td><button style="height:30px;padding:0 12px;border-radius:8px;border:1px solid #D3DAD5;background:#fff;font:600 13px Geist,sans-serif;color:#27332F">Estimate</button></td></tr>
+</tbody>
+</table>
+</section>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,249 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "App-Approve.dc.html": {
+      "h": 844,
+      "title": "Mobile — Approve letter",
+      "w": 390,
+      "x": 1410,
+      "y": 5120
+    },
+    "App-Claim.dc.html": {
+      "h": 844,
+      "title": "Mobile — Claim result",
+      "w": 390,
+      "x": 470,
+      "y": 5120
+    },
+    "App-Dark.dc.html": {
+      "h": 844,
+      "title": "Mobile — Dark theme",
+      "w": 390,
+      "x": 2350,
+      "y": 5120
+    },
+    "App-Home.dc.html": {
+      "h": 844,
+      "title": "Mobile — Home",
+      "w": 390,
+      "x": 0,
+      "y": 5120
+    },
+    "App-Policy.dc.html": {
+      "h": 844,
+      "title": "Mobile — Policy clause",
+      "w": 390,
+      "x": 1880,
+      "y": 5120
+    },
+    "App-WhyCut.dc.html": {
+      "h": 844,
+      "title": "Mobile — Why it was cut",
+      "w": 390,
+      "x": 940,
+      "y": 5120
+    },
+    "Logo-Concepts.dc.html": {
+      "h": 1080,
+      "title": "Logo — concepts explored (rounds 3–4)",
+      "w": 1440,
+      "x": 3040,
+      "y": 0
+    },
+    "Logo-Kit.dc.html": {
+      "h": 2140,
+      "title": "Logo kit — final mark & usage guide",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    "Main.dc.html": {
+      "h": 1480,
+      "title": "Brand — logo, colour, type, components",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "Sidebar.dc.html": {
+      "h": 900,
+      "title": "Component — Sidebar (shared)",
+      "w": 248,
+      "x": 16720,
+      "y": 2360
+    },
+    "Web-Approval.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "App — Approvals (no JSON)",
+      "w": 1440,
+      "x": 9120,
+      "y": 2360
+    },
+    "Web-Assistant.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "App — Assistant (chat + claim tracker)",
+      "w": 1440,
+      "x": 1520,
+      "y": 2360
+    },
+    "Web-Batch.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "App — Batch inbox",
+      "w": 1440,
+      "x": 13680,
+      "y": 2360
+    },
+    "Web-Board.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "App — Claims board",
+      "w": 1440,
+      "x": 4560,
+      "y": 2360
+    },
+    "Web-Claim.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "App — Claim audit: why it was cut",
+      "w": 1440,
+      "x": 7600,
+      "y": 2360
+    },
+    "Web-Claims.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "App — Claims list",
+      "w": 1440,
+      "x": 6080,
+      "y": 2360
+    },
+    "Web-Dashboard.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "App — Overview",
+      "w": 1440,
+      "x": 3040,
+      "y": 2360
+    },
+    "Web-Escalations.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "App — Escalations",
+      "w": 1440,
+      "x": 12160,
+      "y": 2360
+    },
+    "Web-Landing-Mobile.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "title": "bimaaudit.com — landing (phone, same page)",
+      "w": 390,
+      "x": 2820,
+      "y": 5120
+    },
+    "Web-Landing.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "bimaaudit.com — landing (desktop)",
+      "w": 1440,
+      "x": 0,
+      "y": 2360
+    },
+    "Web-Policy.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "App — Policy viewer",
+      "w": 1440,
+      "x": 10640,
+      "y": 2360
+    },
+    "Web-Settings.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "App — Settings",
+      "w": 1440,
+      "x": 15200,
+      "y": 2360
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-12-10T19:13:42Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "noteOrder": [
+    "t-brand",
+    "t-web",
+    "t-app"
+  ],
+  "notes": {
+    "t-app": {
+      "kind": "title1",
+      "maxW": 3210,
+      "text": "Mobile app",
+      "w": 240,
+      "x": 0,
+      "y": 4820
+    },
+    "t-brand": {
+      "kind": "title1",
+      "maxW": 4480,
+      "text": "BimaAudit — brand system",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "t-web": {
+      "kind": "title1",
+      "maxW": 8000,
+      "text": "Web app — chat-first: ask in plain words, act on cards",
+      "w": 240,
+      "x": -1588,
+      "y": 2061
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Logo-Kit.dc.html",
+    "Logo-Concepts.dc.html",
+    "Web-Landing.dc.html",
+    "Web-Assistant.dc.html",
+    "Web-Dashboard.dc.html",
+    "Web-Board.dc.html",
+    "Web-Claims.dc.html",
+    "Web-Claim.dc.html",
+    "Web-Approval.dc.html",
+    "Web-Policy.dc.html",
+    "Web-Escalations.dc.html",
+    "Web-Batch.dc.html",
+    "Web-Settings.dc.html",
+    "Sidebar.dc.html",
+    "App-Home.dc.html",
+    "App-Claim.dc.html",
+    "App-WhyCut.dc.html",
+    "App-Approve.dc.html",
+    "App-Policy.dc.html",
+    "App-Dark.dc.html",
+    "Web-Landing-Mobile.dc.html"
+  ],
+  "pages": [],
+  "title": "BimaAudit — web & app design"
+}
