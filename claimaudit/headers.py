@@ -91,7 +91,8 @@ def add_fixes(flags: list[dict]) -> list[dict]:
     return flags
 
 
-SUMMARY = re.compile(r"^(?:sub[ -]?)?(?:grand )?total(?: amount)?|net (?:payable|amount)|amount payable|bill amount|balance(?: due)?$")
+SUMMARY = re.compile(r"^(?:sub[ -]?)?(?:grand )?total(?: amount)?|net (?:payable|amount)|amount payable|bill amount|balance(?: due| payable)?"
+                     r"|(?:less:? )?(?:advance|deposit)(?: paid| received| amount| deposited)?$")
 
 
 def is_summary_row(description: str, date_text: str, amount=None, running_total: float | None = None) -> bool:

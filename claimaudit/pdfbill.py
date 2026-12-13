@@ -19,6 +19,9 @@ COLS = ["date", "description", "qty", "rate", "amount", "category"]
 TOTAL_RE = re.compile(r"^[ \t]*(?:grand[ \t]+total|net[ \t]+payable|net[ \t]+amount|total[ \t]+amount|bill[ \t]+amount|"
                       r"amount[ \t]+payable|total)\b[^\n]*?(?<![\d.,])(\d[\d,]*(?:\.\d+)?)(?![\d.,]|\s*%)", re.I | re.M)  # skip "18%"
 TOTAL_ROW = re.compile(r"^(?:sub[ -]?)?(?:grand )?total\b|^net (?:payable|amount)\b|^amount payable\b", re.I)
+NET_LABEL = re.compile(r"^[ \t]*(?:net[ \t]+payable|net[ \t]+amount|amount[ \t]+payable)\b", re.I)
+ADVANCE_RE = re.compile(r"^[ \t]*(?:less[ \t]*:?[ \t]*)?(?:advance|deposit)(?:[ \t]+(?:paid|received|amount|deposited))?\b"
+                        r"[^\n]*?(?<![\d.,])(\d[\d,]*(?:\.\d+)?)(?![\d.,])", re.I | re.M)
 LINE_RE = re.compile(r"^(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}-\d{2}-\d{2})\s+(.+?)\s+([\d.]+)\s+([\d,]+\.?\d*)\s+([\d,]+\.?\d*)(?:\s+([a-z_]+))?$")
 
 
@@ -63,8 +66,24 @@ def read_bill_pdf(path) -> dict:
             if m:
                 rows.append(_row(ln["page"], len(rows) + 1, *m.groups()))
                 rows[-1]["source"] = f"bill.pdf p.{ln['page']} line {ln['line']}"
-    totals = TOTAL_RE.findall("\n".join(text_all))
-    return {"rows": rows, "stated_total": parse_money(totals[-1]) if totals else None, "lines": lines, "parsed": parsed or bool(rows)}
+    return {"rows": rows, "stated_total": stated_total("\n".join(text_all)), "lines": lines, "parsed": parsed or bool(rows)}
+
+
+def stated_total(text: str) -> float | None:
+    """The bill total: the last total line. One exception (judge 2): a footer "Total 43,850 / Less Advance 20,000 /
+    Net Payable 23,850" ends with the balance still due after an advance the patient already paid. An advance is a
+    payment, not a cut, so the bill total is the gross line: used only when gross - advances = net exactly. A discount
+    or anything else that lowers the net is not an advance, so it still stops with TOTAL_MISMATCH."""
+    found = [(m.group(0), parse_money(m.group(1))) for m in TOTAL_RE.finditer(text)]
+    if not found:
+        return None
+    last_label, last = found[-1]
+    advances = [parse_money(a) or 0 for a in ADVANCE_RE.findall(text)]
+    if advances and NET_LABEL.match(last_label):
+        for label, gross in reversed(found[:-1]):
+            if not NET_LABEL.match(label) and gross is not None and abs(gross - sum(advances) - last) <= 1:
+                return gross
+    return last
 
 
 def validate_rows(rows: list[dict], stated_total: float | None, error: str | None = None) -> list[dict]:
