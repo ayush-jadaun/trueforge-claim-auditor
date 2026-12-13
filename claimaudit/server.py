@@ -207,6 +207,8 @@ def audit_claim(case_id: str) -> dict:
         out["rules_you_can_question"] = [r["rule"] for r in res["rights"]]
     if res["recommended_action"] == "grievance" and (res.get("settlement") or "payable_as_written" in s):
         out["next_steps"] = guidance.LETTER_GRIEVANCE
+    if res.get("ask_accident"):
+        out["next_steps"] = guidance.ACCIDENT_CHECK
     return {**out,
             "card": render_card(res), "report": render_markdown(res), "_untrusted_notice": UNTRUSTED}
 
@@ -262,10 +264,12 @@ def read_settlement_pdf(case_id: str) -> dict:
 
 
 @mcp.tool(annotations=GATED)
-def save_extracted_bill(case_id: str, rows: list[dict] | None = None) -> dict:
-    """REQUIRES HUMAN APPROVAL. Save the PDF bill rows (to bill.extracted.csv) so the audit can run. Leave 'rows' empty to
-    save exactly what read_bill_pdf parsed (preferred). Only pass rows if the table parse failed; they are re-validated against
-    the PDF Total, and their categories are always re-derived from the keyword table."""
+def save_extracted_bill(case_id: str, row_count: int | None = None, rows_total: float | None = None,
+                        rows: list[dict] | None = None) -> dict:
+    """REQUIRES HUMAN APPROVAL. Save the PDF bill rows (to bill.extracted.csv) so the audit can run. Pass row_count and
+    rows_total exactly as read_bill_pdf returned them (they are shown on the approval card, so the human approves what is
+    saved; the server refuses if they differ). Leave 'rows' empty to save exactly what read_bill_pdf parsed (preferred).
+    Only pass rows if the table parse failed; they are re-validated against the PDF Total and re-categorised by keyword."""
     d = _case_dir(case_id)
     if not d:
         return _bad(case_id)
@@ -288,6 +292,13 @@ def save_extracted_bill(case_id: str, rows: list[dict] | None = None) -> dict:
     problems = pdfbill.validate_rows(rows, parsed["stated_total"], parsed.get("error"))
     if problems:
         return {"error": "rows failed validation; nothing saved", "problems": problems}
+    total = round(sum(r["amount"] or 0 for r in rows), 2)
+    if row_count is None or rows_total is None:
+        return {"error": f"nothing saved: pass row_count={len(rows)} and rows_total={total} (from read_bill_pdf) so the "
+                         "approval card shows the human what will be saved"}
+    if row_count != len(rows) or abs(float(rows_total) - total) > 1:
+        return {"error": f"nothing saved: the approval said {row_count} rows totalling {rows_total}, but the PDF parse has "
+                         f"{len(rows)} rows totalling {total}. Show the parsed rows again and ask for approval with these figures."}
     path = pdfbill.save_bill_csv(d, rows)
     return {"saved": f"{case_id}/{path.name}", "row_count": len(rows), "total": round(sum(r["amount"] for r in rows), 2)}
 
@@ -350,6 +361,29 @@ def set_row_category(case_id: str, row: int, category: str) -> dict:
         return {"error": f"row {row} is already categorised as '{raw[row]['category']}'; only uncategorised rows can be set"}
     save_override(d, row, category)
     return {"saved": True, "row": row, "category": category, "description": raw[row]["description"], "file": f"{case_id}/overrides.json"}
+
+
+@mcp.tool(annotations=GATED)
+def mark_accident(case_id: str) -> dict:
+    """REQUIRES HUMAN APPROVAL. Record the human's statement that this admission was caused by an accident (saved in
+    facts.json and cited as 'set by human'). Only for a claim inside the initial waiting period whose claim.json does not
+    say is_accident: false. An accident is covered from day 1 (IRDAI standard exclusion Excl03)."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    case = load_case(d)
+    claim, pol = case["claim"], load_policy(case["claim"].get("policy_id"))
+    if not pol or not claim.get("admission_date") or not claim.get("policy_start_date"):
+        return {"error": "the claim cannot be audited yet (unknown policy or missing dates); fix claim.json first"}
+    if claim.get("is_accident") is False:
+        return {"error": "claim.json says is_accident: false; correct claim.json instead"}
+    from claimaudit.engine import in_initial_wait
+    if not in_initial_wait(claim, pol):
+        return {"error": "this admission is not inside the initial waiting period, so whether it was an accident changes nothing"}
+    from claimaudit.loader import FACTS
+    from claimaudit.overrides import write_json_atomic
+    write_json_atomic(d / FACTS, {"is_accident": True, "set_by": "human", "at": datetime.now().isoformat(timespec="seconds")})
+    return {"saved": True, "is_accident": True, "file": f"{case_id}/{FACTS}", "next": "call audit_claim again"}
 
 
 WORDINGS = Path(__file__).resolve().parent.parent / "policies" / "wordings"
@@ -502,7 +536,8 @@ def list_open_grievances() -> dict:
     escalation status by the fixed rules (wait | bima_bharosa | ombudsman | late | resolved | not_maintainable |
     nothing_to_escalate), the routes with rule and deadline, escalations already filed, and `due` (an eligible route
     not filed yet). Read-only; takes no action."""
-    return {**escalation.open_grievances(_cases_dir(), _outbox_dir()), "_untrusted_notice": UNTRUSTED}
+    og = escalation.open_grievances(_cases_dir(), _outbox_dir())
+    return {**og, "result_line_if_none_due": "Watcher result: 0 due | 0 filed | 0 waiting", "_untrusted_notice": UNTRUSTED}
 
 
 @mcp.tool(annotations=READ)

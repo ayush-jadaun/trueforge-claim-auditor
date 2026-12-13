@@ -176,3 +176,13 @@ def test_mock_insurer_script_uses_the_shared_builder(tmp_path):
 def test_ref_date():
     assert escalation.ref_date("GRV-a-b-20261212222411313452") == date(2026, 12, 12)
     assert escalation.ref_date("GRV-x") is None and escalation.ref_date("GRV-x-20261399000000") is None
+
+
+def test_every_watcher_run_ends_with_its_result_line():
+    """Judge finding: a quiet run ended with 'No escalations due.' and no 'Watcher result:' line."""
+    from pathlib import Path
+    text = (Path(__file__).resolve().parent.parent / "agent" / "escalation_instructions.md").read_text(encoding="utf-8")
+    assert "and stop." not in text.split("2. If no item has")[1].split("3.")[0].replace("`Watcher result: 0 due | 0 filed | 0 waiting`), and stop.", "")
+    assert "result_line_if_none_due" in text and "even when nothing was due" in text
+    from claimaudit import server
+    assert server.list_open_grievances()["result_line_if_none_due"] == "Watcher result: 0 due | 0 filed | 0 waiting"

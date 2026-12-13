@@ -144,13 +144,18 @@ def test_agent_cannot_choose_category(make_case, monkeypatch, tmp_path):
     d = _pdf_case(make_case, monkeypatch, tmp_path)
     rows = pdfbill.read_bill_pdf(d / "bill.pdf")["rows"]
     rows = [{**r, "category": "pharmacy", "category_given": "pharmacy"} for r in rows]
-    assert "error" not in server.save_extracted_bill(d.name, rows)
+    assert "error" not in server.save_extracted_bill(d.name, len(rows), sum(r["amount"] for r in rows), rows=rows)
     assert _payable(_audit(d)) == 44100.0
 
 
 def test_extraction_is_separate_file_and_refreshes(make_case, monkeypatch, tmp_path):
     d = _pdf_case(make_case, monkeypatch, tmp_path)
-    assert "error" not in server.save_extracted_bill(d.name)
+    p = server.read_bill_pdf(d.name)
+    assert "row_count=" in server.save_extracted_bill(d.name)["error"]                   # the card must show what is saved
+    assert "error" in server.save_extracted_bill(d.name, p["row_count"] + 1, p["rows_total"])  # and it must be the truth
+    assert "error" in server.save_extracted_bill(d.name, p["row_count"], p["rows_total"] + 500)
+    assert not (d / "bill.extracted.csv").exists()
+    assert "error" not in server.save_extracted_bill(d.name, p["row_count"], p["rows_total"])
     assert not (d / "bill.csv").exists() and (d / "bill.extracted.csv").exists()
     assert _payable(_audit(d)) == 44100.0
     time.sleep(0.05)
