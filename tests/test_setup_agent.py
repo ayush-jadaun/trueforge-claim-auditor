@@ -54,7 +54,7 @@ def test_watcher_agent_only_reads_and_files_gated_complaints():
     assert {"file_bima_bharosa_complaint", "file_ombudsman_complaint"} <= set(srv.require_approval_for_tools)
     assert set(setup_agent.GATED) | set(setup_agent.GATE_SELECTORS) == set(srv.require_approval_for_tools)
     assert set(srv.disable_tools) == {"submit_grievance", "send_document_request", "save_extracted_bill", "set_row_category",
-                                      "save_policy_pack"}
+                                      "mark_accident", "save_policy_pack"}
     assert spec.config.iteration_limit == 40 and "list_open_grievances" in spec.instructions
     from claimaudit import server
     tools = {t.name: t for t in server.mcp._tool_manager.list_tools()}
@@ -93,3 +93,15 @@ def test_escalation_schedule_is_daily_and_active_inbox_stays_paused():
 def test_schedule_update_matches_exact_name():
     tf = SimpleNamespace(schedules=FakeSchedules([SimpleNamespace(id="s9", name="claim-escalation-watcher-old")]))
     assert setup_agent.upsert_schedule(tf, "claim-escalation-watcher") == "created" and not tf.schedules.updated
+
+
+def test_main_agent_preloads_gated_tools_and_makes_one_call_per_step(monkeypatch):
+    """Approval cards name the real tool (a preloaded tool is not wrapped in call_tool); one tool call per model step,
+    so two human answers are never written to the same case file at once (judge 4)."""
+    monkeypatch.delenv("PRELOAD_TOOLS", raising=False)
+    spec = setup_agent.manifest("m", "claimaudit")
+    srv = spec.mcp_servers[0]
+    assert set(setup_agent.GATED) <= set(srv.preload_tools) and "audit_claim" in srv.preload_tools and not srv.preload
+    assert spec.model.params.parallel_tool_calls is False and spec.model.params.temperature == 0
+    for s in (setup_agent.manifest("m", "c", batch=True), setup_agent.watcher_manifest("m", "c")):
+        assert s.model.params.parallel_tool_calls is False
