@@ -46,6 +46,15 @@ rules:
     source_url: "https://irdai.gov.in"
     summary: "Medicines, consumables, implants, medical devices and diagnostics are never cut in proportion to room rent."
     verified: false
+  REG-NO-PROP-UNIFORM:
+    title: No proportionate deduction where the hospital does not bill by room category
+    type: no_proportionate
+    categories: []
+    circular: "IRDAI Master Circular on Health Insurance, IRDAI/HLT/CIR/PRO/84/5/2024, 29 May 2024"
+    applies_from: "2024-04-01"
+    source_url: "https://irdai.gov.in"
+    summary: "If a hospital charges the same for treatment whatever room the patient chooses, the other charges may not be cut in proportion to a room-rent excess; only the room rent is capped."
+    verified: false
   REG-CANNOT-EXCLUDE:
     title: Conditions that cannot be excluded
     type: cannot_exclude

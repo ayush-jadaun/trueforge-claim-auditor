@@ -241,6 +241,10 @@ def _reason_flags(code: str, line: dict | None, claim: dict, written: dict, writ
         return [_flag("WRONG_REASON", "insurer cited a waiting period, but no waiting period applies to this claim", source)]
     if code == "NON_PAYABLE" and line and line["category"] != "non_payable":
         return [_flag("WRONG_REASON", f"row {line['row']} ('{line['description']}') is {line['category']}, not a non-payable item", source)]
+    if code == "PROPORTIONATE" and line and line["category"] != "room_rent" and claim.get("hospital_uniform_tariff"):
+        return [_flag("PROPORTIONATE_NOT_ALLOWED", f"row {line['row']} ({line['category']}) may not be cut proportionately: the "
+                      f"hospital does not bill by room category (REG-NO-PROP-UNIFORM: {rights.rule_ref('REG-NO-PROP-UNIFORM')['summary']})",
+                      source, rule="REG-NO-PROP-UNIFORM")]
     if code == "PROPORTIONATE" and line and line["category"] in NO_PROP:
         rule = NO_PROP[line["category"]]
         return [_flag("PROPORTIONATE_NOT_ALLOWED", f"row {line['row']} ({line['category']}) may not be cut proportionately "
