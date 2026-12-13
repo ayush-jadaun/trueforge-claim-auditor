@@ -15,6 +15,8 @@ from urllib.parse import parse_qs
 
 from claimaudit import escalation, plain, portfolio, security
 
+TF_PAGE = 25  # TrueForge 0.188 rejects a page size above 25 ("Too big: expected number to be <=25")
+
 ROOT = Path(__file__).resolve().parent.parent
 WORDINGS = ROOT / "policies" / "wordings"
 SID = re.compile(r"[A-Za-z0-9_-]{1,80}")
@@ -484,7 +486,7 @@ def _session(s) -> dict:
 
 
 def sessions(tf, limit: int) -> list[dict]:
-    return [_session(s) for s in _tf(lambda: list(islice(tf.sessions.list(limit=limit), limit)))]
+    return [_session(s) for s in _tf(lambda: list(islice(tf.sessions.list(limit=min(limit, TF_PAGE)), limit)))]
 
 
 def approval(tf, sid: str, body: dict):
@@ -573,12 +575,12 @@ def _run(r) -> dict:
 
 
 def _runs(tf, schedule_id: str, limit: int = 10) -> list[dict]:
-    runs = [_run(r) for r in _tf(lambda: list(islice(tf.schedules.list_runs(schedule_id=schedule_id, limit=limit), limit)))]
+    runs = [_run(r) for r in _tf(lambda: list(islice(tf.schedules.list_runs(schedule_id=schedule_id, limit=min(limit, TF_PAGE)), limit)))]
     return sorted(runs, key=lambda r: str(r["created_at"] or ""), reverse=True)
 
 
 def _schedule_by_name(tf, name: str):
-    found = [s for s in _tf(lambda: list(islice(tf.schedules.list(limit=100), 500))) if _g(s, "name") == name]
+    found = [s for s in _tf(lambda: list(islice(tf.schedules.list(limit=TF_PAGE), 500))) if _g(s, "name") == name]
     if not found:
         raise TFError(404, f"no schedule named '{name}' (run python scripts/setup_agent.py --schedule)")
     return found[0]
@@ -586,7 +588,7 @@ def _schedule_by_name(tf, name: str):
 
 def schedules(tf) -> list[dict]:
     out = []
-    for s in _tf(lambda: list(islice(tf.schedules.list(limit=100), 500))):
+    for s in _tf(lambda: list(islice(tf.schedules.list(limit=TF_PAGE), 500))):
         m = _g(s, "manifest")
         try:
             runs = _runs(tf, _g(s, "id"), 5)

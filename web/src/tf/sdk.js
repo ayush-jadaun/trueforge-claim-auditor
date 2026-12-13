@@ -29,6 +29,8 @@ function runRow(r) {
   };
 }
 
+const TF_PAGE = 25; // TrueForge 0.188 rejects a page size above 25
+
 async function all(pagePromise, max = 1000) {
   const page = await pagePromise;
   const out = [];
@@ -105,7 +107,7 @@ export function createSdkImpl({ baseUrl, fetch: fetchImpl, token } = {}) {
       return { ok: true, turn_id: g(g(r, "data"), "id") || null };
     },
     async listSchedules() {
-      const schedules = await all(client.schedules.list({ limit: 50 }), 200);
+      const schedules = await all(client.schedules.list({ limit: TF_PAGE }), 200);
       return Promise.all(
         schedules.map(async (s) => {
           let last = null;
@@ -121,7 +123,7 @@ export function createSdkImpl({ baseUrl, fetch: fetchImpl, token } = {}) {
       );
     },
     async scheduleId(name) {
-      const schedules = await all(client.schedules.list({ limit: 50 }), 200);
+      const schedules = await all(client.schedules.list({ limit: TF_PAGE }), 200);
       const s = schedules.find((x) => g(x, "name") === name);
       if (!s) {
         const e = new Error(`No schedule named ${name}`);
