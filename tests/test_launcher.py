@@ -57,14 +57,18 @@ class FakeTF:
     def create_turn_stream(self, session_id, input):
         model = self.created[-1]["model"]
         step = self.script[model].pop(0)
+        if step[0] == "slow":  # silent for a while, then answers and finishes
+            return Stream([ev("model.message"), done()], hang=step[1])
         return Stream([], hang=step[1]) if step[0] == "hang" else Stream(step)
 
     def list_turns(self, session_id):
         return []
 
 
-def _run(script, chain, monkeypatch, watchdog="5"):
+def _run(script, chain, monkeypatch, watchdog="5", first=None, last=None):
     monkeypatch.setenv("WATCHDOG_SECONDS", watchdog)
+    monkeypatch.setenv("FIRST_RESPONSE_SECONDS", first or watchdog)
+    monkeypatch.setenv("LAST_MODEL_SECONDS", last or watchdog)
     tf = FakeTF(script)
     run = launcher.new_run("c01", "Audit claim c01")
     launcher.run_with_fallback(run, tf, chain, lambda m: {"model": m}, sleep=lambda s: None)
@@ -131,3 +135,74 @@ def test_session_titles_fit_trueforge_limit():
     assert launcher.session_title("c01", m, 1) == "Audit c01 · DeepSeek V4.1 Flash · try 1"
     assert launcher.session_title("sample-missing-docs", m, 2) == "sample-missing-docs · DeepSeek · try 2"
     assert all(len(launcher.session_title("x" * n, m, 3)) <= 50 for n in (1, 30, 45, 64))
+
+
+def test_selected_claim_is_sent_to_the_model():
+    """"Tell me about this" with a claim picked in the app must reach the model with the case id; the page keeps the typed text."""
+    from claimaudit.launcher import with_case_context
+    assert with_case_context("sample-normal", "Tell me about this").startswith("Tell me about this\n\n[Selected claim in the app: sample-normal.")
+    assert with_case_context("sample-normal", "Audit claim sample-normal") == "Audit claim sample-normal"  # already named
+    assert with_case_context("sample-normal", "audit claim SAMPLE-NORMAL") == "audit claim SAMPLE-NORMAL"
+
+
+def test_run_sends_context_but_keeps_typed_instruction():
+    from claimaudit import launcher
+    seen = []
+
+    class Fake(launcher.Attempt):
+        def run(self):
+            seen.append(self.instruction)
+            return "done", ""
+
+    run = launcher.new_run("sample-normal", "Tell me about this")
+    orig, launcher.Attempt = launcher.Attempt, Fake
+    try:
+        launcher.run_with_fallback(run, tf=type("T", (), {"sessions": None})(), chain=[(1, "m")], spec_for=lambda m: None)
+    finally:
+        launcher.Attempt = orig
+    assert len(seen) == 1 and seen[0].startswith("Tell me about this\n\n[Selected claim in the app: sample-normal.") and "Audit claim sample-normal" in seen[0]
+    assert run["instruction"] == "Tell me about this" and run["state"] == "done"
+
+
+def test_slow_first_response_gets_a_grace_period(monkeypatch):
+    """The real failure: the model's first output took >12 s, the watchdog cancelled, and with one model the run died."""
+    run, tf = _run({"m1": [("slow", 1)], "m2": [[done()]]}, [(1, "m1"), (2, "m2")], monkeypatch, watchdog="0.3", first="3")
+    assert tf.cancelled == [] and run["state"] == "done" and run["slot"] == 1
+
+
+def test_last_model_is_not_cancelled_by_the_short_watchdog(monkeypatch):
+    run, tf = _run({"m1": [("slow", 1)]}, [(1, "m1")], monkeypatch, watchdog="0.3", first="0.3", last="3")
+    assert tf.cancelled == [] and run["state"] == "done"
+
+
+def test_last_model_still_stalls_after_its_long_limit(monkeypatch):
+    run, tf = _run({"m1": [("hang", 2)]}, [(1, "m1")], monkeypatch, watchdog="0.2", first="0.2", last="0.5")
+    assert tf.cancelled == ["s1"] and run["state"] == "failed" and "no response for 0.5 s" in run["error"]
+
+
+def test_model_1_runs_as_the_registered_agent_only_when_it_matches(monkeypatch):
+    """Sessions point at the registered claim-auditor agent (so TrueForge lists them under it) only if its model,
+    prompt, tools and gates equal the code's; a stale registration or a fallback model uses the inline spec."""
+    from types import SimpleNamespace as NS
+    from scripts.setup_agent import manifest
+    m1 = "provider/model-1"
+    current = manifest(m1, "conn")
+
+    class Agents:
+        def __init__(self, man):
+            self.man = man
+
+        def list(self, agent_name=None):
+            return [NS(name="claim-auditor", manifest=self.man)] if self.man is not None else []
+
+    def chooser(man):
+        return launcher.agent_chooser(NS(agents=Agents(man)), "conn", manifest)
+
+    assert chooser(current)(m1) == {"name": "claim-auditor"}
+    stale = current.model_copy(update={"instructions": current.instructions + "\nold rule"})
+    assert "spec" in chooser(stale)(m1)
+    assert "spec" in chooser(None)(m1)                              # not registered
+    assert "spec" in chooser(current)("provider/model-2")           # fallback model differs from the registered one
+    gate_less = manifest(m1, "conn")
+    gate_less.mcp_servers[0].require_approval_for_tools = []
+    assert "spec" in chooser(gate_less)(m1)                         # a registration without the gates is never used

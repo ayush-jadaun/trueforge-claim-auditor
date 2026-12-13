@@ -1,12 +1,14 @@
 """Launcher API: starts a claim audit as a TrueForge session and switches models when one fails (Model 1 -> 2 -> 3).
 
 Served on http://127.0.0.1:8765 (LAUNCHER_PORT; 0 = off) by the same process as the MCP server, for the Next.js page in
-web/. It never answers approvals: those stay in TrueForge's own UI (tool approval), and each session is visible there.
+web/ and the BimaAudit app in ui/. The runs never answer approvals themselves; the ui/ app's endpoints (claimaudit/webapi.py)
+pass a human's Approve / Don't send from the page to TrueForge as a user.tool_approval event.
 
 Fallback rules (RUBRIC-independent, see README "Models and fallback"):
 - a failed turn's error text: 401/403/404 -> switch now; 429 -> wait 3 s, retry once on the same model, then switch;
   5xx, "Cannot connect", anything else -> switch now (TrueForge already retried);
-- watchdog: no event for WATCHDOG_SECONDS while not waiting for a human -> cancel the turn and switch;
+- watchdog: no event for WATCHDOG_SECONDS while not waiting for a human -> cancel the turn and switch (before the
+  model's first output FIRST_RESPONSE_SECONDS=24 h; on the last model in the chain LAST_MODEL_SECONDS=180);
 - a switch always starts a FRESH session on the next model with the same instruction (never continues a half answer);
   the send tools are idempotent per audit (outbox/index.json), so a switch can never send twice;
 - every session gets a title and metadata: case id, model, attempt, run id.
@@ -27,8 +29,11 @@ RUNS: dict[str, dict] = {}
 LOCK = threading.Lock()
 SWITCH_NOW = {401, 403, 404}
 STATUS = re.compile(r"\((\d{3})\)|\b(\d{3})\b")
-ALLOWED_ORIGINS = {"http://localhost:3000", "http://127.0.0.1:3000"}
+ALLOWED_ORIGINS = {"http://localhost:3000", "http://127.0.0.1:3000",  # web/ (Next.js)
+                   "http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173", "http://127.0.0.1:4173"}  # ui/ (Vite)
 MAX_INSTRUCTION = 300
+MAX_BODY = 32_000  # bytes; a letter is at most 6,000 characters (security.MAX_LETTER_CHARS)
+DRAIN_LIMIT = 1_000_000  # an oversized body up to this size is read and discarded before the 413; larger ones are not read
 
 
 def _env():
@@ -40,6 +45,20 @@ def _env():
 
 def watchdog_seconds() -> float:
     return float(os.getenv("WATCHDOG_SECONDS", "12"))
+
+
+def first_response_seconds() -> float:
+    """Grace before a turn's first model output: starting a session (MCP init, a long prompt) is slower than the gap
+    between two streamed events, so the 12 s rule only applies once the model has started answering."""
+    return float(os.getenv("FIRST_RESPONSE_SECONDS", str(24 * 3600)))  # 24 h: a slow start is never cut off
+
+
+def last_model_seconds() -> float:
+    """Silence allowed on the last model in the chain: there is nothing to switch to, so cancelling early can only fail."""
+    return float(os.getenv("LAST_MODEL_SECONDS", "180"))
+
+
+OUTPUT_PREFIXES = ("model.", "tool.", "mcp.")  # events that show the model has started working (turn.created does not)
 
 
 def classify(error: str) -> str:
@@ -97,9 +116,10 @@ def delta_tool_names(buf: dict, ev) -> list[str] | None:
 class Attempt:
     """One session on one model. run() returns (outcome, detail): done | error | stalled."""
 
-    def __init__(self, tf, spec, instruction: str, metadata: dict, title: str, update, watchdog: float):
+    def __init__(self, tf, spec, instruction: str, metadata: dict, title: str, update, watchdog: float, first_wait: float | None = None):
         self.tf, self.spec, self.instruction, self.metadata, self.title = tf, spec, instruction, metadata, title
         self.update, self.watchdog = update, watchdog
+        self.first_wait = max(watchdog, first_wait if first_wait is not None else watchdog)
         self.q: queue.Queue = queue.Queue()
         self.sid = self.turn_id = self.last_id = None
         self.tokens = [0, 0]
@@ -134,33 +154,36 @@ class Attempt:
             self.q.put(("exc", str(e)))
 
     def run(self) -> tuple[str, str]:
-        self.sid = self.tf.sessions.create(agent={"spec": self.spec}, metadata=self.metadata).data.id
+        agent = self.spec if isinstance(self.spec, dict) and ("name" in self.spec or "spec" in self.spec) else {"spec": self.spec}
+        self.sid = self.tf.sessions.create(agent=agent, metadata=self.metadata).data.id
         self._title()
         self.update(session_id=self.sid, step="session started")
         threading.Thread(target=self._reader, daemon=True).start()
-        waiting, error = False, ""
+        waiting, error, started = False, "", False
         while True:
+            limit = 3600 if waiting else self.watchdog if started else self.first_wait
             try:
-                kind, x = self.q.get(timeout=3600 if waiting else self.watchdog)
+                kind, x = self.q.get(timeout=limit)
             except queue.Empty:
                 self._cancel()
-                return "stalled", f"no response for {self.watchdog:g} s"
+                return "stalled", f"no response for {limit:g} s"
             if kind == "exc":
                 return "error", x
             if kind == "end":
                 return ("done", "") if x == "done" else ("error", error or f"turn ended with status {x}")
             ev = x
+            started = started or str(ev.type).startswith(OUTPUT_PREFIXES)
             if ev.type == "tool.approval_required":
-                waiting = True
+                waiting = "approval"
                 self.update(state="waiting_approval", step="waiting for your approval in TrueForge")
             elif ev.type == "tool.response_required":
-                waiting = True
+                waiting = "answer"
                 self.update(state="waiting_answer", step="waiting for your answer in TrueForge")
             elif ev.type in ("turn.update", "turn.done"):
                 st = ev.state.status
                 if st == "running" and waiting:
+                    self.update(state="running", step="answered, continuing" if waiting == "answer" else "approved, continuing")
                     waiting = False
-                    self.update(state="running", step="approved, continuing")
                 if st == "error":
                     error = getattr(ev.state, "message", "") or "model error"
                 m = getattr(ev.state, "metrics", None)
@@ -219,7 +242,10 @@ def run_with_fallback(run: dict, tf, chain: list[str], spec_for, sleep=time.slee
                    step=f"starting Model {slot} ({short_model(model)})")
             meta = {"case_id": run["case_id"], "model": model, "attempt": str(attempt_no), "run_id": run["run_id"], "launcher": "claim-auditor"}
             title = session_title(run["case_id"], model, attempt_no)
-            a = Attempt(tf, spec_for(model), run["instruction"], meta, title, update, watchdog_seconds())
+            last = slot == chain[-1][0]  # no model to switch to: give it far longer before calling it stalled
+            wd = max(watchdog_seconds(), last_model_seconds()) if last else watchdog_seconds()
+            a = Attempt(tf, spec_for(model), with_case_context(run["case_id"], run["instruction"]), meta, title, update, wd,
+                        max(wd, first_response_seconds()))
             t0 = time.time()
             try:
                 outcome, detail = a.run()
@@ -250,6 +276,21 @@ def run_with_fallback(run: dict, tf, chain: list[str], spec_for, sleep=time.slee
     update(state="failed", step="all models failed", error=f"All {len(chain)} models failed: " + " | ".join(failures))
 
 
+CASE_CONTEXT = ("[Selected claim in the app: {case_id}. The message is about this claim; never ask for a case id. A general "
+                "request (\"tell me about this\", \"check this\") means \"Audit claim {case_id}\". A specific question: answer it "
+                "from audit_claim(\"{case_id}\") in plain words, citing row and clause (a \"what if\": what_if; a general question: "
+                "explain), and take no action unless asked.]")
+
+
+def with_case_context(case_id: str, instruction: str) -> str:
+    """What the model receives. The person picks a claim in the app and may type only "Tell me about this", so the
+    selected case id (validated by _case_dir before any run starts) is added on its own line unless the text already
+    names it. The page keeps showing exactly what the person typed (run["instruction"])."""
+    if not case_id or case_id.lower() in instruction.lower():
+        return instruction
+    return f"{instruction}\n\n{CASE_CONTEXT.format(case_id=case_id)}"
+
+
 def new_run(case_id: str, instruction: str) -> dict:
     rid = uuid.uuid4().hex[:10]
     run = {"run_id": rid, "case_id": case_id, "instruction": instruction, "state": "queued", "step": "queued",
@@ -265,6 +306,43 @@ def model_chain() -> list[tuple[int, str]]:
     return [(i, m) for i, m in ((1, m1), (2, os.getenv("MODEL_2", "")), (3, os.getenv("MODEL_3", ""))) if m.strip()]
 
 
+AGENT_NAME = "claim-auditor"
+
+
+def _key(spec) -> dict:
+    """The parts of an agent spec that decide what a session can do: model, prompt, tools, gates, step limit."""
+    d = spec.model_dump(mode="json") if hasattr(spec, "model_dump") else dict(spec)
+    lists = ("enable_tools", "disable_tools", "require_approval_for_tools")  # missing and [] mean the same
+    servers = [{"name": x.get("name"), "preload": bool(x.get("preload")), **{k: sorted(x.get(k) or []) for k in lists}}
+               for x in (d.get("mcp_servers") or []) if x]
+    return {"model": (d.get("model") or {}).get("name"), "instructions": (d.get("instructions") or "").replace("\r\n", "\n"),
+            "servers": servers, "iteration_limit": (d.get("config") or {}).get("iteration_limit")}
+
+
+def registered_agent_matches(tf, spec) -> bool:
+    """True when the agent registered in TrueForge as AGENT_NAME has exactly this spec's model, prompt, tools and gates.
+    Only then may a session point at it by name (so it is listed under that agent in TrueForge); a stale or missing
+    registration falls back to the inline spec, which never runs outdated rules."""
+    try:
+        found = [a for a in tf.agents.list(agent_name=AGENT_NAME) if a.name == AGENT_NAME]
+        return bool(found) and _key(found[0].manifest) == _key(spec)
+    except Exception:
+        return False
+
+
+def agent_chooser(tf, connector: str, build):
+    """spec_for(model): Model 1 runs as the registered agent (by name) when it is up to date; fallback models and an
+    outdated registration use an inline spec built from the code (the inline spec is what lets a fallback change model)."""
+    cache: dict = {}
+
+    def spec_for(model: str):
+        spec = build(model, connector)
+        if model not in cache:
+            cache[model] = registered_agent_matches(tf, spec)
+        return {"name": AGENT_NAME} if cache[model] else {"spec": spec}
+    return spec_for
+
+
 def start_run(case_id: str, instruction: str) -> dict:
     _env()
     from scripts.setup_agent import manifest
@@ -272,7 +350,7 @@ def start_run(case_id: str, instruction: str) -> dict:
     run = new_run(case_id, instruction)
     tf = TrueForge(base_url=os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790"), token=os.getenv("TRUEFORGE_TOKEN") or None, timeout=120)
     connector = os.getenv("MCP_CONNECTOR_NAME", "claim-auditor-tools")
-    threading.Thread(target=run_with_fallback, args=(run, tf, model_chain(), lambda m: manifest(m, connector)), daemon=True).start()
+    threading.Thread(target=run_with_fallback, args=(run, tf, model_chain(), agent_chooser(tf, connector, manifest)), daemon=True).start()
     return run
 
 
@@ -289,7 +367,7 @@ def case_result(case_id: str) -> dict | None:
     if not d:
         return None
     a = d / "audit.json"
-    out = {"case_id": case_id, "audit": None, "mtime": None, "audited": server._audited(d), "actions": []}
+    out = {"case_id": case_id, "audit": None, "mtime": None, "audited": server._audited(d), "actions": [], "plain": None}
     if a.exists():
         out["audit"], out["mtime"] = json.loads(a.read_text(encoding="utf-8")), a.stat().st_mtime
     box = Path(os.getenv("OUTBOX_DIR", "outbox"))
@@ -301,6 +379,8 @@ def case_result(case_id: str) -> dict | None:
                 continue
             if j.get("case_id") == case_id:
                 out["actions"].append({"kind": kind, "reference": j.get("reference"), "at": f.stat().st_mtime, "text": j.get("text", "")})
+    from claimaudit import webapi
+    out["plain"] = webapi.plain_for(case_id, d, out["audit"] if isinstance(out["audit"], dict) else None)
     return out
 
 
@@ -309,17 +389,22 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _send(self, code: int, body):
-        data = json.dumps(body, default=str).encode()
+        from claimaudit.webapi import Raw
+        raw = isinstance(body, Raw)
+        data = body.data if raw else json.dumps(body, default=str, ensure_ascii=False).encode()
         self.send_response(code)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", body.ctype if raw else "application/json; charset=utf-8")
+        for k, v in (body.headers.items() if raw else ()):
+            self.send_header(k, v)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 
     def do_GET(self):
-        from claimaudit import server
-        p = self.path.split("?")[0].rstrip("/")
+        from claimaudit import server, webapi
+        p, _, query = self.path.partition("?")
+        p = p.rstrip("/")
         if p == "/api/health":
             return self._send(200, {"ok": True})
         if p == "/api/config":
@@ -341,20 +426,40 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             res = case_result(m.group(1))
             return self._send(200, res) if res else self._send(404, {"error": "unknown case"})
+        out = webapi.route_get(p, query)
+        if out:
+            return self._send(*out)
         return self._send(404, {"error": "not found"})
 
     def do_POST(self):
         from claimaudit import server
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self.close_connection = True
+            return self._send(400, {"error": "bad Content-Length"})
+        # Read the body (bounded) before any rejection: replying while it is still unread can make Windows reset the
+        # socket before the client sees the status. Bodies over DRAIN_LIMIT are never read; the connection is closed.
+        raw = self.rfile.read(size) if 0 < size <= max(MAX_BODY, DRAIN_LIMIT) else b""
         origin = self.headers.get("Origin")
         if origin and origin not in ALLOWED_ORIGINS:  # a page on another site may not start runs
             return self._send(403, {"error": "origin not allowed"})
         if "application/json" not in (self.headers.get("Content-Type") or ""):
             return self._send(415, {"error": "send JSON"})
+        if size < 0 or size > MAX_BODY:
+            self.close_connection = True
+            return self._send(413, {"error": f"body too large (at most {MAX_BODY} bytes)"})
         try:
-            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 10_000)) or b"{}")
-        except (ValueError, json.JSONDecodeError):
+            body = json.loads(raw or b"{}")
+        except (ValueError, json.JSONDecodeError, UnicodeDecodeError):
             return self._send(400, {"error": "bad JSON"})
-        p = self.path.rstrip("/")
+        p = self.path.split("?")[0].rstrip("/")
+        from claimaudit import webapi
+        out = webapi.route_post(p, body)
+        if out:
+            return self._send(*out)
+        if not isinstance(body, dict):
+            return self._send(400, {"error": "send a JSON object"})
         m = re.fullmatch(r"/api/runs/([a-f0-9]{10})/retry", p)
         if m:
             old = RUNS.get(m.group(1))
