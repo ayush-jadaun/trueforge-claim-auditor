@@ -1,11 +1,14 @@
 """Mock insurer: answer the latest grievance for a case by writing cases/<case_id>/insurer_reply.json.
 Usage: python scripts/mock_insurer.py <case_id> --decision rejected|partial|accepted|none [--paid 0] [--days-ago 40]
-  --days-ago N  pretend the grievance was filed N days ago (lets a demo show the 14-day / one-month rules)."""
+  --days-ago N  pretend the grievance was filed N days ago (lets a demo show the 14-day / one-month rules).
+The reply is built by claimaudit.escalation.make_reply, the same code behind the web app's "Add insurer's reply"."""
 import argparse
-import json
 import os
-from datetime import date, timedelta
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from claimaudit.escalation import make_reply, write_reply  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("case_id")
@@ -13,16 +16,8 @@ ap.add_argument("--decision", choices=["rejected", "partial", "accepted", "none"
 ap.add_argument("--paid", type=float, default=0.0)
 ap.add_argument("--days-ago", type=int, default=20)
 a = ap.parse_args()
-outbox = Path(os.getenv("OUTBOX_DIR", "outbox")) / "insurer"
-refs = sorted(outbox.glob(f"GRV-{a.case_id}-*.json"))
-ref = refs[-1].stem if refs else None
-today = date.today()
-g = today - timedelta(days=a.days_ago)
-reply = {"grievance_reference": ref, "grievance_date": g.isoformat(),
-         "reply_date": None if a.decision == "none" else (g + timedelta(days=min(10, a.days_ago))).isoformat(),
-         "decision": a.decision, "amount_paid_on_grievance": a.paid, "court_case_pending": False, "as_of": today.isoformat()}
-path = Path(os.getenv("CASES_DIR", "cases")) / a.case_id / "insurer_reply.json"
-path.write_text(json.dumps(reply, indent=2), encoding="utf-8")
+reply = make_reply(os.getenv("OUTBOX_DIR", "outbox"), a.case_id, a.decision, paid=a.paid, days_ago=a.days_ago)
+path = write_reply(Path(os.getenv("CASES_DIR", "cases")) / a.case_id, reply)
 print(f"wrote {path}: {reply}")
-if not ref:
+if not reply["grievance_reference"]:
     print("note: no grievance for this case in outbox/insurer (submit one first, or the check flags GRIEVANCE_NOT_IN_OUTBOX)")

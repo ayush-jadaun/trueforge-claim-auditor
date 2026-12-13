@@ -14,7 +14,8 @@ Rules (verified 2026-12-05):
 """
 import json
 import os
-from datetime import date, timedelta
+import re
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from claimaudit.engine import add_months
@@ -75,8 +76,89 @@ def _route(name, eligible, reason, rule, **kw) -> dict:
     return {"name": name, "eligible": eligible, "reason": reason, "rule": rule, **{k: v for k, v in kw.items() if v is not None}}
 
 
-def check_escalation(case_dir, res: dict, outbox_dir=None) -> dict:
+def _outbox(outbox_dir=None) -> Path:
+    return Path(outbox_dir or os.getenv("OUTBOX_DIR", "outbox"))
+
+
+def ref_date(reference: str) -> date | None:
+    """The date in an outbox reference (PREFIX-<case_id>-<YYYYmmddHHMMSSffffff>)."""
+    m = re.search(r"-(\d{14,20})$", reference or "")
+    try:
+        return datetime.strptime(m.group(1)[:8], "%Y%m%d").date() if m else None
+    except ValueError:
+        return None
+
+
+def filed_refs(outbox_dir, kind: str, prefix: str, case_id: str) -> list[str]:
+    """References of every <prefix>-<case_id>-<timestamp>.json in outbox/<kind>/ (oldest first). The exact case id is
+    matched, so case 'a' never picks up a filing for case 'a-b'."""
+    box = _outbox(outbox_dir) / kind
+    if not box.is_dir():
+        return []
+    rx = re.compile(re.escape(f"{prefix}-{case_id}-") + r"\d{14,20}")
+    refs = [f.stem for f in box.glob(f"{prefix}-*.json") if rx.fullmatch(f.stem)]
+    return sorted(refs, key=lambda r: r.rsplit("-", 1)[1])
+
+
+def latest_grievance(outbox_dir, case_id: str) -> dict | None:
+    """{reference, date} of the latest grievance filed for the case (outbox/insurer/GRV-<case_id>-<ts>.json), or None."""
+    refs = filed_refs(outbox_dir, "insurer", "GRV", case_id)
+    if not refs:
+        return None
+    return {"reference": refs[-1], "date": ref_date(refs[-1])}
+
+
+def assumed_reply(outbox_dir, case_id: str, today: date | None = None) -> dict | None:
+    """No insurer_reply.json but a grievance is in the outbox: no reply recorded means no reply (decision 'none'),
+    counted from the date in the grievance reference."""
+    g = latest_grievance(outbox_dir, case_id)
+    if not g or not g["date"]:
+        return None
+    asof = today or date.today()
+    return {"grievance_reference": g["reference"], "grievance_date": g["date"], "reply_date": None, "decision": "none",
+            "amount_paid_on_grievance": 0.0, "court_case_pending": False, "as_of": max(asof, g["date"]), "assumed": True}
+
+
+def make_reply(outbox_dir, case_id: str, decision: str, paid: float = 0.0, days_ago: int | None = None,
+               reply_date: date | None = None, today: date | None = None) -> dict:
+    """The insurer_reply.json content for the latest grievance of a case (shared by scripts/mock_insurer.py and the
+    launcher's "Add insurer's reply"). days_ago: pretend the grievance was filed that many days ago (demo); otherwise the
+    date in the grievance reference is used. Raises ValueError on invalid input."""
+    if decision not in DECISIONS:
+        raise ValueError(f"decision must be one of {', '.join(DECISIONS)}")
+    if isinstance(paid, bool) or not isinstance(paid, (int, float)) or not 0 <= paid <= 1e9:
+        raise ValueError("paid must be a number between 0 and 1,00,00,00,000")
+    today = today or date.today()
+    g = latest_grievance(outbox_dir, case_id)
+    if days_ago is not None:
+        if isinstance(days_ago, bool) or not isinstance(days_ago, int) or not 0 <= days_ago <= 3650:
+            raise ValueError("days_ago must be a whole number of days between 0 and 3650")
+        gdate = today - timedelta(days=days_ago)
+    else:
+        gdate = (g or {}).get("date") or today
+    if decision == "none":
+        if reply_date is not None:
+            raise ValueError("a reply date only goes with a reply (decision rejected, partial or accepted)")
+        rdate = None
+    else:
+        rdate = reply_date or min(today, gdate + timedelta(days=min(10, (today - gdate).days)))
+        if rdate < gdate or rdate > today:
+            raise ValueError(f"reply_date must be between the grievance date {gdate} and today {today}")
+    return {"grievance_reference": g["reference"] if g else None, "grievance_date": gdate.isoformat(),
+            "reply_date": rdate.isoformat() if rdate else None, "decision": decision, "amount_paid_on_grievance": float(paid),
+            "court_case_pending": False, "as_of": today.isoformat()}
+
+
+def write_reply(case_dir, reply: dict) -> Path:
+    path = Path(case_dir) / "insurer_reply.json"
+    path.write_text(json.dumps(reply, indent=2), encoding="utf-8")
+    return path
+
+
+def check_escalation(case_dir, res: dict, outbox_dir=None, today: date | None = None) -> dict:
     r = load_reply(case_dir)
+    if r is None:
+        r = assumed_reply(outbox_dir, Path(case_dir).name, today)
     if r is None:
         return {"status": "no_reply_file", "routes": [], "flags": [], "timeline": [],
                 "detail": "No insurer_reply.json yet. After the insurer answers the grievance, record its reply there."}
@@ -86,7 +168,9 @@ def check_escalation(case_dir, res: dict, outbox_dir=None) -> dict:
     shortfall = s.get("shortfall", {}).get("value")
     out = {"as_of": r["as_of"].isoformat(), "grievance_reference": r["grievance_reference"],
            "grievance_date": r["grievance_date"].isoformat(), "decision": r["decision"], "flags": [], "routes": []}
-    outbox = Path(outbox_dir or os.getenv("OUTBOX_DIR", "outbox")) / "insurer"
+    if r.get("assumed"):
+        out["reply_assumed"] = True  # no insurer_reply.json: no reply recorded counts as no reply
+    outbox = _outbox(outbox_dir) / "insurer"
     if not r["grievance_reference"] or not (outbox / f"{r['grievance_reference']}.json").exists():
         out["flags"].append("GRIEVANCE_NOT_IN_OUTBOX")
     if res.get("status") != "ok" or shortfall is None or shortfall <= 1:
@@ -105,7 +189,8 @@ def check_escalation(case_dir, res: dict, outbox_dir=None) -> dict:
     as_of, g = r["as_of"], r["grievance_date"]
     tat_end = g + timedelta(days=TAT_DAYS)
     if decision == "none":
-        timeline.append({"title": "No reply from insurer", "details": f"{(as_of - g).days} days since the grievance (as of {as_of})."})
+        timeline.append({"title": "No reply from insurer", "details": f"{(as_of - g).days} days since the grievance (as of {as_of})"
+                         + ("; no reply has been recorded." if r.get("assumed") else ".")})
         start = add_months(g, 1)
         omb_from, deadline = start, add_months(start, 12)
     else:
@@ -146,3 +231,66 @@ def check_escalation(case_dir, res: dict, outbox_dir=None) -> dict:
            "not_maintainable": "Ombudsman cannot hear a matter pending in court; follow the court/commission process."}[status]
     timeline.append({"title": "Next step", "details": nxt})
     return {**out, "status": status, "timeline": timeline, "detail": nxt}
+
+
+CASE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+FILED = {"bima_bharosa": ("BB", BB), "ombudsman": ("OMB", OMB)}
+
+
+def _filed(outbox_dir, case_id: str) -> dict:
+    """Escalations already filed for the case: {bima_bharosa: ref|None, ombudsman: ref|None} (outbox files, then index.json)."""
+    try:
+        idx = json.loads((_outbox(outbox_dir) / "index.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        idx = {}
+    out = {}
+    for kind, (prefix, _) in FILED.items():
+        refs = filed_refs(outbox_dir, kind, prefix, case_id)
+        from_index = sorted(v for k, v in (idx.items() if isinstance(idx, dict) else [])
+                            if isinstance(k, str) and isinstance(v, str) and k.startswith(f"{kind}:{case_id}:"))
+        out[kind] = refs[-1] if refs else (from_index[-1] if from_index else None)
+    return out
+
+
+def open_grievances(cases_dir, outbox_dir=None, today: date | None = None) -> dict:
+    """Every case with a grievance in outbox/insurer (the latest one per case), its insurer reply (or no reply recorded),
+    the escalation status by the fixed rules, the escalations already filed and whether one is due (an eligible route
+    not filed yet). Read-only."""
+    from claimaudit.pipeline import run_case
+    today = today or date.today()
+    cases_root = Path(cases_dir).resolve()
+    box = _outbox(outbox_dir) / "insurer"
+    case_ids = set()
+    if box.is_dir():
+        for f in box.glob("GRV-*.json"):
+            m = re.fullmatch(r"GRV-(.+)-\d{14,20}", f.stem)
+            if m and CASE_ID.fullmatch(m.group(1)):
+                case_ids.add(m.group(1))
+    items = []
+    for cid in sorted(case_ids):
+        d = cases_root / cid
+        if not d.is_dir() or d.is_symlink() or d.resolve().parent != cases_root:
+            continue
+        g = latest_grievance(outbox_dir, cid)
+        e = check_escalation(d, run_case(d), outbox_dir, today)
+        reply = load_reply(d)
+        as_of = date.fromisoformat(e["as_of"]) if e.get("as_of") else today
+        gdate = date.fromisoformat(e["grievance_date"]) if e.get("grievance_date") else g["date"]
+        filed = _filed(outbox_dir, cid)
+        status = e["status"]
+        days_left = None
+        if status == "wait" and e.get("follow_up_date"):
+            days_left = (date.fromisoformat(e["follow_up_date"]) - as_of).days
+        else:
+            dl = next((r["deadline"] for r in e.get("routes", []) if r["name"] == OMB and r.get("deadline")), None)
+            if dl:
+                days_left = (date.fromisoformat(dl) - as_of).days
+        due = any(r["eligible"] and not filed[k] for k, (_, name) in FILED.items() for r in e.get("routes", []) if r["name"] == name)
+        items.append({"case_id": cid, "reference": g["reference"], "filed_at": g["date"].isoformat() if g["date"] else None,
+                      "age_days": (as_of - gdate).days if gdate else None,
+                      "reply": ({"decision": reply["decision"], "reply_date": reply["reply_date"].isoformat() if reply["reply_date"] else None,
+                                 "paid": reply["amount_paid_on_grievance"]} if reply and "error" not in reply else None),
+                      "status": status, "days_left_in_window": days_left, "follow_up_date": e.get("follow_up_date"),
+                      "amount_in_dispute": e.get("remaining"), "routes": e.get("routes", []), "filed": filed, "due": due,
+                      "detail": e.get("detail", "")})
+    return {"as_of": today.isoformat(), "items": items}
