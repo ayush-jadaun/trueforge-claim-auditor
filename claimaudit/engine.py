@@ -70,12 +70,17 @@ def _waiting(claim: dict, policy: dict) -> str | None:
     return None
 
 
+def cap_per_day(cap_cfg: dict, si: float) -> float:
+    """The policy's per-day room / ICU limit: a fixed rupee amount, or a percentage of the sum insured."""
+    return float(cap_cfg["fixed"]) if "fixed" in cap_cfg else si * cap_cfg["pct_of_si"] / 100
+
+
 def _cap_ratio(rows, cat, cap_cfg, si, days):
     """ratio = min(1, cap per day / actual per day). Returns (ratio, cap_per_day, actual_per_day)."""
     total = sum(r["amount"] for r in rows if r["category"] == cat)
     if not cap_cfg or not total or not days:
         return 1.0, None, None
-    cap = float(cap_cfg["fixed"]) if "fixed" in cap_cfg else si * cap_cfg["pct_of_si"] / 100
+    cap = cap_per_day(cap_cfg, si)
     actual = total / days
     return min(1.0, cap / actual), cap, actual
 

@@ -6,7 +6,7 @@ import yaml
 
 POLICY_DIR = Path(__file__).resolve().parent.parent / "policies"
 CUSTOM_DIR = POLICY_DIR / "custom"  # human-approved packs extracted from policy wording PDFs
-NOT_POLICIES = {"categories", "regulator_rules", "conditions", "reason_codes"}  # reference files, not rule packs
+NOT_POLICIES = {"categories", "regulator_rules", "conditions", "reason_codes", "glossary"}  # reference files, not rule packs
 CATEGORIES = (
     "room_rent", "icu_rent", "nursing", "doctor_fee", "surgeon_fee", "ot_charges",
     "pharmacy", "consumables", "implants", "diagnostics", "non_payable", "other_medical",
