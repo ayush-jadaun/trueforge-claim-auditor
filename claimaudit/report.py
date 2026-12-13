@@ -1,4 +1,5 @@
 """Render an audit result as markdown (what the agent shows) and save audit.json."""
+import re
 import json
 from pathlib import Path
 
@@ -39,10 +40,10 @@ def render_markdown(res: dict) -> str:
         out += ["", "### Line by line", "| Row | Item | Category | Billed | Admissible | Deducted | Reason | Clause | Source |",
                 "|---|---|---|---|---|---|---|---|---|"]
         for l in res["lines"]:
-            out.append(f"| {l['row']} | {_cell(l['description'])} | {l['category']}{' (set by human)' if l.get('category_source') else ''} | {inr(l['billed'])} | {inr(l['admissible'])} | "
+            out.append(f"| {l['row']} | {_cell(l['description'])} | {_cat(l)} | {inr(l['billed'])} | {inr(l['admissible'])} | "
                        f"{inr(l['deduction'])} | {l['reason'] or '—'} | {l['clause'] or '—'} | {l['source']} |")
     if res["flags"]:
-        out += ["", "### Flags"] + [f"- **{f['flag']}** — {f['detail']} ({f['source']})" + (f" — Fix: {f['fix']}" if f.get("fix") else "") for f in res["flags"]]
+        out += ["", "### Flags"] + [f"- **{f['flag']}** — {_cell(f['detail'])} ({_cell(f['source'])})" + (f" — Fix: {f['fix']}" if f.get("fix") else "") for f in res["flags"]]
     rb = res.get("rebuttal")
     if rb:
         out += ["", "### Insurer letter — line by line", "| Bill row | Item | Insurer deducted | Policy allows | Verdict | Insurer's reason | Our basis | Source |",
@@ -54,7 +55,7 @@ def render_markdown(res: dict) -> str:
         out.append(f"\n**Disputed total: {inr(rb['disputed_total'])}** (sum of over-deductions)")
         if rb["not_deducted_by_insurer"]:
             out.append(f"Rows the policy reduces but the insurer did not: {', '.join(map(str, rb['not_deducted_by_insurer']))}")
-        out += [f"- **{f['flag']}** — {f['detail']} ({f['source']})" for f in rb["flags"]]
+        out += [f"- **{f['flag']}** — {_cell(f['detail'])} ({_cell(f['source'])})" for f in rb["flags"]]
     st = res.get("settlement")
     if st:
         out += ["", f"### Insurer's settlement letter — decision: {st['decision']}" + (f" ({st['rejection_reason']})" if st.get("rejection_reason") else "")]
@@ -82,8 +83,21 @@ def render_markdown(res: dict) -> str:
     return "\n".join(out)
 
 
+MD_SPECIAL = re.compile(r"([\\`*_\[\]()~#!])")
+
+
 def _cell(t) -> str:
-    return str(t or "").replace("|", "/").replace("\n", " ")
+    """Bill, letter and claim text is untrusted data: it is shown as plain text, never as markdown or HTML. No table break,
+    no tags (<script>), no links or images ([x](http://...), bare http://), no emphasis."""
+    s = str(t or "").replace("|", "/").replace("\r", " ").replace("\n", " ")
+    s = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    s = MD_SPECIAL.sub(r"\\\1", s)
+    return re.sub(r"(?i)(https?|ftp|www)(:|\.)", lambda m: m.group(1) + ("&#58;" if m.group(2) == ":" else "&#46;"), s)
+
+
+def _cat(l: dict) -> str:
+    src = l.get("category_source") or ""
+    return l["category"] + (" (set by human)" if "set by human" in src else " (by keyword; the bill's label was not a category)" if src else "")
 
 
 def _verdict_text(l: dict) -> str:
