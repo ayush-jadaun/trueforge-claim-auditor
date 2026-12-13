@@ -82,3 +82,33 @@ def test_same_grievance_is_never_sent_twice(make_case, tmp_path, monkeypatch):
 def test_file_text_tools_carry_untrusted_notice(make_case, tmp_path, monkeypatch):
     cid = _env(make_case, tmp_path, monkeypatch, insurer_settled_amount=30000)
     assert "_untrusted_notice" in server.get_claim(cid) and "_untrusted_notice" in server.audit_claim(cid)
+
+
+def test_unmarked_and_worded_amounts_are_checked():
+    """Judge 5: 'demand 99999 ... 1,00,000 total' and 'twelve thousand rupees' passed the figure check."""
+    good = "Claim C1: payable ₹44,100, insurer paid ₹40,000, shortfall ₹4,100."
+    for slipped in ("We demand 99999 immediately.", "That is 1,00,000 in total.", "Please pay thirteen thousand rupees.",
+                    "Rupees Forty Three Thousand Eight Hundred Fifty Only.", "a further four lakh"):
+        chk = check_text(good + " " + slipped, RES, "grievance", {"claim_id": "C1"})
+        assert not chk["ok"] and chk["bad_figures"], slipped
+    # figures from the audit may be written without a marker, in figures or in words
+    assert check_text(good + " Row 1 was billed 24,000 and allowed 12000.", RES, "grievance", {"claim_id": "C1"})["ok"]
+    assert check_text(good + " Forty four thousand one hundred is payable.", RES, "grievance", {"claim_id": "C1"})["ok"]
+
+
+def test_ids_dates_phones_and_years_are_still_not_money():
+    t = ("Claim C1 (policy 1234567), admitted 2026-03-10, 10/03/2026, March 2026, row 7, clause BASIC §6.1, "
+         "call 9876543210. Payable ₹44,100, insurer paid ₹40,000, shortfall ₹4,100. One copy, twenty-four hours.")
+    chk = check_text(t, RES, "grievance", {"claim_id": "C1"})
+    assert chk["ok"], chk
+
+
+def test_invented_deadlines_and_promises_are_refused():
+    good = "Claim C1: payable ₹44,100, insurer paid ₹40,000, shortfall ₹4,100."
+    for bad in ("The Ombudsman will surely rule in our favour.", "You are legally bound to pay within 7 days.",
+                "Please settle within 7 days.", "There is no doubt this will be paid."):
+        chk = check_text(good + " " + bad, RES, "grievance", {"claim_id": "C1"})
+        assert not chk["ok"] and (chk["promises"] or chk["bad_deadlines"]), bad
+    # a deadline a tool returned may be quoted
+    res = {**RES, "escalation": {"rule": "insurers must resolve a grievance within 14 days"}}
+    assert check_text(good + " Please reply within 14 days.", res, "grievance", {"claim_id": "C1"})["ok"]
