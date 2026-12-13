@@ -55,7 +55,7 @@ python -m claimaudit.server                           # terminal 1: MCP tools on
 OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' npx -y @truefoundry/trueforge@0.188.0   # terminal 2
 python scripts/setup_agent.py --schedule              # connector (with its secret header) + agents + paused hourly schedule
 npm --prefix web install
-npm --prefix web run dev                              # terminal 3: the page on http://localhost:3000
+npm --prefix web run dev                              # terminal 3: the BimaAudit app on http://localhost:3000
 python -m claimaudit.score                            # runs the hand-worked test set and prints the score
 ```
 
@@ -68,7 +68,7 @@ Notes:
 
 ## Running it
 
-**From the page (http://localhost:3000):** pick a case, press **Run**. The page starts a TrueForge session (titled `Audit <case> · <model> · try <n>`), shows each tool call as it happens and fills the result panel: line-by-line cuts, the insurer's letter compared line by line, both payables when the policy breaks a regulator rule, the rules you can question, flags and actions taken. When the agent wants to send something the page shows **Review & approve in TrueForge**: approvals happen only in TrueForge. If a model fails (401/403/404/5xx, connection error, 429 twice, or no response for 12 s) the page says so and the next model (`MODEL_2`, then `MODEL_3`) takes over in a fresh session; send tools are idempotent, so a switch never sends twice.
+**From the app (http://localhost:3000):** open **Claims**, pick a case and press **Run**, or ask the **Assistant** about the selected claim. Each run is a TrueForge session (Model 1 runs as the registered `claim-auditor` agent when its registration matches the code). The app shows each tool call as it happens and fills the claim screen: line-by-line cuts, the insurer's letter compared line by line, both payables when the policy breaks a regulator rule, the rules you can question, flags and actions taken. When the agent wants to send something, the request appears under **Approvals**: approve it, refuse it with a reason, or trust a record-keeping tool for a few minutes. If a model fails (401/403/404/5xx, connection error, 429 twice, or it goes silent after it has started answering) the app says so and the next model (`MODEL_2`, then `MODEL_3`) takes over in a fresh session; send tools are idempotent, so a switch never sends twice.
 
 **Or directly in TrueForge:**
 
@@ -137,20 +137,20 @@ python scripts/measure_fanout.py --cases c18-letter-agrees,c19-letter-overdeduct
 python scripts/measure_fanout.py --cases c18-letter-agrees,c19-letter-overdeducts-pdf,c25-letter-pharmacy-proportionate,c28-letter-icu-proportionate
 ```
 
-## BimaAudit web app (ui/)
+## BimaAudit web app (web/)
 
-A React + Vite app on http://localhost:5173. It uses the same launcher API on 127.0.0.1:8765 as the `web/` page, which stays as the fallback. The launcher now also serves:
+A React + Vite app on http://localhost:3000, talking to the launcher API on 127.0.0.1:8765. The launcher also serves:
 - `plain` on `/api/result/{case_id}`: a plain-English verdict, the money strip, the cuts grouped by reason and the next steps. It's built in `claimaudit/plain.py` from the engine result, with no model involved.
 - `/api/overview`, `/api/claims` and `/api/grievances`.
 - `POST /api/cases/{id}/insurer-reply` (the "Add insurer's reply" button; the same code as `scripts/mock_insurer.py`) and `POST /api/verify`.
 - `/api/policy/{id}` and `/api/policy/{id}/pdf`.
 - TrueForge fallbacks for the browser SDK: `/api/sessions`, `/api/sessions/{sid}/pending`, `POST /api/sessions/{sid}/approval`, `POST /api/sessions/{sid}/messages`, `/api/schedules` (+ `/{name}/run`, `/{name}/runs`) and `/api/approvals`.
 
-The routes are in `claimaudit/webapi.py`. Path parameters are checked against a regex, POST bodies are capped at 32 KB, and only pages on ports 3000, 5173 and 4173 of localhost may POST.
+The routes are in `claimaudit/webapi.py`. Path parameters are checked against a regex, POST bodies are capped at 32 KB, and only pages on ports 3000 and 4173 of localhost may POST.
 
 ```bash
 python -m claimaudit.server                       # MCP tools on :8000 + launcher API on :8765
-npm --prefix ui install && npm --prefix ui run dev    # http://localhost:5173 (proxies /api -> :8765 and /tf -> TrueForge :8790)
+npm --prefix web install && npm --prefix web run dev    # http://localhost:3000 (proxies /api -> :8765 and /tf -> TrueForge :8790)
 ```
 
 ## Tests
@@ -178,7 +178,7 @@ The saving comes from deferred tool loading, and from moving rarely used guidanc
 ## Models, tools and reuse
 
 - **Models:** Model 1 is DeepSeek V4.1 Flash (Azure AI Foundry, OpenAI-compatible endpoint), served through TrueForge (`MODEL_1=azure-foundry/deepseek-v4-1-flash-2`). `MODEL_2` and `MODEL_3` are optional fallbacks used by the page's launcher (`MODEL_NAME` still works as Model 1).
-- **Web page:** Next.js 16 (`web/`), talking only to the local launcher API (`claimaudit/launcher.py`, 127.0.0.1:8765).
+- **Web app:** React 19 + Vite (`web/`) with the TrueForge JS SDK, talking to the local launcher API (`claimaudit/launcher.py`, 127.0.0.1:8765).
 - **Libraries:** TrueForge 0.188.0, `trueforge-sdk`, the MCP Python SDK, pdfplumber, fpdf2 and PyYAML.
 - **AI coding tools:** built with AI coding assistance (Claude Code).
 - **Data:** all data is synthetic. Insurer, hospital and policy names are fictional. No real money moves and nothing is really filed.
