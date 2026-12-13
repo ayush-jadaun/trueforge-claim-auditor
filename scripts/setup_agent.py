@@ -1,5 +1,8 @@
-"""Register the MCP connector and create/update the 'claim-auditor' agent in TrueForge.
-Usage: python scripts/setup_agent.py      (reads .env; the MCP server must be running)"""
+"""Register the MCP connector and create/update the agents in TrueForge: claim-auditor, claim-auditor-batch and
+claim-escalation-watcher.
+Usage: python scripts/setup_agent.py [--schedule]   (reads .env; the MCP server must be running)
+--schedule also creates/updates the schedules: claim-inbox-watcher (hourly, PAUSED) and claim-escalation-watcher
+(daily 09:00 IST, ACTIVE; every filing it drafts still waits for a human's approval)."""
 import os
 import sys
 from pathlib import Path
@@ -13,6 +16,16 @@ GATED = ["save_extracted_bill", "set_row_category", "save_policy_pack", "submit_
          "file_bima_bharosa_complaint", "file_ombudsman_complaint"]
 GATE_SELECTORS = ["@write", "@destructive"]  # belt and braces: any future tool that is not read-only is gated too
 ITERATION_LIMIT = 40  # a claim audit needs ~6-12 steps; TrueForge's default is 512
+# escalation watcher: only what it needs to find overdue grievances and file (gated) complaints. The read-only
+# hypothetical / knowledge tools (what_if, compare_policies, room_limits, explain, search_policy) reach the main and batch
+# agents through @all and are deliberately not listed here.
+WATCHER_TOOLS = ["list_open_grievances", "escalation_picker", "check_escalation", "get_claim", "audit_claim", "verify_text",
+                 "file_bima_bharosa_complaint", "file_ombudsman_complaint"]
+WATCHER_DISABLED = ["submit_grievance", "send_document_request", "save_extracted_bill", "set_row_category", "save_policy_pack"]
+SCHEDULES = {  # name: (agent, cron, task, status)
+    "claim-inbox-watcher": ("claim-auditor-batch", "0 * * * *", "Audit all new claims", "paused"),
+    "claim-escalation-watcher": ("claim-escalation-watcher", "0 9 * * *", "Check open grievances and escalate overdue ones", "active"),
+}
 
 
 def load_env():
@@ -31,8 +44,11 @@ def model_chain() -> list[str]:
     return [m for m in (m1, os.getenv("MODEL_2", ""), os.getenv("MODEL_3", "")) if m.strip()]
 
 
-def manifest(model: str, connector: str, batch: bool = False) -> T.AgentSpec:
-    """batch=True: the inbox/batch agent. Every gated tool is disabled, so TrueForge itself guarantees it can only audit."""
+def manifest(model: str, connector: str, batch: bool = False, sub_agents: bool = True) -> T.AgentSpec:
+    """batch=True: the inbox/batch agent. Every gated tool is disabled, so TrueForge itself guarantees it can only audit.
+    sub_agents=False (batch only): the same agent with dynamic sub-agents turned off, so it audits the cases one by one
+    (the sequential side of scripts/measure_fanout.py). No spec here sets response_format: the main agent must answer in
+    markdown + the card, and TrueForge 0.188 has no response_format for dynamic sub-agents (see audit_row)."""
     # batch agent stays preloaded, so there is no deferred call_tool path that could route around disable_tools
     server = (T.McpServer(name=connector, enable_tools=["@all"], disable_tools=GATED, preload=True) if batch else
               T.McpServer(name=connector, enable_tools=["@all"], require_approval_for_tools=GATED + GATE_SELECTORS, preload=PRELOAD))
@@ -40,8 +56,34 @@ def manifest(model: str, connector: str, batch: bool = False) -> T.AgentSpec:
         model=T.FixedModel(type="fixed", name=model, params={"temperature": 0}),
         instructions=(ROOT / "agent" / ("batch_instructions.md" if batch else "instructions.md")).read_text(encoding="utf-8"),
         mcp_servers=[server],
-        config=T.RuntimeConfig(iteration_limit=80 if batch else ITERATION_LIMIT),
+        config=T.RuntimeConfig(iteration_limit=80 if batch else ITERATION_LIMIT,
+                               **({} if sub_agents or not batch else {"dynamic_sub_agents": T.DynamicSubAgentsConfig(enabled=False)})),
     )
+
+
+def watcher_manifest(model: str, connector: str) -> T.AgentSpec:
+    """The escalation watcher: runs unattended on a schedule, so every filing tool stays gated (TrueForge pauses the run
+    for a human) and every other action tool is disabled."""
+    server = T.McpServer(name=connector, enable_tools=WATCHER_TOOLS, disable_tools=WATCHER_DISABLED,
+                         require_approval_for_tools=GATED + GATE_SELECTORS, preload=True)
+    return T.AgentSpec(
+        model=T.FixedModel(type="fixed", name=model, params={"temperature": 0}),
+        instructions=(ROOT / "agent" / "escalation_instructions.md").read_text(encoding="utf-8"),
+        mcp_servers=[server],
+        config=T.RuntimeConfig(iteration_limit=ITERATION_LIMIT),
+    )
+
+
+def upsert_schedule(tf, name: str) -> str:
+    """Create or update one of SCHEDULES by exact name. Returns 'created' or 'updated'."""
+    agent, cron, task, status = SCHEDULES[name]
+    m = T.ScheduleManifest(cron=cron, task=task, timezone="Asia/Kolkata", status=status)
+    found = [x for x in tf.schedules.list() if x.name == name]
+    if found:
+        tf.schedules.update(schedule_id=found[0].id, manifest=m, name=name)
+        return "updated"
+    tf.schedules.create(agent_name=agent, name=name, manifest=m)
+    return "created"
 
 
 def upsert_agent(tf, name: str, desc: str, spec) -> None:
@@ -73,14 +115,13 @@ def main():
                  manifest(model, connector))
     upsert_agent(tf, "claim-auditor-batch", "Audits all new claims in parallel (sub-agents); cannot take actions.",
                  manifest(model, connector, batch=True))
+    upsert_agent(tf, "claim-escalation-watcher", "Daily: finds overdue grievances and drafts Bima Bharosa / Ombudsman "
+                 "complaints; every filing waits for approval.", watcher_manifest(model, connector))
     if "--schedule" in sys.argv:
-        sched = [x for x in tf.schedules.list() if x.name == "claim-inbox-watcher"]
-        m = T.ScheduleManifest(cron="0 * * * *", task="Audit all new claims", timezone="Asia/Kolkata", status="paused")
-        if sched:
-            tf.schedules.update(schedule_id=sched[0].id, manifest=m, name="claim-inbox-watcher")
-        else:
-            tf.schedules.create(agent_name="claim-auditor-batch", name="claim-inbox-watcher", manifest=m)
-        print("schedule claim-inbox-watcher (hourly, created PAUSED: use 'Run now' or resume it in Schedules)")
+        print(f"schedule claim-inbox-watcher {upsert_schedule(tf, 'claim-inbox-watcher')} "
+              "(hourly, PAUSED: use 'Run now' or resume it in Schedules)")
+        print(f"schedule claim-escalation-watcher {upsert_schedule(tf, 'claim-escalation-watcher')} "
+              "(daily 09:00 Asia/Kolkata, ACTIVE: each run pauses for your approval before anything is filed)")
     print("Open http://localhost:8790 -> Agents -> claim-auditor -> Try, then type: Audit claim <case_id>")
 
 

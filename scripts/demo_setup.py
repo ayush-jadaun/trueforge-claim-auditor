@@ -1,7 +1,8 @@
 """Pre-demo go/no-go: checks TrueForge, the MCP tools server (and that it refuses calls without its secret), the launcher
 and page, every model in the fallback chain, both agents and their approval config, resets run state, and runs the
 offline test set. Usage: python scripts/demo_setup.py [--ping]   (exit code 0 = GO)
---ping also sends one tiny message to each model through TrueForge (a few hundred tokens each) to prove it answers."""
+--ping also sends one tiny message to each model through TrueForge (a few hundred tokens each) to prove it answers.
+The escalation watcher agent and its daily schedule are reported as WARN (never NO-GO) when missing."""
 import ipaddress
 import json
 import os
@@ -136,6 +137,16 @@ if ok:
     if "claim-auditor-batch" in agents:
         srv = tf.agents.get(agent_id=agents["claim-auditor-batch"].id).data.manifest.mcp_servers[0]
         check("batch agent cannot act", set(srv.disable_tools or []) == set(GATED), "re-run setup_agent.py")
+    # the escalation watcher is optional for the demo: WARN, never NO-GO
+    warn("agent claim-escalation-watcher exists", "claim-escalation-watcher" in agents, "run python scripts/setup_agent.py")
+    try:
+        sched = {x.name: x for x in tf.schedules.list()}
+    except Exception:
+        sched = {}
+    w = sched.get("claim-escalation-watcher")
+    w_status = str(getattr(getattr(getattr(w, "manifest", None), "status", None), "value", "") or "") if w else ""
+    warn("schedule claim-escalation-watcher exists and is active", bool(w) and w_status == "active",
+         "run python scripts/setup_agent.py --schedule" if not w else f"it is {w_status or 'not active'}: resume it in Schedules")
     tools = [t["name"] if isinstance(t, dict) else t.name for t in tf.mcp_servers.list_tools(name=os.getenv("MCP_CONNECTOR_NAME", "claim-auditor-tools")).data]
     check(f"TrueForge sees the MCP tools ({len(tools)})", len(tools) >= 19, "is the MCP server the current version? restart it")
 
