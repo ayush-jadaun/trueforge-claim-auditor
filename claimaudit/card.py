@@ -210,14 +210,16 @@ def _next(r: dict) -> str:
             "human_review": "fix the inputs", "none": "none"}.get(r["action"], r["action"])
 
 
-def render_batch_card(rows: list[dict], total: float) -> str:
+def render_batch_card(rows: list[dict], total: float, headline: str | None = None) -> str:
     p = _Prog()
     ok = [r for r in rows if "error" not in r]
     act = [r for r in ok if r["action"] in ("grievance", "document_request")]
     review = [r for r in ok if r["status"] == "stopped"]
     p["root"] = "Stack([card])"
-    p["card"] = "Card([hdr, note, kpis, tbl])"
+    p["card"] = "Card([hdr, head, note, kpis, tbl])" if headline else "Card([hdr, note, kpis, tbl])"
     p["hdr"] = f"CardHeader(\"Batch audit\", {q(f'{len(ok)} claim(s) audited')})"
+    if headline:  # portfolio.headline: every number from the engine
+        p["head"] = f"TextContent({q(headline)}, \"large-heavy\")"
     p["note"] = ("Callout(\"info\", \"No action was taken\", \"Batch mode only audits. Open a case in the claim-auditor agent "
                  "to submit a grievance or document request (each needs your approval).\")")
     p["kpis"] = "Stack([k1, k2, k3], \"row\", \"m\", \"stretch\", \"start\", true)"
@@ -237,6 +239,44 @@ def render_batch_card(rows: list[dict], total: float) -> str:
         f"Col(\"Payable\", {arr(q('—' if r.get('payable') is None else inr(r['payable'])) for r in rows)})",
         f"Col(\"Insurer paid\", {arr(q('—' if r.get('paid') is None else inr(r['paid'])) for r in rows)})",
         f"Col(\"Next step\", {arr(q(_next(r)) for r in rows)})"]) + "])")
+    return p.render()
+
+
+MAX_PICK = 6
+
+
+def pick_message(case_ids: list[str]) -> str:
+    """The message a picker button sends back to the watcher (the same words the ui/ Escalations page uses)."""
+    return "Escalate only: " + ", ".join(case_ids) if case_ids else "Escalate none"
+
+
+def render_escalation_picker(due: list[dict], as_of: str) -> str:
+    """'Pick claims to escalate': every due grievance (amount in dispute, route, deadline from the escalation rules) and
+    buttons whose click is sent to the agent as a message (OpenUI Action @ToAssistant). Filing stays approval-gated."""
+    p = _Prog()
+    p["root"] = "Stack([card])"
+    n = len(due)
+    p["hdr"] = f"CardHeader(\"Pick claims to escalate\", {q(f'{n} grievance(s) due · as of {as_of}')})"
+    if not due:
+        p["card"] = "Card([hdr, none])"
+        p["none"] = "Callout(\"success\", \"No escalations due\", \"Every open grievance is still within the insurer's time, or already escalated.\")"
+        return p.render()
+    p["card"] = "Card([hdr, note, tbl, btns])"
+    p["note"] = ("Callout(\"info\", \"Choose which complaints to draft\", \"I draft only the ones you pick. You still read and approve "
+                 "each complaint before it is filed.\")")
+    p["tbl"] = ("Table([" + ", ".join([
+        f"Col(\"Case\", {arr(q(r['case_id']) for r in due)})",
+        f"Col(\"In dispute\", {arr(q('—' if r.get('amount_in_dispute') is None else inr(r['amount_in_dispute'])) for r in due)})",
+        f"Col(\"Route\", {arr(tag(r.get('route') or '—', 'warning') for r in due)})",
+        f"Col(\"Deadline\", {arr(q(r.get('deadline') or '—') for r in due)})",
+        f"Col(\"Grievance\", {arr(q(r['reference']) for r in due)})"]) + "])")
+    ids = [r["case_id"] for r in due]
+    choices = []
+    if n > 1:
+        choices.append((f"Escalate all {n}", pick_message(ids), "primary"))
+    choices += [(f"Only {cid}", pick_message([cid]), "secondary" if n > 1 else "primary") for cid in ids[:MAX_PICK]]
+    choices.append(("Don't escalate now", pick_message([]), "secondary"))
+    p["btns"] = "Buttons([" + ", ".join(f"Button({q(t)}, Action([@ToAssistant({q(m)})]), {q(v)})" for t, m, v in choices) + "])"
     return p.render()
 
 

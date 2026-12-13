@@ -14,13 +14,15 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from claimaudit import escalation, estimate, guidance, letter, pdfbill, policy_ingest, security, textcheck
+from claimaudit import (escalation, estimate, glossary, guidance, letter, pdfbill, policy_ingest, portfolio, security, textcheck,
+                        whatif)
 from claimaudit.categories import categorise
 from claimaudit.pipeline import run_case
 from claimaudit.loader import load_bill_rows, load_case
 from claimaudit.overrides import apply_overrides, save_override, suggest_categories as _suggest
 from claimaudit.policy import CATEGORIES, load_policy
-from claimaudit.card import render_batch_card, render_card, render_escalation_card, render_estimate_card
+from claimaudit.card import (render_batch_card, render_card, render_escalation_card, render_escalation_picker,
+                             render_estimate_card)
 from claimaudit.report import render_markdown, write_audit_json
 
 mcp = MCPServer("claim-auditor", instructions="Health insurance claim audit tools. All money figures come from these tools.")
@@ -122,8 +124,9 @@ def _audited(d: Path) -> bool:
 @mcp.tool(annotations=READ)
 def batch_summary(case_ids: list[str]) -> dict:
     """Audit several cases deterministically and return one summary table plus a ready-made openui `card`
-    (paste it verbatim). Read-only apart from refreshing each case's audit.json; takes no action."""
-    rows = []
+    (paste it verbatim) and a one-line `headline` (claims, total underpaid, need documents, stopped; every number from the
+    engine). Read-only apart from refreshing each case's audit.json; takes no action."""
+    rows, results = [], []
     for cid in case_ids:
         d = _case_dir(cid)
         if not d:
@@ -131,13 +134,28 @@ def batch_summary(case_ids: list[str]) -> dict:
             continue
         res = _run(d)
         write_audit_json(d, res)
+        results.append((cid, res))
         s = res["summary"]
         rows.append({"case_id": cid, "status": res["status"], "action": res["recommended_action"],
                      "payable": s.get("payable", {}).get("value"), "paid": s.get("insurer_paid", {}).get("value"),
                      "shortfall": s.get("shortfall", {}).get("value"), "flags": [f["flag"] for f in res["flags"]],
                      "disputed_total": (res.get("rebuttal") or {}).get("disputed_total")})
     total = round(sum(r["shortfall"] for r in rows if r.get("shortfall") and r["shortfall"] > 1), 2)
-    return {"rows": rows, "total_recoverable": total, "card": render_batch_card(rows, total)}
+    c = portfolio.counts(results)
+    head = portfolio.headline(c)
+    return {"rows": rows, "total_recoverable": total, "counts": c, "headline": head, "card": render_batch_card(rows, total, head)}
+
+
+@mcp.tool(annotations=READ)
+def audit_row(case_id: str) -> dict:
+    """Batch sub-agents: audit one case and return its fixed-format `row` {case_id, status, recommended_action, payable,
+    insurer_paid, shortfall, disputed_total, flags} (numbers or null, all from the engine). Reply with that row only."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    res = _run(d)
+    write_audit_json(d, res)
+    return {"row": portfolio.row(case_id, res)}
 
 
 @mcp.tool(annotations=READ)
@@ -394,6 +412,8 @@ def verify_text(case_id: str, text: str, kind: str = "grievance") -> dict:
     if not d:
         return _bad(case_id)
     res, claim, pol = _context(d)
+    if kind == "complaint":  # the same figures the filing tools accept (they add the escalation, e.g. the amount in dispute)
+        res = {**res, "escalation": escalation.check_escalation(d, res)}
     return textcheck.check_text(text, res, kind, claim, pol)
 
 
@@ -476,6 +496,37 @@ def check_escalation(case_id: str) -> dict:
     return {**e, "card": render_escalation_card(case_id, e), "next_steps": guidance.ESCALATION, "_untrusted_notice": UNTRUSTED}
 
 
+@mcp.tool(annotations=READ)
+def list_open_grievances() -> dict:
+    """Every claim with a grievance in the outbox: the insurer's reply (no reply recorded counts as no reply), the
+    escalation status by the fixed rules (wait | bima_bharosa | ombudsman | late | resolved | not_maintainable |
+    nothing_to_escalate), the routes with rule and deadline, escalations already filed, and `due` (an eligible route
+    not filed yet). Read-only; takes no action."""
+    return {**escalation.open_grievances(_cases_dir(), _outbox_dir()), "_untrusted_notice": UNTRUSTED}
+
+
+@mcp.tool(annotations=READ)
+def escalation_picker() -> dict:
+    """When a human is in the session and 2 or more grievances are due: a ready-made openui `card` listing every due
+    case (amount in dispute, route, deadline) with buttons; the human's click comes back as the message
+    "Escalate only: <case ids>" (or "Escalate none"). Paste the card verbatim, then stop and wait. Read-only."""
+    og = escalation.open_grievances(_cases_dir(), _outbox_dir())
+    due = [_due_row(i) for i in og["items"] if i["due"]]
+    return {"as_of": og["as_of"], "due": due, "card": render_escalation_picker(due, og["as_of"]),
+            "next_steps": "Output the card exactly as given and stop. When the human answers \"Escalate only: <ids>\", file only "
+                          "those cases (each filing is still approval-gated). \"Escalate none\" means file nothing.",
+            "_untrusted_notice": UNTRUSTED}
+
+
+def _due_row(item: dict) -> dict:
+    """One due grievance for the picker: the route to file (Ombudsman first if both are open) and its deadline."""
+    key = {escalation.BB: "bima_bharosa", escalation.OMB: "ombudsman"}
+    open_routes = [r for r in item["routes"] if r["eligible"] and not item["filed"].get(key.get(r["name"], ""))]
+    r = next((x for x in open_routes if x["name"] == escalation.OMB), open_routes[0] if open_routes else None)
+    return {"case_id": item["case_id"], "reference": item["reference"], "amount_in_dispute": item["amount_in_dispute"],
+            "route": r["name"] if r else None, "deadline": r.get("deadline") if r else None, "age_days": item["age_days"]}
+
+
 def _escalate(case_id: str, route: str, kind: str, prefix: str, text: str) -> dict:
     d = _case_dir(case_id)
     if not d:
@@ -529,6 +580,72 @@ def estimate_out_of_pocket(case_id: str) -> dict:
     return {**slim, "card": render_estimate_card(case_id, e),
             "next_steps": "Output the card exactly as given, then 2-4 plain sentences on the main reasons the insurer would not pay in full "
                           "and the room tip (only figures from this result), then `Result: you would pay <you_pay> | Action: none`."}
+
+
+# ---------------------------------------------------------------- hypotheticals and general questions (read-only)
+def _safe(fn, *a) -> dict:
+    try:
+        return fn(*a)
+    except whatif.WhatIfError as e:
+        return {"error": str(e)}
+
+
+@mcp.tool(annotations=READ)
+def what_if(case_id: str, changes: dict) -> dict:
+    """HYPOTHETICAL "what if …" for a claim, e.g. "If the room was ₹3,000/day, what would I get?". Re-runs the same audit
+    engine IN MEMORY on a changed copy of the claim (same pipeline: insurer's letter amount, regulator-corrected policy,
+    co-pay, sub-limits, proportionate deduction) and returns actual vs what-if payable, co-pay, shortfall, `difference`
+    and per-row admissible amounts with reasons and clauses, plus a `plain` summary. `changes` (any of):
+    room_rent_per_day, room_days, icu_per_day, icu_days, policy_id, sum_insured, remove_rows [row numbers]; anything
+    else is refused. Quote its figures labelled "if …"; never compute one yourself. Writes nothing, takes no action, and
+    a what-if can never be used for a grievance or any letter (those use the real audit)."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    return _safe(whatif.what_if, d, changes)
+
+
+@mcp.tool(annotations=READ)
+def compare_policies(case_id: str, policy_ids: list[str] | None = None) -> dict:
+    """HYPOTHETICAL: the same claim under each policy (default: the claim's own first, then basic, plus, senior, trap and
+    every imported policy) — payable, co-pay, main deductions and difference vs the current policy, all engine figures;
+    a policy with unfair clauses is shown regulator-corrected with `payable_as_written`. `ranking_by_payable` orders them.
+    Use for "would another policy pay more?". Writes nothing, takes no action."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    return _safe(whatif.compare_policies, d, policy_ids)
+
+
+@mcp.tool(annotations=READ)
+def room_limits(policy_id: str | None = None, sum_insured: float | None = None, case_id: str | None = None) -> dict:
+    """"Which room should I pick?": a policy's room-rent and ICU limits per day in rupees (its cap x the sum insured, or
+    its fixed amount), whether proportionate deduction applies and to which bill categories, co-pay %, sub-limits, each
+    with its clause. Give sum_insured, or case_id to use that claim's sum insured, patient age and billed room rent per
+    day (policy_id defaults to the claim's policy). Quote only these figures. Takes no action."""
+    d = None
+    if case_id is not None:
+        d = _case_dir(case_id)
+        if not d:
+            return _bad(case_id)
+    return _safe(whatif.room_limits, policy_id, sum_insured, d)
+
+
+@mcp.tool(annotations=READ)
+def explain(topic: str, policy_id: str | None = None) -> dict:
+    """General insurance questions ("what is co-pay?", "what does proportionate deduction mean?", "how does the
+    Ombudsman work?"): a fixed, cited plain-English glossary entry (meaning, how BimaAudit checks it, regulator /
+    escalation sources) matched with synonyms; with policy_id, the matching clause(s) of that policy. On a miss it lists
+    the topics. Answer only from the result; state no figure or rule it does not contain. Takes no action."""
+    return _safe(glossary.explain, topic, policy_id)
+
+
+@mcp.tool(annotations=READ)
+def search_policy(policy_id: str, query: str) -> dict:
+    """Search one policy's own clauses (rule pack and, if available, its wording PDF text) by keywords and synonyms,
+    e.g. "room rent", "cataract", "pre-existing". Returns clause numbers and their text. Quote clauses exactly as given.
+    Takes no action."""
+    return _safe(glossary.search_policy, policy_id, query)
 
 
 def app():

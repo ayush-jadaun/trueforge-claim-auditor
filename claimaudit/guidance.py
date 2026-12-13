@@ -13,3 +13,16 @@ The letter must list, in up to three short parts, using only figures and rule id
 3. **Wrong reason**: each `WRONG_REASON`, `PROPORTIONATE_NOT_ALLOWED`, `BANNED_EXCLUSION`, `WRONG_REJECTION` or `UNCLEAR_REASON`: what the insurer said and why it is questionable (rule id).
 Then state payable, amount paid and shortfall. Say "possible grounds to question", never that the claim will succeed. In your final message say the challenge depends on the insurer or the Insurance Ombudsman accepting it; if the insurer refuses, the next step is the Insurance Ombudsman.
 """
+
+WHAT_IF = ("This is a HYPOTHETICAL (what-if), not an audit of the real bill. Quote only figures that appear in this result, each "
+           "labelled with its condition (\"If the room were ₹3,000 a day, the policy would allow …\"), and give the real audit "
+           "figure next to it (`actual`). Use `plain.summary` if it helps. Never present a what-if figure as what the insurer owes, "
+           "never put it in a grievance, email or complaint (the send tools only accept the real audit's figures), and take no "
+           "action because of it: no approval-gated tool call. For a different question call `what_if`, `compare_policies` or "
+           "`room_limits` again instead of working anything out yourself. End with `Result: what-if only | Action: none`.")
+
+KNOWLEDGE = ("General information from BimaAudit's glossary or the policy's own clauses. Answer in 2-5 plain sentences using "
+             "only this result: quote clause numbers and rule references exactly as given, and state no figure, percentage, "
+             "deadline or legal rule that is not in a tool result. Say \"possible grounds to question\", never promise an outcome, "
+             "and give no legal or medical advice. If the person asks about their own claim's money, call `audit_claim`; for "
+             "\"what if …\" call `what_if`. Take no action. End with `Result: information only | Action: none`.")
