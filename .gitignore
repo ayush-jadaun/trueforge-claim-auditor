@@ -16,3 +16,11 @@ cases/*/insurer_reply.json
 cases/edge-*/
 outbox-test/
 cases/*/settlement.extracted.*
+
+# local tooling and build output
+claimaudit.egg-info/
+.claude/
+video/*.log
+video/node_modules/
+ui/node_modules/
+ui/dist/
