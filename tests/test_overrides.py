@@ -42,7 +42,7 @@ def test_override_unblocks_pdf(make_case, monkeypatch, tmp_path):
     assert server.read_bill_pdf(cid)["problems"]
     assert "error" not in server.set_row_category(cid, 2, "other_medical")
     assert server.read_bill_pdf(cid)["problems"] == []
-    assert "error" not in server.save_extracted_bill(cid)
+    assert "error" not in server.save_extracted_bill(cid, 2, 3500)
     assert run_case(d)["summary"]["payable"]["value"] == 3500.0
 
 
@@ -74,3 +74,46 @@ def test_more_than_three_unknown_rows_are_never_asked_about(make_case, monkeypat
     monkeypatch.setenv("CASES_DIR", str(d.parent))
     out = server.suggest_categories(d.name)
     assert "error" in out and "at most 3" in out["error"] and len(out["rows"]) == 4
+
+
+def test_two_rows_set_at_the_same_time_both_survive(make_case, monkeypatch, tmp_path):
+    """Judge 4: the agent set two unknown rows in one step (parallel tool calls). The read-modify-write raced, one choice
+    was lost and a {"row": null} entry was written, so the run stopped with BAD_OVERRIDE. Hammer it from threads."""
+    import threading
+    rows = [{"description": "Pharmacy", "amount": 3000}, {"description": "Misc hospital service", "amount": 500},
+            {"description": "Zorvex cryo wrap", "amount": 700}, {"description": "Qelta band session", "amount": 300}]
+    d = make_case(rows, policy_id="plus", room_days=0, insurer_settled_amount=4500)
+    cid = _env(d, monkeypatch, tmp_path)
+    for attempt in range(25):
+        (d / "overrides.json").unlink(missing_ok=True)
+        start, outs = threading.Barrier(3), []
+        def pick(row):
+            start.wait()
+            outs.append(server.set_row_category(cid, row, "other_medical"))
+        ts = [threading.Thread(target=pick, args=(r,)) for r in (2, 3, 4)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        assert all("error" not in o for o in outs), outs
+        saved = json.loads((d / "overrides.json").read_text(encoding="utf-8"))
+        assert sorted(o["row"] for o in saved) == [2, 3, 4], (attempt, saved)
+    res = run_case(d)
+    assert res["status"] == "ok" and res["summary"]["payable"]["value"] == 4500.0
+
+
+def test_a_damaged_overrides_file_is_not_copied_forward(make_case, monkeypatch, tmp_path):
+    d = make_case(ROWS, **CLAIM)
+    cid = _env(d, monkeypatch, tmp_path)
+    (d / "overrides.json").write_text('[{"row": 2, "categ', encoding="utf-8")  # half-written by an old version
+    assert "error" not in server.set_row_category(cid, 2, "other_medical")
+    assert json.loads((d / "overrides.json").read_text(encoding="utf-8"))[0]["row"] == 2
+    assert run_case(d)["status"] == "ok"
+    assert not list(d.glob(".overrides.json.*.tmp"))
+
+
+def test_bill_text_is_shown_as_plain_text_in_the_report(make_case):
+    """Untrusted bill text must not become HTML, a link or an image in the markdown report (judge finding, low)."""
+    rows = [{"description": "Pharmacy <script>alert(1)</script> [win](http://evil.example) ![x](https://evil.example/a.png)",
+             "amount": 3000}]
+    md = render_markdown(run_case(make_case(rows, **CLAIM)))
+    assert "<script>" not in md and "](http" not in md and "http://" not in md and "https://" not in md
+    assert "&lt;script&gt;" in md and "evil.example" in md  # still visible, as text

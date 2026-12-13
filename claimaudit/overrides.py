@@ -3,7 +3,10 @@
 Only rows that are UNCATEGORISED may be overridden, so an override can never move a categorised row out of a cap.
 """
 import json
+import os
 import re
+import tempfile
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -44,10 +47,29 @@ def apply_overrides(rows: list[dict], case_dir, errors: list) -> None:
         errors[:] = [e for e in errors if not (e["flag"] == "UNCATEGORISED" and e.get("row") == n)]
 
 
+_SAVE_LOCK = threading.Lock()  # the MCP server runs tool calls in worker threads: two set_row_category calls can overlap
+
+
+def write_json_atomic(path: Path, data) -> None:
+    """Write to a temp file in the same folder, then rename over the target: a reader never sees a half-written file."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
 def save_override(case_dir, row: int, category: str) -> None:
-    data = [o for o in load_overrides(case_dir) if isinstance(o, dict) and o.get("row") != row]
-    data.append({"row": row, "category": category, "set_by": "human", "at": datetime.now().isoformat(timespec="seconds")})
-    (Path(case_dir) / OVERRIDES).write_text(json.dumps(data, indent=2), encoding="utf-8")
+    """Read-modify-write under one lock, written atomically, so two rows set in the same agent step (parallel tool calls)
+    both survive. Only well-formed entries are carried over: a damaged file is never copied forward."""
+    with _SAVE_LOCK:
+        data = [o for o in load_overrides(case_dir)
+                if isinstance(o, dict) and type(o.get("row")) is int and o.get("category") in CATEGORIES and o.get("row") != row]
+        data.append({"row": row, "category": category, "set_by": "human", "at": datetime.now().isoformat(timespec="seconds")})
+        write_json_atomic(Path(case_dir) / OVERRIDES, data)
 
 
 def _words(s: str) -> set[str]:
