@@ -1,0 +1,266 @@
+# Plain-English glossary for explain(topic) (claimaudit/glossary.py). Deterministic and model-free.
+# Each entry: title, aliases (synonyms for fuzzy matching), plain (what it means), checks (how BimaAudit handles it),
+# policy_fields (which clauses of a policy rule pack to attach), regulator_rules (ids in regulator_rules.yaml),
+# escalation_rules (names of citation constants in claimaudit/escalation.py), keywords (extra search_policy terms).
+# Only cite what already exists in this repository; anything else stays generic and uncited. Not legal advice.
+topics:
+  copayment:
+    title: Co-payment (co-pay)
+    aliases: [co-pay, copay, co pay, co-payment, copayment, co payment, my share, percentage i pay]
+    plain: >-
+      A co-payment is the share of every admissible claim that you pay yourself, written as a percentage. Some
+      policies apply it to every claim, others only above a certain age.
+    checks: >-
+      After the room-rent cap, proportionate deduction, non-payable items and any sub-limit, the audit takes the
+      policy's co-pay percentage for the patient's age at admission and deducts it from what remains.
+    policy_fields: [copay]
+    keywords: [co-pay, co-payment, copayment, bear]
+  room_rent_cap:
+    title: Room-rent limit (room-rent cap)
+    aliases: [room rent, room rent limit, room rent cap, room limit, room capping, room cap, eligible room, room category,
+              which room, room choice, single private room, accommodation limit]
+    plain: >-
+      Many policies pay room rent only up to a daily limit, either a fixed rupee amount or a percentage of the sum
+      insured. If your room costs more, the extra is not paid, and other charges can be cut in proportion too
+      (see proportionate deduction).
+    checks: >-
+      The audit divides the payable room-rent rows by the room days on the claim and compares that with the
+      policy's daily limit. room_limits gives the limit in rupees for a sum insured; what_if shows what a cheaper room
+      would have changed.
+    policy_fields: [room_cap, proportionate_clause]
+    keywords: [room, accommodation, rent, boarding]
+  icu_limit:
+    title: ICU limit
+    aliases: [icu, icu limit, icu cap, icu charges, intensive care, intensive care unit, iccu]
+    plain: >-
+      Some policies limit ICU charges to a daily amount, separate from the room-rent limit.
+    checks: >-
+      The audit compares ICU charges per ICU day with the policy's ICU limit. ICU charges are never cut in
+      proportion to a room-rent excess; a policy clause that does so is flagged as conflicting with a regulator rule.
+    policy_fields: [icu_cap]
+    regulator_rules: [REG-NO-PROP-ICU]
+    keywords: [icu, intensive]
+  proportionate_deduction:
+    title: Proportionate deduction
+    aliases: [proportionate, proportional deduction, proportionate cut, associated medical expenses, same proportion,
+              ratio deduction, room rent proportion]
+    plain: >-
+      If your room costs more than the policy's room-rent limit, many policies also pay the "associated medical
+      expenses" (nursing, doctor's and surgeon's fees, operation theatre and other medical charges) in the same
+      proportion as the eligible room rent bears to the actual room rent. Medicines, consumables, implants and
+      diagnostics may not be cut this way, and neither may ICU charges.
+    checks: >-
+      When the room is above the limit, the audit pays nursing, doctor, surgeon, operation theatre and other medical
+      rows at limit / actual room rent per day, and never cuts pharmacy, consumables, implants, diagnostics or ICU in
+      proportion. An insurer letter that does is flagged.
+    policy_fields: [proportionate_clause, room_cap]
+    regulator_rules: [REG-NO-PROP-NON-AME, REG-NO-PROP-ICU]
+    keywords: [proportion, associated medical expenses]
+  non_payable_items:
+    title: Non-payable items (IRDAI List I)
+    aliases: [non payable, non-payable, nonpayable, list i, list 1, irdai list, non medical items, non-medical,
+              toiletries, admission kit, items not covered, consumables not paid]
+    plain: >-
+      Some items on a hospital bill are not paid by health insurance: non-medical items such as admission kits,
+      toiletries and attendant food. They are listed in List I of the IRDAI guidelines (non-medical / non-payable items).
+    checks: >-
+      Bill rows are put into categories by a fixed keyword table; rows in the non-payable category are not paid,
+      citing the policy's non-payable clause.
+    policy_fields: [non_payable_clause]
+    keywords: [non-payable, list i, non-medical, excluded]
+  sub_limit:
+    title: Sub-limit
+    aliases: [sublimit, sub limit, procedure limit, treatment limit, cataract limit, capping on treatment, disease-wise limit]
+    plain: >-
+      A sub-limit is a maximum the policy pays for a particular treatment (for example cataract surgery), even if
+      the sum insured is higher.
+    checks: >-
+      The audit applies the policy's sub-limit for the claim's procedure after the line-by-line deductions and
+      before co-pay.
+    policy_fields: [sub_limits]
+    keywords: [limited to, sub-limit, cataract, hernia, knee]
+  waiting_periods:
+    title: Waiting periods (initial, specific)
+    aliases: [waiting period, waiting, initial waiting, initial waiting period, 30 day waiting, 30 days waiting,
+              first 30 days, specific waiting, specific disease waiting, cooling period, waiting time]
+    plain: >-
+      A waiting period is a time after your cover starts during which some claims are not paid: an initial waiting
+      period for illness, a longer one for pre-existing diseases, and specific ones for listed procedures such as
+      cataract or hernia. Every policy BimaAudit has rules for has a 30-day initial waiting period.
+    checks: >-
+      The audit compares the admission date with the policy start date and the policy's waiting periods; a claim
+      inside a waiting period is not payable. A waiting period longer than the regulator allows is flagged and the
+      audit also shows the regulator-corrected amount.
+    policy_fields: [waiting]
+    regulator_rules: [REG-SPECIFIC-36]
+    keywords: [waiting, first, commencement, continuous coverage, months]
+  pre_existing_disease:
+    title: Pre-existing disease (PED) waiting period
+    aliases: [ped, pre-existing, pre existing, preexisting, pre-existing disease, pre existing condition, existing illness,
+              moratorium, non-disclosure]
+    plain: >-
+      A pre-existing disease is a condition you had before the policy started. Policies make you wait a number of
+      months of continuous cover before claims for it are paid.
+    checks: >-
+      If the claim is marked pre-existing, the audit checks the admission date against the policy's PED waiting
+      period. A PED waiting period above the regulator limit is flagged as a clause you can question.
+    policy_fields: [waiting]
+    regulator_rules: [REG-PED-36, REG-MORATORIUM-60]
+    keywords: [pre-existing, continuous coverage]
+  permanent_exclusions:
+    title: Permanent exclusions
+    aliases: [exclusion, exclusions, excluded, excluded condition, permanent exclusion, not covered disease,
+              mental illness, modern treatment, ayush]
+    plain: >-
+      An exclusion is a condition or treatment the policy never pays for. Some conditions and treatments may not be
+      excluded under regulator rules.
+    checks: >-
+      If the claim's diagnosis is on the policy's exclusion list, the audit pays nothing for it, unless the
+      exclusion breaks a regulator rule, in which case it is flagged and the regulator-corrected amount is shown.
+    policy_fields: [exclusions_clause]
+    regulator_rules: [REG-CANNOT-EXCLUDE, REG-MODERN-TREATMENT, REG-AYUSH]
+    keywords: [exclusion, excluded]
+  sum_insured:
+    title: Sum insured
+    aliases: [si, sum insured, cover amount, coverage amount, sum assured, insured amount, remaining sum insured,
+              balance sum insured, coverage limit, policy limit]
+    plain: >-
+      The sum insured is the most the policy pays in a policy year. What is left after earlier claims that year is
+      the remaining sum insured. Room-rent and ICU limits are often a percentage of it.
+    checks: >-
+      The audit caps the payable amount at the claim's remaining sum insured, and works out percentage room and ICU
+      limits from the sum insured.
+    policy_fields: [room_cap, icu_cap]
+    keywords: [sum insured]
+  pre_post_hospitalisation:
+    title: Pre- and post-hospitalisation cover
+    aliases: [pre hospitalisation, pre-hospitalisation, pre hospitalization, post hospitalisation, post-hospitalisation,
+              post hospitalization, before admission, after discharge, covered window, follow-up expenses]
+    plain: >-
+      Policies cover medical expenses for a set number of days before admission and after discharge (tests,
+      medicines, follow-up visits), as well as the hospital stay itself.
+    checks: >-
+      Bill rows dated outside the policy's window around the stay are not paid, citing the window clause.
+    policy_fields: [window]
+    keywords: [pre-hospitalisation, post-hospitalisation, before, after discharge]
+  required_documents:
+    title: Claim documents
+    aliases: [documents, claim documents, required documents, missing documents, claim form, discharge summary,
+              paperwork, document list]
+    plain: >-
+      To claim reimbursement you send the insurer the documents the policy lists, such as the claim form,
+      discharge summary, final bill and payment receipt.
+    checks: >-
+      The audit compares the documents submitted with the policy's list. If any are missing it recommends asking
+      the hospital for them before any grievance.
+    policy_fields: [required_documents]
+    keywords: [documents, claim form, discharge summary]
+  reimbursement_vs_cashless:
+    title: Reimbursement and cashless claims
+    aliases: [reimbursement, cashless, cashless claim, reimbursement claim, network hospital, tpa, third party administrator,
+              pre-authorisation, pre authorization]
+    plain: >-
+      In a cashless claim the insurer (often through a third party administrator) settles the bill with the hospital
+      directly. In a reimbursement claim you pay the hospital and then claim the money back from the insurer.
+    checks: >-
+      BimaAudit audits reimbursement claims: it checks the bill you paid against the policy and compares the result
+      with what the insurer reimbursed.
+    keywords: [reimbursement]
+  settlement_letter:
+    title: Settlement letter
+    aliases: [settlement, settlement letter, claim settlement, settlement advice, deduction letter, rejection letter,
+              insurer letter, discharge voucher, reason code]
+    plain: >-
+      The settlement letter is the insurer's statement of what it paid for each bill item, what it deducted and why.
+    checks: >-
+      If the case has the insurer's letter, the audit compares it line by line with what the policy allows and
+      checks each reason the insurer gave. A rejection can be questioned if the insurer's Claims Review Committee
+      did not approve it.
+    regulator_rules: [REG-CRC]
+    keywords: []
+  payable_and_shortfall:
+    title: Payable amount and shortfall
+    aliases: [payable, shortfall, underpaid, underpayment, overpaid, what i should get, amount owed, claim amount]
+    plain: >-
+      The payable amount is what the policy allows for the claim after all its rules. The shortfall is the payable
+      amount minus what the insurer actually paid.
+    checks: >-
+      audit_claim works out both from the bill, the policy and the insurer's payment, citing every bill row and
+      clause. A shortfall leads to a grievance draft that you approve before anything is sent.
+    keywords: []
+  policy_rule_conflict:
+    title: Unfair policy clauses (regulator-corrected amount)
+    aliases: [unfair clause, policy rule conflict, regulator corrected, regulator-corrected, as written, illegal clause,
+              clause against irdai rules, scan policy, before you buy]
+    plain: >-
+      A policy clause can be stricter than the regulator's rules allow, for example a waiting period that is too
+      long. Such a clause can be questioned.
+    checks: >-
+      The audit checks every policy against the regulator rules in its rule list. When a clause conflicts, it shows
+      the amount under the policy as written and the regulator-corrected amount; challenging the difference depends
+      on the insurer or the Insurance Ombudsman accepting it.
+    regulator_rules: [REG-PED-36, REG-SPECIFIC-36, REG-NO-PROP-ICU, REG-CANNOT-EXCLUDE]
+    keywords: []
+  grievance:
+    title: Grievance to the insurer
+    aliases: [grievance, complaint to insurer, grievance redressal, gro, grievance officer, 14 day rule, 14 days,
+              how to complain, dispute]
+    plain: >-
+      A grievance is a written complaint to your insurer asking it to correct a claim decision. It is the first step
+      before going to IRDAI's Bima Bharosa portal or the Insurance Ombudsman.
+    checks: >-
+      When the audit finds a shortfall, BimaAudit drafts a grievance using only audit figures; you approve it before
+      it is sent. After the insurer replies, check_escalation applies the fixed escalation rules.
+    escalation_rules: [IRDAI]
+    keywords: []
+  bima_bharosa:
+    title: IRDAI Bima Bharosa
+    aliases: [bima bharosa, bimabharosa, igms, irdai portal, irdai complaint, complain to irdai, regulator complaint]
+    plain: >-
+      Bima Bharosa is IRDAI's online grievance portal (bimabharosa.irdai.gov.in). If the insurer does not resolve your
+      grievance in time, or you are not satisfied with its reply, you can register a complaint there.
+    checks: >-
+      check_escalation decides by fixed rules whether Bima Bharosa is open to you yet; filing is approval-gated.
+    escalation_rules: [IRDAI]
+    keywords: []
+  insurance_ombudsman:
+    title: Insurance Ombudsman
+    aliases: [ombudsman, insurance ombudsman, ombudsman complaint, rule 14, annexure vi-a, 50 lakh, condone delay]
+    plain: >-
+      The Insurance Ombudsman is an independent forum for complaints against insurers. You
+      can complain once the insurer rejects your grievance, does not reply within one month, or replies
+      unsatisfactorily, generally within one year; not if the same matter is pending before a court, consumer
+      commission or arbitrator.
+    checks: >-
+      check_escalation applies the Ombudsman Rules to your grievance dates and amount in dispute and gives the
+      deadline; a complaint is drafted under the Annexure VI-A headings and filed only after you approve it.
+    escalation_rules: [R14_3, R14_4, R14_5, R17_3]
+    keywords: []
+  claims_review_committee:
+    title: Claims Review Committee
+    aliases: [crc, claims review committee, claim rejection approval, rejected claim, rejection]
+    plain: >-
+      Under the regulator rules BimaAudit checks, no claim may be rejected without the approval of the insurer's
+      Claims Review Committee.
+    checks: >-
+      When an insurer letter rejects a claim, the audit notes that you can ask the insurer to confirm the committee
+      approved it (information only; it does not change any amount).
+    regulator_rules: [REG-CRC]
+    keywords: []
+  deductible:
+    title: Deductible
+    aliases: [deductible, excess, aggregate deductible, voluntary deductible]
+    plain: >-
+      A deductible is an amount you pay yourself before the policy starts paying. It is different from a co-payment,
+      which is a percentage of each claim.
+    checks: >-
+      None of the policy rule packs BimaAudit uses has a deductible, so the audit does not apply one.
+    keywords: [deductible]
+  duplicate_charges:
+    title: Duplicate charges
+    aliases: [duplicate, duplicate billing, billed twice, double charge, same item twice]
+    plain: >-
+      A duplicate charge is the same item billed twice on the hospital bill.
+    checks: >-
+      A bill row with the same date, description and amount as an earlier row is treated as a duplicate and not paid.
+    keywords: []
