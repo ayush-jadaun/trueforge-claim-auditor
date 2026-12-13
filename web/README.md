@@ -1,13 +1,13 @@
-# BimaAudit web app (`ui/`)
+# BimaAudit web app (`web/`)
 
 React 19 + Vite front end for the claim auditor. It talks to the launcher (`claimaudit/server.py`, port 8765) for claims, audits and runs, and to TrueForge (port 8790) for chat sessions, approvals and schedules.
 
 ## Run
 
 ```bash
-cd ui
+cd web
 npm install
-npm run dev        # http://localhost:5173
+npm run dev        # http://localhost:3000
 npm run build      # production build in dist/
 npm run preview    # serves dist/ on :4173 with the same proxy
 npm test           # vitest: format helpers + TrueForge adapter
@@ -24,7 +24,7 @@ The Vite dev/preview server proxies:
 | `/api` | `http://127.0.0.1:8765`   | `LAUNCHER_URL`   |
 | `/tf`  | `http://localhost:8790` (prefix stripped) | `TRUEFORGE_URL` |
 
-The launcher's POST origin check must allow `http://localhost:5173` (and `:4173` for preview).
+The launcher's POST origin check must allow `http://localhost:3000` (and `:4173` for preview).
 
 ## Query flags (kept for the browser tab)
 

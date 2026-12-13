@@ -22,5 +22,5 @@ claimaudit.egg-info/
 .claude/
 video/*.log
 video/node_modules/
-ui/node_modules/
-ui/dist/
+web/node_modules/
+web/dist/

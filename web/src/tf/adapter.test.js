@@ -116,10 +116,10 @@ describe("SDK wire format (spike, against a fake fetch)", () => {
 
   it("sends user.tool_approval (allow) to /tf/api/v1/sessions/{sid}/turns/{tid}/events in snake_case", async () => {
     const { f, calls } = fakeFetch([{ data: [] }]);
-    const sdk = createSdkImpl({ baseUrl: "http://localhost:5173/tf", fetch: f });
+    const sdk = createSdkImpl({ baseUrl: "http://localhost:3000/tf", fetch: f });
     await sdk.approve({ session_id: "ses_1", turn_id: "turn_1", thread_id: "main", tool_call_id: "call_9" });
     expect(calls[0].method).toBe("POST");
-    expect(calls[0].url).toBe("http://localhost:5173/tf/api/v1/sessions/ses_1/turns/turn_1/events");
+    expect(calls[0].url).toBe("http://localhost:3000/tf/api/v1/sessions/ses_1/turns/turn_1/events");
     expect(calls[0].body).toEqual({ events: [{ type: "user.tool_approval", thread_id: "main", tool_call_id: "call_9", approval: { status: "allow" } }] });
   });
 

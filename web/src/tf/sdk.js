@@ -40,7 +40,7 @@ async function all(pagePromise, max = 1000) {
 }
 
 export function createSdkImpl({ baseUrl, fetch: fetchImpl, token } = {}) {
-  const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:5173";
+  const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
   const client = new TrueForge({
     baseUrl: baseUrl || `${origin}/tf`,
     token: token || undefined,

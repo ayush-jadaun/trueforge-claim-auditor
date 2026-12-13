@@ -12,7 +12,7 @@ const proxy = {
 
 export default defineConfig({
   plugins: [react()],
-  server: { port: 5173, strictPort: true, proxy },
+  server: { port: 3000, strictPort: true, proxy },
   build: { chunkSizeWarningLimit: 900 },
   preview: { port: 4173, strictPort: true, proxy },
   test: { environment: "node", include: ["src/**/*.test.{js,jsx}"] },
