@@ -14,6 +14,14 @@ The letter must list, in up to three short parts, using only figures and rule id
 Then state payable, amount paid and shortfall. Say "possible grounds to question", never that the claim will succeed. In your final message say the challenge depends on the insurer or the Insurance Ombudsman accepting it; if the insurer refuses, the next step is the Insurance Ombudsman.
 """
 
+ACCIDENT_CHECK = ("The claim is inside the policy's initial waiting period, which zeroes it - unless the admission was "
+                  "caused by an accident (IRDAI standard exclusion Excl03: accidents are covered from day 1). claim.json does "
+                  "not say. Before you show the result, call `ask_user_question` once: question `Was the admission for claim "
+                  "<case_id> caused by an accident (for example a road accident, fall or injury)?`, options `Yes - it was an "
+                  "accident`, `No - it was an illness`. If Yes: call `mark_accident(case_id)` (approval-gated), then `audit_claim` "
+                  "again and continue with the new result. If No or anything else: continue with this result, and say the "
+                  "waiting period applies because it was not an accident.")
+
 WHAT_IF = ("This is a HYPOTHETICAL (what-if), not an audit of the real bill. Quote only figures that appear in this result, each "
            "labelled with its condition (\"If the room were ₹3,000 a day, the policy would allow …\"), and give the real audit "
            "figure next to it (`actual`). Use `plain.summary` if it helps. Never present a what-if figure as what the insurer owes, "

@@ -58,10 +58,18 @@ def _validate(case: dict, policy: dict | None) -> list[dict]:
     return flags
 
 
+ACCIDENT_RULE = "IRDAI standard exclusion Excl03: the initial waiting period does not apply to claims arising from an accident"
+
+
+def in_initial_wait(claim: dict, policy: dict) -> bool:
+    return claim["admission_date"] < claim["policy_start_date"] + timedelta(days=policy["waiting"]["initial_days"])
+
+
 def _waiting(claim: dict, policy: dict) -> str | None:
     w, start, adm = policy["waiting"], claim["policy_start_date"], claim["admission_date"]
-    if adm < start + timedelta(days=w["initial_days"]):
-        return f"admitted {(adm - start).days} days after policy start (initial waiting {w['initial_days']} days)"
+    if adm < start + timedelta(days=w["initial_days"]) and claim.get("is_accident") is not True:
+        return (f"admitted {(adm - start).days} days after policy start (initial waiting {w['initial_days']} days); "
+                f"this wait does not apply to an admission caused by an accident ({ACCIDENT_RULE})")
     if claim.get("is_pre_existing") and adm < add_months(start, w["ped_months"]):
         return f"pre-existing condition within {w['ped_months']}-month waiting period"
     months = w["specific"].get(claim.get("procedure"))
@@ -99,6 +107,11 @@ def audit(case: dict, policy: dict | None) -> dict:
     lo = claim["admission_date"] - timedelta(days=policy["window"]["pre_days"])
     hi = claim["discharge_date"] + timedelta(days=policy["window"]["post_days"])
     waiting = _waiting(claim, policy)
+    initial = in_initial_wait(claim, policy)
+    if initial and claim.get("is_accident") is True:
+        flags.append(_flag("ACCIDENT_EXCEPTION", f"admitted {(claim['admission_date'] - claim['policy_start_date']).days} days after "
+                           f"policy start, inside the {policy['waiting']['initial_days']}-day initial wait, but caused by an accident: "
+                           f"{ACCIDENT_RULE}", claim.get("accident_source") or "claim.json:is_accident"))
     if waiting:
         flags.append(_flag("WAITING_PERIOD", waiting, policy["waiting"]["clause"]))
     elif claim.get("diagnosis") in (policy.get("excluded_conditions") or []):
@@ -119,7 +132,7 @@ def audit(case: dict, policy: dict | None) -> dict:
             flags.append(_flag("OUT_OF_WINDOW", f"row {r['row']} dated {r['date']} outside {lo}..{hi}", r["source"]))
         elif waiting:
             seen[key] = r["row"]
-            excluded = flags and flags[0]["flag"] == "EXCLUDED_CONDITION"
+            excluded = any(f["flag"] == "EXCLUDED_CONDITION" for f in flags)
             line.update(admissible=0.0, reason="condition excluded by the policy" if excluded else "claim within waiting period",
                         clause=policy.get("exclusions_clause", "") if excluded else policy["waiting"]["clause"])
         elif r["category"] == "non_payable":
@@ -134,23 +147,29 @@ def audit(case: dict, policy: dict | None) -> dict:
     room_ratio, room_cap, room_actual = _cap_ratio(counted, "room_rent", policy.get("room_cap"), si, claim["room_days"])
     icu_ratio, icu_cap, icu_actual = _cap_ratio(counted, "icu_rent", policy.get("icu_cap"), si, claim["icu_days"])
     by_row = {l["row"]: l for l in lines}
+    # REG-NO-PROP-UNIFORM: a hospital that bills every room category at the same rates gives no reason to scale the other
+    # charges down; the room rent itself is still capped
+    prop_ratio = 1.0 if claim.get("hospital_uniform_tariff") else room_ratio
+    if room_ratio < 1 and claim.get("hospital_uniform_tariff"):
+        flags.append(_flag("NO_PROPORTIONATE_UNIFORM_TARIFF", "the hospital does not bill by room category, so only the room rent is "
+                           "capped; no proportionate deduction on the other charges (REG-NO-PROP-UNIFORM)", "claim.json:hospital_uniform_tariff"))
     for r in counted:
         l = by_row[r["row"]]
         if r["category"] == "room_rent" and room_ratio < 1:
             l.update(admissible=_r(r["amount"] * room_ratio), clause=policy["room_cap"]["clause"],
                      reason=f"room rent {room_actual:,.2f}/day capped at {room_cap:,.2f}/day ({claim['room_days']:g} days)")
-        elif r["category"] == "icu_rent" and (icu_ratio < 1 or (policy.get("proportionate_includes_icu") and room_ratio < 1)):
+        elif r["category"] == "icu_rent" and (icu_ratio < 1 or (policy.get("proportionate_includes_icu") and prop_ratio < 1)):
             why, clause, amt = [], [], r["amount"]
             if icu_ratio < 1:
                 amt *= icu_ratio
                 why.append(f"ICU {icu_actual:,.2f}/day capped at {icu_cap:,.2f}/day ({claim['icu_days']:g} days)")
                 clause.append(policy["icu_cap"]["clause"])
-            if policy.get("proportionate_includes_icu") and room_ratio < 1:  # unfair clause (trap policy), REG-NO-PROP-ICU
+            if policy.get("proportionate_includes_icu") and prop_ratio < 1:  # unfair clause (trap policy), REG-NO-PROP-ICU
                 amt *= room_ratio
                 why.append(f"proportionate deduction on ICU: paid at {room_cap:,.2f}/{room_actual:,.2f} = {room_ratio:.4f}")
                 clause.append(policy["proportionate_clause"])
             l.update(admissible=_r(amt), reason="; ".join(why), clause="; ".join(clause))
-        elif r["category"] in PROPORTIONATE and room_ratio < 1:
+        elif r["category"] in PROPORTIONATE and prop_ratio < 1:
             l.update(admissible=_r(r["amount"] * room_ratio), clause=policy["proportionate_clause"],
                      reason=f"proportionate deduction: paid at {room_cap:,.2f}/{room_actual:,.2f} = {room_ratio:.4f} of billed")
     for l in lines:
@@ -198,5 +217,8 @@ def audit(case: dict, policy: dict | None) -> dict:
         action = "grievance"
     else:
         action = "none"
-    return {"status": "ok", "case": claim.get("claim_id"), "policy": policy["name"], "flags": flags, "lines": lines,
-            "summary": summary, "missing_documents": missing, "recommended_action": action}
+    out = {"status": "ok", "case": claim.get("claim_id"), "policy": policy["name"], "flags": flags, "lines": lines,
+           "summary": summary, "missing_documents": missing, "recommended_action": action}
+    if initial and claim.get("is_accident") is None:  # only the initial wait zeroed it and nobody has said whether it was an accident
+        out["ask_accident"] = True
+    return out
