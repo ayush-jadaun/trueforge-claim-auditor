@@ -8,7 +8,7 @@ The live run on the judges' inputs is worth 20 points, so **start the agent on t
 1. Open terminal 1 and run `python -m claimaudit.server`. Open terminal 2 and start TrueForge with the allow-list setting (see the README).
 2. Run `python scripts/demo_setup.py --ping`. It must print **GO** (see `docs/dry-run.md`).
 3. Browser tabs:
-   - **Tab A:** the page, http://localhost:3000 (start runs here; it shows the model chain and switches model by itself), or TrueForge → Agents → claim-auditor → Try.
+   - **Tab A:** the app, http://localhost:3000 (start runs here; it shows the model chain and switches model by itself), or TrueForge → Agents → claim-auditor → Try.
    - **Tab B:** a finished `c19` session (insurer-letter rebuttal).
    - **Tab C:** a finished escalation session.
    - **Tab D:** a finished estimate session.

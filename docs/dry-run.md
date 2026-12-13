@@ -7,7 +7,7 @@ The live run is 20 points, and a setup failure of our own caps it at 7. Do this 
 ```bash
 python -m claimaudit.server                 # MCP tools :8000 (needs the connector's secret header) + launcher API :8765
 OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1","<model host>"]' npx -y @truefoundry/trueforge@0.188.0
-npm --prefix web run dev                    # the page on http://localhost:3000
+npm --prefix web run dev                    # the app on http://localhost:3000
 ```
 
 **Model host in the allow-list.** On NAT64 / IPv6-only networks (seen on our own Wi-Fi), TrueForge's SSRF guard blocks the model provider (`Outbound URL blocked for host ...`; feedback #16). Put the model's host in the list, e.g. `<resource>.services.ai.azure.com` for Azure AI Foundry. It does no harm on other networks, so always include it.
