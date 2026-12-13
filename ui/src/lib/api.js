@@ -1,0 +1,91 @@
+// Launcher API client (section 3 of the plan). With ?mock=1 every call is answered from src/dev/fixtures.js.
+
+export class ApiError extends Error {
+  constructor(message, status, body) {
+    super(message);
+    this.status = status;
+    this.body = body;
+  }
+}
+
+function flag(name, values) {
+  if (typeof window === "undefined") return null;
+  const q = new URLSearchParams(window.location.search).get(name);
+  const key = `bimaaudit.${name}`;
+  try {
+    if (q !== null) {
+      if (values.includes(q)) sessionStorage.setItem(key, q);
+      else sessionStorage.removeItem(key);
+    }
+    return sessionStorage.getItem(key);
+  } catch {
+    return values.includes(q) ? q : null;
+  }
+}
+
+export const isMock = () => flag("mock", ["1"]) === "1";
+export const forcedTf = () => flag("tf", ["launcher", "sdk"]);
+
+import { mockApi } from "../dev/fixtures.js";
+
+async function request(method, path, body) {
+  if (isMock()) {
+    return mockApi(method, path, body);
+  }
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch (e) {
+    throw new ApiError("Can't reach the launcher", 0, null);
+  }
+  let data = null;
+  const text = await res.text();
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  if (!res.ok) {
+    // Vite answers 500/502/504 itself when the launcher is down.
+    const down = res.status >= 500 && !data;
+    throw new ApiError(down ? "Can't reach the launcher" : (data && data.error) || `HTTP ${res.status}`, down ? 0 : res.status, data);
+  }
+  return data;
+}
+
+const enc = encodeURIComponent;
+
+export const api = {
+  health: () => request("GET", "/api/health"),
+  config: () => request("GET", "/api/config"),
+  cases: () => request("GET", "/api/cases"),
+  runs: () => request("GET", "/api/runs"),
+  run: (id) => request("GET", `/api/runs/${enc(id)}`),
+  startRun: (case_id, instruction) => request("POST", "/api/runs", { case_id, instruction }),
+  retryRun: (id) => request("POST", `/api/runs/${enc(id)}/retry`, {}),
+  result: (caseId) => request("GET", `/api/result/${enc(caseId)}`),
+  overview: () => request("GET", "/api/overview"),
+  portfolio: () => request("GET", "/api/portfolio"),
+  fanout: () => request("GET", "/api/fanout"),
+  claims: () => request("GET", "/api/claims"),
+  grievances: () => request("GET", "/api/grievances"),
+  insurerReply: (caseId, body) => request("POST", `/api/cases/${enc(caseId)}/insurer-reply`, body),
+  verify: (case_id, text, kind) => request("POST", "/api/verify", { case_id, text, kind }),
+  policy: (id) => request("GET", `/api/policy/${enc(id)}`),
+  approvals: () => request("GET", "/api/approvals"),
+  // TrueForge fallbacks (3.8), used by the launcher adapter in src/tf/launcher.js
+  sessions: (limit = 20) => request("GET", `/api/sessions?limit=${limit}`),
+  sessionPending: (sid) => request("GET", `/api/sessions/${enc(sid)}/pending`),
+  sessionApproval: (sid, body) => request("POST", `/api/sessions/${enc(sid)}/approval`, body),
+  sessionAnswer: (sid, body) => request("POST", `/api/sessions/${enc(sid)}/answer`, body),
+  sessionMessage: (sid, text) => request("POST", `/api/sessions/${enc(sid)}/messages`, { text }),
+  schedules: () => request("GET", "/api/schedules"),
+  scheduleRun: (name) => request("POST", `/api/schedules/${enc(name)}/run`, {}),
+  scheduleRuns: (name) => request("GET", `/api/schedules/${enc(name)}/runs`),
+};
+
+export const MAX_MESSAGE = 300;

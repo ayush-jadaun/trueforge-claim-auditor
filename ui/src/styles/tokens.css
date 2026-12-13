@@ -1,0 +1,120 @@
+/* BimaAudit tokens (docs/design/bimaaudit/Main.dc.html). Radius scale 6 · 10 · 16. Dark = same tokens, flipped. */
+:root {
+  --font: Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --serif: Georgia, "Times New Roman", serif;
+
+  --paper: #f7f8f5;
+  --surface: #ffffff;
+  --surface-2: #fafbf8;
+  --sidebar: #fafbf8;
+  --line: #e6ebe7;
+  --line-2: #e2e8e4;
+  --line-3: #d3dad5;
+  --chip: #eef2ef;
+  --hover: #eef2ef;
+
+  --ink: #27332f;
+  --ink-2: #3a4743;
+  --ink-letter: #24403a;
+  --muted: #55625d;
+  --muted-2: #9aa59f;
+  --icon: #6b7772;
+
+  --forest: #173a35;
+  --teal: #31877c;
+  --teal-ink: #2a7469;
+  --teal-hover: #173a35;
+  --sel: #e5efeb;
+  --sel-2: #eff5f2;
+  --sel-ring: #cfe3dc;
+  --ok-line: #bfdad2;
+  --ok-bg: #eff6f3;
+  --mint: #7cc4b8;
+
+  --cut: #b94b45;
+  --cut-bg: #f8ecea;
+  --cut-bg-2: #fcf5f4;
+  --cut-line: #e8c3c0;
+  --cut-line-2: #f4e2e0;
+  --cut-bar: #efd3d0;
+
+  --warn: #7d5b12;
+  --warn-bg: #faf1dd;
+  --warn-line: #e9cd8e;
+  --warn-dot: #d9a441;
+  --mark: #f6e6bf;
+
+  --code-bg: #0f1f1c;
+  --code-ink: #cfe0d9;
+
+  --on-primary: #ffffff;
+  --primary: #2a7469;
+  --send: #173a35;
+
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.1);
+  --shadow-pop: 0 12px 32px -12px rgba(16, 24, 40, 0.25);
+
+  --scroll: #c7d2cc;
+  --scroll-hover: #93a39c;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --paper: #0f1f1c;
+  --surface: #152825;
+  --surface-2: #122421;
+  --sidebar: #12231f;
+  --line: #24403a;
+  --line-2: #24403a;
+  --line-3: #2f4f48;
+  --chip: #1c332f;
+  --hover: #1c332f;
+
+  --ink: #e7eeea;
+  --ink-2: #cfdcd6;
+  --ink-letter: #dbe6e1;
+  --muted: #9aa59f;
+  --muted-2: #6f7d77;
+  --icon: #9aa59f;
+
+  --forest: #0b1715;
+  --teal: #7cc4b8;
+  --teal-ink: #7cc4b8;
+  --teal-hover: #a9ddd4;
+  --sel: rgba(60, 203, 145, 0.14);
+  --sel-2: rgba(60, 203, 145, 0.08);
+  --sel-ring: rgba(124, 196, 184, 0.35);
+  --ok-line: #2f5e55;
+  --ok-bg: rgba(60, 203, 145, 0.08);
+  --mint: #7cc4b8;
+
+  --cut: #e0a29e;
+  --cut-bg: rgba(249, 112, 102, 0.14);
+  --cut-bg-2: rgba(249, 112, 102, 0.07);
+  --cut-line: #6b3a37;
+  --cut-line-2: #4a2c2a;
+  --cut-bar: rgba(249, 112, 102, 0.3);
+
+  --warn: #e7c67a;
+  --warn-bg: rgba(217, 164, 65, 0.14);
+  --warn-line: #6b5524;
+  --warn-dot: #d9a441;
+  --mark: rgba(217, 164, 65, 0.28);
+
+  --code-bg: #08120f;
+  --code-ink: #cfe0d9;
+
+  --on-primary: #0f1f1c;
+  --primary: #7cc4b8;
+  --send: #7cc4b8;
+
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-pop: 0 12px 32px -12px rgba(0, 0, 0, 0.6);
+
+  --scroll: #2f4f48;
+  --scroll-hover: #4b6f67;
+  color-scheme: dark;
+}
