@@ -24,9 +24,16 @@ PROCEDURES = ("cataract", "knee_replacement", "hernia", "other")
 BOOLS = {"true": True, "yes": True, "1": True, "false": False, "no": False, "0": False}
 
 
+UNITS = re.compile(r"^\s*(?:₹|rs\.?|inr)?\s*([\d,]*\.?\d+)\s*(lakhs?|lacs?|crores?|cr)\.?\s*$", re.I)
+
+
 def parse_money(s) -> float | None:
     if isinstance(s, (int, float)) and not isinstance(s, bool):
         return float(s) if math.isfinite(s) else None
+    m = UNITS.match(str(s or ""))
+    if m:  # "1.25 lakh" = 1,25,000; "2 crore" = 2,00,00,000
+        v = float(m.group(1).replace(",", "")) * (1e7 if m.group(2).lower().startswith("cr") else 1e5)
+        return round(v, 2)
     t = re.sub(r"[₹,\s]|INR|Rs\.?|/-$", "", str(s or "").strip(), flags=re.I)
     try:
         v = float(t)
@@ -36,7 +43,8 @@ def parse_money(s) -> float | None:
 
 
 def parse_date(s) -> date | None:
-    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"):
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y",  # numeric dates are day-first (India)
+                "%d %b %Y", "%d %B %Y", "%d-%b-%Y", "%d-%B-%Y", "%d/%b/%Y", "%d %b, %Y", "%d %B, %Y", "%b %d, %Y", "%B %d, %Y"):
         try:
             return datetime.strptime(str(s).strip(), fmt).date()
         except ValueError:
@@ -46,6 +54,44 @@ def parse_date(s) -> date | None:
 
 def _err(flag, detail, source):
     return {"flag": flag, "detail": detail, "source": source}
+
+
+FACTS = "facts.json"  # facts a human confirmed in the chat (set by the approval-gated mark_accident tool)
+
+
+def load_facts(case_dir) -> dict:
+    p = Path(case_dir) / FACTS
+    try:
+        data = json.loads(_read_text(p)) if p.exists() else {}
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+DOC_IDS = ("claim_form", "discharge_summary", "final_bill", "payment_receipt", "investigation_reports", "pharmacy_bills", "id_proof")
+DOC_ALIASES = {  # common ways a person writes a document name -> the policy's document id
+    "hospital_bill": "final_bill", "final_hospital_bill": "final_bill", "bill": "final_bill", "final_bills": "final_bill",
+    "receipt": "payment_receipt", "payment_receipts": "payment_receipt", "receipts": "payment_receipt",
+    "investigation_report": "investigation_reports", "lab_reports": "investigation_reports", "lab_report": "investigation_reports",
+    "test_reports": "investigation_reports", "diagnostic_reports": "investigation_reports",
+    "pharmacy_bill": "pharmacy_bills", "medicine_bills": "pharmacy_bills", "pharmacy_receipts": "pharmacy_bills",
+    "id": "id_proof", "id_card": "id_proof", "identity_proof": "id_proof", "photo_id": "id_proof", "kyc": "id_proof",
+    "kyc_documents": "id_proof", "claim_forms": "claim_form", "discharge_summaries": "discharge_summary",
+    "discharge_card": "discharge_summary", "discharge_report": "discharge_summary",
+}
+
+
+def doc_id(name) -> str:
+    """'Discharge Summary', 'discharge-summary', 'Lab reports' -> the policy's id. Unknown names stay as written (normalised)."""
+    k = re.sub(r"[^a-z0-9]+", "_", str(name).strip().lower()).strip("_")
+    return k if k in DOC_IDS else DOC_ALIASES.get(k, k)
+
+
+def procedure_id(v) -> str | None:
+    """Exact procedure only ('Knee Replacement' -> knee_replacement). Free text such as 'cataract surgery' stops on
+    purpose: a procedure decides a waiting period or sub-limit, so it is never guessed from words."""
+    p = re.sub(r"[\s-]+", "_", str(v).strip().lower())
+    return p if p in PROCEDURES else None
 
 
 def _parse_bool(v):
@@ -78,10 +124,11 @@ def _load_claim(path: Path, errors: list) -> dict:
         elif f == "is_pre_existing":
             claim[f] = _parse_bool(v)
         elif f == "procedure":
-            p = re.sub(r"[\s-]+", "_", str(v).strip().lower())
-            claim[f] = p if p in PROCEDURES else None
+            claim[f] = procedure_id(v)
+        elif f == "policy_id":
+            claim[f] = str(v).strip().lower()
         elif f == "documents_submitted":
-            claim[f] = [str(x).strip().lower() for x in v] if isinstance(v, list) else None
+            claim[f] = [doc_id(x) for x in v] if isinstance(v, list) else None
         if claim[f] is None:
             errors.append(_err("MISSING_FIELD", f"claim.json field '{f}' invalid: {v!r}", f"claim.json:{f}"))
     diag = re.sub(r"[\s-]+", "_", str(raw.get("diagnosis") or "other").strip().lower())
@@ -89,6 +136,24 @@ def _load_claim(path: Path, errors: list) -> dict:
     if diag not in conditions():
         errors.append(_err("UNKNOWN_DIAGNOSIS", f"diagnosis {raw.get('diagnosis')!r} is not in policies/conditions.yaml", "claim.json:diagnosis"))
     claim["diagnosis"] = diag
+    claim["is_accident"], claim["accident_source"] = None, ""  # None = not stated; only matters inside the initial wait
+    if raw.get("is_accident") is not None:
+        acc = _parse_bool(raw.get("is_accident"))
+        if acc is None:
+            errors.append(_err("MISSING_FIELD", f"claim.json field 'is_accident' invalid: {raw.get('is_accident')!r}", "claim.json:is_accident"))
+        else:
+            claim["is_accident"], claim["accident_source"] = acc, "claim.json:is_accident"
+    claim["hospital_uniform_tariff"] = False  # the hospital charges the same rates whatever room is chosen
+    if raw.get("hospital_uniform_tariff") is not None:
+        u = _parse_bool(raw.get("hospital_uniform_tariff"))
+        if u is None:
+            errors.append(_err("MISSING_FIELD", f"claim.json field 'hospital_uniform_tariff' invalid: {raw.get('hospital_uniform_tariff')!r}",
+                               "claim.json:hospital_uniform_tariff"))
+        else:
+            claim["hospital_uniform_tariff"] = u
+    facts = load_facts(path.parent)
+    if facts.get("is_accident") is True and claim["is_accident"] is not False:
+        claim["is_accident"], claim["accident_source"] = True, f"set by human ({FACTS})"
     adm, dis = claim.get("admission_date"), claim.get("discharge_date")
     if isinstance(adm, date) and isinstance(dis, date) and dis < adm:
         errors.append(_err("MISSING_FIELD", f"discharge_date {dis} is before admission_date {adm}", "claim.json:discharge_date"))
@@ -141,6 +206,9 @@ def load_bill_rows(path: Path, errors: list) -> list[dict]:
             if row[k] in (None, ""):
                 errors.append(_err("MISSING_FIELD", f"row {n}: '{k}' missing or invalid", src))
         row["category"] = categorise(row["description"], r.get("category"))
+        given = (r.get("category") or "").strip()
+        if row["category"] is not None and given and categorise("", given) is None:
+            row["category_source"] = f"keyword table (the bill's category '{given}' is not one of the 12)"
         if row["category"] is None:
             errors.append({**_err("UNCATEGORISED", f"row {n}: cannot categorise '{row['description']}'"
                                + (f" (category '{r['category']}' not valid)" if r.get("category") else ""), src), "row": n})
