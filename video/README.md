@@ -15,7 +15,7 @@ and the video carries a persistent "Sample claim · synthetic data" label.
 | `render.mjs` | Opens the scene in Playwright's Chromium, seeks each frame (30 fps), screenshots it to `frames/`, then encodes with ffmpeg and deletes the frames. |
 | `package.json` | Dev dependencies: `playwright` (pinned to 1.63.0 so it uses the installed Chromium 1243), `@fontsource/geist-sans`, `@fontsource/geist-mono` (fonts load locally, so renders are offline and repeatable). |
 
-## Outputs (in `ui/public/media/`)
+## Outputs (in `web/public/media/`)
 
 - `bimaaudit-demo.mp4`: 1920x1080, H.264, yuv420p, CRF 22, faststart, no audio
 - `bimaaudit-demo.webm`: 1920x1080, VP9 (two-pass, CRF 34), no audio

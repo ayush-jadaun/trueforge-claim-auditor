@@ -18,7 +18,7 @@ const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : def; };
 const MOBILE = args.includes('--mobile');
 const FPS = Number(opt('--fps', 30));
-const OUT = resolve(opt('--out', join(here, '..', 'ui', 'public', 'media')));
+const OUT = resolve(opt('--out', join(here, '..', 'web', 'public', 'media')));
 const STILLS = opt('--stills', null);
 const FRAMES = join(here, 'frames', MOBILE ? 'mobile' : 'main');
 

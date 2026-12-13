@@ -85,7 +85,7 @@ if reachable(mcp, b"{}"):
     check("MCP server refuses calls without its secret (401)", status(mcp, b"{}") == 401, "restart python -m claimaudit.server (current version)")
 launcher = f"http://127.0.0.1:{os.getenv('LAUNCHER_PORT', '8765')}/api/health"
 check("launcher API reachable", status(launcher) == 200, "it starts with python -m claimaudit.server (LAUNCHER_PORT must not be 0)")
-warn("web page reachable on :3000", status("http://localhost:3000/") == 200, "npm --prefix web install && npm --prefix web run dev")
+warn("web app reachable on :3000", status("http://localhost:3000/") == 200, "npm --prefix web install && npm --prefix web run dev")
 
 if ok:
     from trueforge_sdk import TrueForge
