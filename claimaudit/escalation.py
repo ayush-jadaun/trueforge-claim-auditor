@@ -1,7 +1,8 @@
 """Escalation ladder after a grievance: wait -> IRDAI Bima Bharosa -> Insurance Ombudsman. Deterministic; every
 route cites its rule. Input: insurer_reply.json in the case folder:
   grievance_reference, grievance_date, reply_date (or null), decision (rejected|partial|accepted|none),
-  amount_paid_on_grievance, court_case_pending (bool), as_of (date the check is made; default today)
+  amount_paid_on_grievance, court_case_pending (bool), court_decided (bool, optional: a court/commission/arbitrator has
+  already decided the same matter), as_of (date the check is made; default today)
 
 Rules (verified 2026-12-05):
 - IRDAI Master Circular on Protection of Policyholders' Interests 2024 (IRDAI/PP&GR/CIR/MISC/117/9/2024):
@@ -9,7 +10,10 @@ Rules (verified 2026-12-05):
 - Insurance Ombudsman Rules 2017, Rule 14(3): complaint once the insurer rejects, does not reply within one month,
   or replies unsatisfactorily; filed within one year of the reply (or of one month after the grievance if no reply).
   Rule 14(4): later complaints only if the Ombudsman condones the delay. Rule 14(5): not maintainable if the same
-  matter is pending before a court, consumer commission or arbitrator.
+  matter is pending before (or was already decided by) a court, consumer commission or arbitrator.
+  These are Ombudsman rules: they never decide the Bima Bharosa route. Bima Bharosa is IRDAI's grievance process, which
+  does not take up a matter that is before (or was decided by) a court; past the Ombudsman's one year, whether to raise
+  it there is left to a human (no rule of ours decides it).
 - Rule 17(3) as amended 9 Nov 2023: Ombudsman awards up to Rs 50 lakh.
 """
 import json
@@ -28,6 +32,8 @@ IRDAI = "IRDAI Master Circular on Protection of Policyholders' Interests 2024 (I
 R14_3 = "Insurance Ombudsman Rules 2017, Rule 14(3)"
 R14_4 = "Insurance Ombudsman Rules 2017, Rule 14(4) (delay may be condoned)"
 R14_5 = "Insurance Ombudsman Rules 2017, Rule 14(5)"
+BB_COURT = "IRDAI grievance redressal (Bima Bharosa): a matter before, or already decided by, a court or consumer commission is not taken up"
+BB_LATE = "No IRDAI rule applied by BimaAudit: a human decides whether to raise it on Bima Bharosa this late"
 R17_3 = "Insurance Ombudsman Rules 2017, Rule 17(3) as amended 9 Nov 2023 (limit Rs 50 lakh)"
 BB, OMB = "IRDAI Bima Bharosa", "Insurance Ombudsman"
 DECISIONS = ("rejected", "partial", "accepted", "none")
@@ -52,8 +58,9 @@ def load_reply(case_dir) -> dict | None:
          "decision": str(raw.get("decision") or "none").strip().lower(),
          "amount_paid_on_grievance": parse_money(raw.get("amount_paid_on_grievance") or 0),
          "court_case_pending": _parse_bool(raw.get("court_case_pending", False)),
+         "court_decided": _parse_bool(raw.get("court_decided", False)),
          "as_of": parse_date(raw["as_of"]) if raw.get("as_of") else date.today()}
-    bad = [k for k in ("grievance_date", "as_of", "amount_paid_on_grievance", "court_case_pending") if r[k] is None]
+    bad = [k for k in ("grievance_date", "as_of", "amount_paid_on_grievance", "court_case_pending", "court_decided") if r[k] is None]
     if r["decision"] not in DECISIONS:
         bad.append("decision")
     if r["decision"] in ("rejected", "partial", "accepted") and r["reply_date"] is None:
@@ -205,9 +212,10 @@ def check_escalation(case_dir, res: dict, outbox_dir=None, today: date | None = 
                 "detail": f"The insurer is still within the 14-day resolution window (until {tat_end})."}
 
     bb = _route(BB, True, "Grievance not resolved to your satisfaction within 14 days" if decision == "none" else f"Insurer {DECIDED.get(decision, decision)} the grievance", IRDAI)
-    if r["court_case_pending"]:
-        omb = _route(OMB, False, "The same matter is pending before a court/consumer commission/arbitrator", R14_5)
-        bb = _route(BB, False, "The matter is pending before a court/consumer commission/arbitrator; follow that process", R14_5)
+    if r["court_case_pending"] or r.get("court_decided"):
+        where = "pending before" if r["court_case_pending"] else "already decided by"
+        omb = _route(OMB, False, f"The same matter is {where} a court/consumer commission/arbitrator", R14_5)
+        bb = _route(BB, False, f"The matter is {where} a court/consumer commission/arbitrator; follow that process", BB_COURT)
         status = "not_maintainable"
     elif decision == "none" and as_of < omb_from:
         omb = _route(OMB, False, f"Insurer has one month to reply; possible from {omb_from}", R14_3, **{"from": omb_from.isoformat()})
@@ -215,7 +223,7 @@ def check_escalation(case_dir, res: dict, outbox_dir=None, today: date | None = 
     elif as_of > deadline:
         omb = _route(OMB, False, f"One-year limit ended on {deadline}; only if the Ombudsman condones the delay", f"{R14_3}; {R14_4}",
                      deadline=deadline.isoformat())
-        bb = _route(BB, False, "Past the one-year escalation window; a human must decide how to proceed", R14_4)
+        bb = _route(BB, False, "The Ombudsman's one-year window has passed; a human must decide whether to raise it on Bima Bharosa", BB_LATE)
         status = "late"
     elif remaining > OMBUDSMAN_LIMIT:
         omb = _route(OMB, False, f"Amount in dispute {inr(remaining)} exceeds the Ombudsman limit of ₹50,00,000", R17_3)
@@ -228,7 +236,7 @@ def check_escalation(case_dir, res: dict, outbox_dir=None, today: date | None = 
     nxt = {"ombudsman": f"File with the Insurance Ombudsman by {deadline} (and/or Bima Bharosa).",
            "bima_bharosa": "Register the complaint on Bima Bharosa." + (f" Ombudsman possible from {omb_from}." if omb.get("from") else ""),
            "late": "Ombudsman window has passed; a human must decide whether to seek condonation of delay.",
-           "not_maintainable": "Ombudsman cannot hear a matter pending in court; follow the court/commission process."}[status]
+           "not_maintainable": "The Ombudsman cannot hear a matter that is before, or was decided by, a court or commission; follow that process."}[status]
     timeline.append({"title": "Next step", "details": nxt})
     return {**out, "status": status, "timeline": timeline, "detail": nxt}
 

@@ -117,3 +117,20 @@ def test_after_reply_audit_recommends_escalate_and_blocks_second_grievance(make_
     assert "error" in server.submit_grievance(d.name, "again")
     from claimaudit.card import render_card
     assert 'Button("Check escalation options"' in render_card(run_case(d))
+
+
+def test_ombudsman_rules_never_decide_the_bima_bharosa_route(make_case):
+    """Judge 6: Rules 14(4)/14(5) are Ombudsman rules; they were cited to block Bima Bharosa."""
+    late = _esc(make_case, decision="rejected", reply_date="2025-01-10", grievance_date="2025-01-01", as_of="2026-04-12")
+    court = _esc(make_case, decision="rejected", reply_date="2026-04-10", court_case_pending=True, as_of="2026-04-12")
+    for e in (late, court):
+        assert "Ombudsman Rules" not in _route(e, "IRDAI Bima Bharosa")["rule"]
+        assert "Ombudsman Rules" in _route(e, "Insurance Ombudsman")["rule"]
+
+
+def test_a_matter_already_decided_by_a_court_is_not_maintainable(make_case):
+    e = _esc(make_case, decision="rejected", reply_date="2026-04-10", court_decided=True, as_of="2026-04-12")
+    assert e["status"] == "not_maintainable" and "already decided" in _route(e, "Insurance Ombudsman")["reason"]
+    assert not any(r["eligible"] for r in e["routes"])
+    assert _esc(make_case, decision="rejected", reply_date="2026-04-10", court_decided="maybe", as_of="2026-04-12").get("error") \
+        or _esc(make_case, decision="rejected", reply_date="2026-04-10", court_decided="maybe", as_of="2026-04-12")["status"] == "invalid"
