@@ -102,8 +102,56 @@ For a judge's new case, put the folder in `cases/` and type `Audit claim <folder
 | `list_policy_wordings`, `read_policy_pdf` | Read a policy wording PDF as numbered lines | no |
 | `save_policy_pack` | Verify every rule's quote against the PDF, then save as a new policy | **yes** |
 | `batch_summary` | Audit several cases; summary card (batch agent) | no |
+| `what_if`, `compare_policies`, `room_limits` | Hypotheticals: the engine re-run in memory on a changed copy of the claim (room rate/days, ICU, policy, sum insured, rows left out), the claim under every policy, a policy's room/ICU limits in rupees | no |
+| `explain`, `search_policy` | General questions: a cited glossary (`policies/glossary.yaml`) and keyword/synonym search over a policy's clauses | no |
 
 Gated tools are listed by name in `require_approval_for_tools`, plus the `@destructive` selector so a future action tool can't slip through ungated. In the batch agent they are in `disable_tools`, so it can only audit. The server also refuses letters with a figure not in the audit, over 6,000 characters, or after 3 refused drafts; the MCP endpoint answers 401 without the connector's secret header.
+
+## What-if and general questions
+
+"If the room was ₹3,000/day, what would I get?" calls `what_if(case_id, {"room_rent_per_day": 3000})`. It loads the claim, changes a copy **in memory** and runs the same pipeline as `audit_claim` (the letter's amount paid, the regulator-corrected policy, co-pay, sub-limits, proportionate deduction). It returns actual vs what-if figures, a `difference` worked out in Python, the rows and a `plain` summary. For `c18-letter-agrees` that is ₹59,400 instead of ₹44,100 (no room cap, no proportionate cut, 10% co-pay). The allowed changes are `room_rent_per_day`, `room_days`, `icu_per_day`, `icu_days`, `policy_id`, `sum_insured` and `remove_rows`; any other key is refused. `compare_policies` runs the claim under every built-in and imported policy, and `room_limits` gives the rupee limits for "which room should I pick?". Results are labelled hypothetical and nothing is written. The send tools and `verify_text` still use only the real audit, so a what-if figure can't end up in a grievance. `explain(topic)` answers from `policies/glossary.yaml`, which cites only the regulator rules, escalation rules and policy clauses already in the repo. `search_policy` searches a policy's rule pack and wording PDF. The launcher also serves `POST /api/what-if {case_id, changes}` and `GET /api/room-limits/{policy_id}?sum_insured=…&case_id=…`.
+
+## Escalation watcher
+
+A third agent, **claim-escalation-watcher**, runs every day at 09:00 IST on the schedule of the same name (created **active**). It calls `list_open_grievances`, which lists every claim with a grievance in `outbox/insurer/` and decides by the fixed rules whether the insurer is still within its 14 days, or Bima Bharosa or the Ombudsman is now open, and which complaints were already filed. If no grievance has a reply recorded, that counts as no reply, timed from the date in the grievance reference. So 14 days of silence makes the grievance due for Bima Bharosa without anyone writing a file. For each due claim (at most 3 per run) it drafts the complaint, checks it with `verify_text` and calls the gated filing tool. TrueForge then **pauses the unattended run until a human approves**. The watcher can't submit grievances, send emails or change records: those tools are disabled for it.
+
+```bash
+python scripts/setup_agent.py --schedule          # registers the watcher agent and its daily schedule (inbox watcher stays paused)
+python scripts/mock_insurer.py sample-settlement-pdf --decision none --days-ago 20   # after a grievance: 20 days of silence
+```
+
+Then go to **Schedules → claim-escalation-watcher → Run now** in TrueForge (or "Run watcher now" on the app's Escalations page). The run stops at "waiting for approval" in Approvals. If nothing is due it replies `No escalations due.` Its last line is always `Watcher result: <n> due | <m> filed | <k> waiting`.
+
+When a person starts the watcher with another request ("Which escalations are due?") and 2 or more grievances are due, it shows the `escalation_picker` card first. The card lists each due claim with the amount in dispute, the route and the deadline, and offers buttons. A click comes back to the agent as `Escalate only: <case ids>` (or `Escalate none`), and the watcher then files only those claims. Each filing is still gated. The app's Escalations page sends the same `Escalate only: …` text. Scheduled runs skip the picker.
+
+## Approval controls, portfolio and fan-out
+
+- **Don't send, with a reason**: `POST /api/sessions/{sid}/approval {allow: false, reason}` passes the reason to TrueForge unchanged (`ApprovalDeny.reason`). The agent then redrafts, at most twice, and the server counts refused drafts.
+- **Trust a record-keeping tool for N minutes**: add `trust_minutes` (1–30) to an approval of `save_extracted_bill` or `set_row_category`. The launcher first sends TrueForge's `user.tool_approval_policy` event (`allow_session` with `expire_at`, for this session only), then the normal allow. Sending tools (grievance, document request, both complaints) are refused with 400: they are always asked one by one. Even after an approval, the server never sends the same action twice for the same audit; it returns `already_sent` with the first reference. `/api/approvals` items carry `trustable`.
+- **Batch rows in a fixed format**: batch sub-agents call `audit_row` and copy its `row` (`{case_id, status, recommended_action, payable, insurer_paid, shortfall, disputed_total, flags}`, numbers or null). TrueForge 0.188 can't give a dynamic sub-agent a `response_format`, so the MCP tool fixes the format (`claimaudit/portfolio.py` `ROW_SCHEMA`). The main agent never gets a `response_format`.
+- **Portfolio**: `batch_summary` returns a `headline` line, which is also on its card ("5 claims · ₹8,200 underpaid in total · 1 needs documents · 1 stopped"). `GET /api/portfolio` returns the same counts and one row per claim, computed by running the engine on every case (read-only).
+- **Measured fan-out**: this runs the batch agent on the same claims twice, once with sub-agents off and once with one sub-agent per claim. It writes `docs/fanout.json` (served at `GET /api/fanout`) and the table in `docs/results.md`. It costs model calls. The batch agent can't send anything.
+
+```bash
+python scripts/measure_fanout.py --cases c18-letter-agrees,c19-letter-overdeducts-pdf,c25-letter-pharmacy-proportionate,c28-letter-icu-proportionate --dry-run
+python scripts/measure_fanout.py --cases c18-letter-agrees,c19-letter-overdeducts-pdf,c25-letter-pharmacy-proportionate,c28-letter-icu-proportionate
+```
+
+## BimaAudit web app (ui/)
+
+A React + Vite app on http://localhost:5173. It uses the same launcher API on 127.0.0.1:8765 as the `web/` page, which stays as the fallback. The launcher now also serves:
+- `plain` on `/api/result/{case_id}`: a plain-English verdict, the money strip, the cuts grouped by reason and the next steps. It's built in `claimaudit/plain.py` from the engine result, with no model involved.
+- `/api/overview`, `/api/claims` and `/api/grievances`.
+- `POST /api/cases/{id}/insurer-reply` (the "Add insurer's reply" button; the same code as `scripts/mock_insurer.py`) and `POST /api/verify`.
+- `/api/policy/{id}` and `/api/policy/{id}/pdf`.
+- TrueForge fallbacks for the browser SDK: `/api/sessions`, `/api/sessions/{sid}/pending`, `POST /api/sessions/{sid}/approval`, `POST /api/sessions/{sid}/messages`, `/api/schedules` (+ `/{name}/run`, `/{name}/runs`) and `/api/approvals`.
+
+The routes are in `claimaudit/webapi.py`. Path parameters are checked against a regex, POST bodies are capped at 32 KB, and only pages on ports 3000, 5173 and 4173 of localhost may POST.
+
+```bash
+python -m claimaudit.server                       # MCP tools on :8000 + launcher API on :8765
+npm --prefix ui install && npm --prefix ui run dev    # http://localhost:5173 (proxies /api -> :8765 and /tf -> TrueForge :8790)
+```
 
 ## Tests
 - `python scripts/redteam.py --n 300` generates judge-style claims and checks the auditor against a **separate implementation of the RUBRIC hand rules**. The generated claims use synonym headers, shuffled and extra columns (including Type, MRP and Unit), rate-only and amount-only bills, a printed bill date next to the service date, Indian number formats, Excel CSV quirks, multi-page PDFs, Total rows, the imported fixed-cap policy, pre-admission estimates (with the room what-if) and every hard-case type. The latest result is 1,000/1,000 across 5 seeds; a seeded 60-case run is part of `pytest`.

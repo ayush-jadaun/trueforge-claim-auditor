@@ -34,3 +34,9 @@ Average 32,400 tokens per run. These are the harder cases: letter comparison and
 - Deny with a reason ("Make it shorter: at most 4 sentences") produced a shorter letter and a new approval request (`python scripts/live_run.py "Audit claim sample-normal" --deny-first "..."`).
 - The MCP endpoint answers 401 without the connector's secret header; TrueForge, which has the header, sees all 22 tools.
 - The page's launcher refuses to start runs from another site's origin (403).
+
+<!-- fanout:start -->
+## Batch fan-out (measured)
+
+Not measured yet. Run `python scripts/measure_fanout.py --cases <a>,<b>,<c>` (it costs model calls); it replaces this section with the sequential vs fan-out table (wall clock, model calls, sub-agents, tokens) and writes `docs/fanout.json` (served at `GET /api/fanout`).
+<!-- fanout:end -->

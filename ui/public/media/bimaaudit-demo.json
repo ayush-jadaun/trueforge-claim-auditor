@@ -1,0 +1,48 @@
+{
+  "duration_s": 54,
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "has_audio": false,
+  "poster_t": 35,
+  "sources": {
+    "mp4": "/media/bimaaudit-demo.mp4",
+    "webm": "/media/bimaaudit-demo.webm",
+    "poster": "/media/bimaaudit-demo-poster.jpg",
+    "mobile_mp4": "/media/bimaaudit-demo-mobile.mp4"
+  },
+  "chapters": [
+    {
+      "t": 0,
+      "title": "Documents arrive"
+    },
+    {
+      "t": 7.5,
+      "title": "Policy clauses found"
+    },
+    {
+      "t": 14,
+      "title": "Billed, allowed, paid"
+    },
+    {
+      "t": 20.5,
+      "title": "Line-by-line check"
+    },
+    {
+      "t": 28,
+      "title": "The discrepancy"
+    },
+    {
+      "t": 37.5,
+      "title": "Grievance letter"
+    },
+    {
+      "t": 45.5,
+      "title": "Escalation if needed"
+    },
+    {
+      "t": 49.5,
+      "title": "BimaAudit"
+    }
+  ]
+}
