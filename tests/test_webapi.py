@@ -1,4 +1,4 @@
-"""Launcher endpoints for the ui/ app (claimaudit/webapi.py) through the real Handler, with a fake TrueForge client."""
+"""Launcher endpoints for the web/ app (claimaudit/webapi.py) through the real Handler, with a fake TrueForge client."""
 import json
 import shutil
 import threading
@@ -103,7 +103,7 @@ def api(tmp_path, monkeypatch):
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
 
-    def call(path, body=None, origin="http://localhost:5173", ctype="application/json", raw=None):
+    def call(path, body=None, origin="http://localhost:3000", ctype="application/json", raw=None):
         data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
         headers = {"Content-Type": ctype, **({"Origin": origin} if origin else {})} if data is not None else {}
         req = urllib.request.Request(base + path, data=data, headers=headers, method="POST" if data is not None else "GET")
@@ -207,9 +207,10 @@ def test_policy_and_pdf_are_traversal_safe(api):
 
 
 def test_origin_body_and_content_type_checks(api):
-    for o in ("http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173", "http://127.0.0.1:4173", "http://localhost:3000"):
+    for o in ("http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:4173", "http://127.0.0.1:4173"):
         assert api.call("/api/verify", {"case_id": "x", "kind": "grievance", "text": "a"}, origin=o)[0] == 404
     assert api.call("/api/verify", {"case_id": "x"}, origin="http://evil.example")[0] == 403
+    assert api.call("/api/verify", {"case_id": "x"}, origin="http://localhost:5173")[0] == 403  # the app now runs on 3000
     assert api.call("/api/sessions/s1/approval", {"allow": True}, origin="http://localhost:5174")[0] == 403
     assert api.call("/api/verify", {"case_id": "x"}, ctype="text/plain")[0] == 415
     assert api.call("/api/verify", raw=b"{not json")[0] == 400

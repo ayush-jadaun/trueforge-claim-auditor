@@ -1,7 +1,7 @@
 """Launcher API: starts a claim audit as a TrueForge session and switches models when one fails (Model 1 -> 2 -> 3).
 
-Served on http://127.0.0.1:8765 (LAUNCHER_PORT; 0 = off) by the same process as the MCP server, for the Next.js page in
-web/ and the BimaAudit app in ui/. The runs never answer approvals themselves; the ui/ app's endpoints (claimaudit/webapi.py)
+Served on http://127.0.0.1:8765 (LAUNCHER_PORT; 0 = off) by the same process as the MCP server, for the BimaAudit app
+in web/. The runs never answer approvals themselves; the web/ app's endpoints (claimaudit/webapi.py)
 pass a human's Approve / Don't send from the page to TrueForge as a user.tool_approval event.
 
 Fallback rules (RUBRIC-independent, see README "Models and fallback"):
@@ -29,8 +29,8 @@ RUNS: dict[str, dict] = {}
 LOCK = threading.Lock()
 SWITCH_NOW = {401, 403, 404}
 STATUS = re.compile(r"\((\d{3})\)|\b(\d{3})\b")
-ALLOWED_ORIGINS = {"http://localhost:3000", "http://127.0.0.1:3000",  # web/ (Next.js)
-                   "http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173", "http://127.0.0.1:4173"}  # ui/ (Vite)
+ALLOWED_ORIGINS = {"http://localhost:3000", "http://127.0.0.1:3000",  # web/ dev server (Vite)
+                   "http://localhost:4173", "http://127.0.0.1:4173"}  # web/ preview build
 MAX_INSTRUCTION = 300
 MAX_BODY = 32_000  # bytes; a letter is at most 6,000 characters (security.MAX_LETTER_CHARS)
 DRAIN_LIMIT = 1_000_000  # an oversized body up to this size is read and discarded before the 413; larger ones are not read

@@ -1,4 +1,4 @@
-"""Launcher endpoints for the BimaAudit web app (ui/). Routed from claimaudit/launcher.py Handler.
+"""Launcher endpoints for the BimaAudit web app (web/). Routed from claimaudit/launcher.py Handler.
 
 Contract: docs/plans/2026-12-13-bimaaudit-ui-and-escalation-watcher.md section 3. Every rupee figure comes from the
 engine (audit.json, the estimate, the escalation rules); this module only selects and formats. The TrueForge

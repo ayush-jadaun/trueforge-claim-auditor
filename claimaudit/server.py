@@ -656,7 +656,7 @@ def app():
 def main():
     import uvicorn
     from claimaudit import launcher
-    if launcher.serve():  # the page in web/ talks to this (127.0.0.1:8765); LAUNCHER_PORT=0 turns it off
+    if launcher.serve():  # the app in web/ talks to this (127.0.0.1:8765); LAUNCHER_PORT=0 turns it off
         print(f"launcher API on http://127.0.0.1:{os.getenv('LAUNCHER_PORT', '8765')}", flush=True)
     uvicorn.run(app(), host="127.0.0.1", port=int(os.getenv("MCP_PORT", "8000")), log_level="warning")
 

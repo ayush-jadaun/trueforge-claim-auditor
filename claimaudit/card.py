@@ -246,7 +246,7 @@ MAX_PICK = 6
 
 
 def pick_message(case_ids: list[str]) -> str:
-    """The message a picker button sends back to the watcher (the same words the ui/ Escalations page uses)."""
+    """The message a picker button sends back to the watcher (the same words the web/ Escalations page uses)."""
     return "Escalate only: " + ", ".join(case_ids) if case_ids else "Escalate none"
 
 
