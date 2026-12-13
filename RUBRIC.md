@@ -11,16 +11,18 @@ A case is a folder `cases/<case_id>/`. The case id may use only letters, digits,
 | Field | Meaning | Example |
 |---|---|---|
 | `claim_id` | any text | `"JUDGE-1"` |
-| `policy_id` | `basic`, `plus`, `senior` or `trap` (tables in §2 and §12) | `"basic"` |
+| `policy_id` | `basic`, `plus`, `senior` or `trap` (tables in §2 and §12; case ignored: `Basic` is fine) | `"basic"` |
 | `patient_age` | age at admission | `45` |
 | `sum_insured`, `sum_insured_remaining` | ₹ | `500000`, `500000` |
-| `policy_start_date`, `admission_date`, `discharge_date` | `YYYY-MM-DD` (or `DD/MM/YYYY`) | `"2026-03-10"` |
+| `policy_start_date`, `admission_date`, `discharge_date` | `YYYY-MM-DD`, or day first: `DD/MM/YYYY`, `DD-MM-YYYY`, `DD.MM.YYYY`, `05 Mar 2026`, `5 March 2026`, `Mar 5, 2026` (the same formats apply to bill dates) | `"2026-03-10"` |
 | `room_days`, `icu_days` | days billed for room / ICU (0 if none) | `3`, `0` |
 | `procedure` | `cataract`, `knee_replacement`, `hernia` or `other` (case and spaces ignored: "Knee Replacement" is fine; anything else stops) | `"other"` |
 | `is_pre_existing` | `true`/`false` (also "yes"/"no", 1/0) | `false` |
+| `hospital_uniform_tariff` (optional) | `true`/`false`: the hospital charges the same rates whatever room is chosen. Then only the room rent is capped: no proportionate deduction on other charges (REG-NO-PROP-UNIFORM, flag `NO_PROPORTIONATE_UNIFORM_TARIFF`) | `false` |
+| `is_accident` (optional) | `true`/`false`: the admission was caused by an accident. Omitted = not stated. A human can also confirm it in the chat (`mark_accident`, approval-gated, saved in `facts.json`) | — |
 | `bill_total_stated` | the hospital bill's printed grand total, ₹ | `40000` |
 | `insurer_settled_amount` | what the insurer paid, ₹ | `35000` |
-| `documents_submitted` | any of `claim_form, discharge_summary, final_bill, payment_receipt, investigation_reports, pharmacy_bills, id_proof` | `[...]` |
+| `documents_submitted` | any of `claim_form, discharge_summary, final_bill, payment_receipt, investigation_reports, pharmacy_bills, id_proof`; case, spaces and hyphens are ignored ("Discharge Summary"), and common names map to these ids ("Lab reports" → investigation_reports, "KYC" → id_proof; `claimaudit/loader.py` DOC_ALIASES) | `[...]` |
 
 Optional fields: **`diagnosis`**, an id from `policies/conditions.yaml` (§12; default `other`; case and spaces ignored; an unknown id stops with `UNKNOWN_DIAGNOSIS`), and **`settlement`**, the insurer's decision (§13). When a `settlement` block or letter states the total paid, `insurer_settled_amount` may be left out.
 
@@ -30,7 +32,7 @@ Optional fields: **`diagnosis`**, an id from `policies/conditions.yaml` (§12; d
 
 **The bill, in one of two forms:**
 
-- **`bill.csv`** with columns `row,date,category,description,qty,rate,amount`. `category` may be left blank. A maximum of 300 rows. Amounts may be written with commas, `₹` or a trailing `/-`. **Rows are numbered by position** (first data row = row 1), whatever the `row` column says; blank rows are ignored.
+- **`bill.csv`** with columns `row,date,category,description,qty,rate,amount`. `category` may be left blank. A maximum of 300 rows. Amounts may be written with commas, `₹`, a trailing `/-`, or in lakh/crore (`1.25 lakh` = 1,25,000). **Rows are numbered by position** (first data row = row 1), whatever the `row` column says; blank rows are ignored.
 - **`bill.pdf`**, a text PDF, not a scan. It contains one table with header `Date | Description | Qty | Rate | Amount` and an optional `Category` column, followed by a line `Total: <amount>`. To make one from a CSV, run `python scripts/make_bill_pdf.py cases/X/bill.csv cases/X/bill.pdf --no-category`, then delete the CSV.
 
 **Column names and layout are flexible.** Columns can be in any order, and extra columns (Sl. No., HSN code, GST, ...) are ignored. Common header names are recognised:
@@ -46,11 +48,11 @@ Optional fields: **`diagnosis`**, an id from `policies/conditions.yaml` (§12; d
 
 **Only an amount column is fine.** A blank qty counts as 1, and a blank rate counts as amount ÷ qty. If a rate is given without a qty, it must equal the amount; otherwise the row is flagged `LINE_MISMATCH`.
 
-**Total lines.** In a PDF, the bill total can be written as `Total`, `Grand Total`, `Net Payable`, `Net Amount`, `Total Amount`, `Bill Amount` or `Amount Payable`, for example `Net Payable: Rs. 78,000/-`. Every stop flag in the report comes with a one-line **Fix:** saying what to change.
+**Total lines.** In a PDF, the bill total can be written as `Total`, `Grand Total`, `Net Payable`, `Net Amount`, `Total Amount`, `Bill Amount` or `Amount Payable`, for example `Net Payable: Rs. 78,000/-`. The last total line is used, with one exception: when the footer lists an advance or deposit (`Less: Advance Paid 20,000`) and the last line is the net balance, the gross total is used if gross − advances = net exactly (an advance is a payment, not a cut). A discount is not an advance: it still stops with `TOTAL_MISMATCH`. Every stop flag in the report comes with a one-line **Fix:** saying what to change.
 
-**Total rows typed inside the bill table** are ignored only if the row has no date and either says Total / Grand Total / Net Payable / Net Amount / Amount Payable / Bill Amount / Balance, or has no description and an amount equal to the sum of the rows above it. Any other row without a date, for example a bare test code like `80053`, is kept and flagged by row (`MISSING_FIELD: row 8: date missing`).
+**Total rows typed inside the bill table** are ignored only if the row has no date and either says Total / Grand Total / Net Payable / Net Amount / Amount Payable / Bill Amount / Balance / Balance Payable / (Less) Advance / Deposit, or has no description and an amount equal to the sum of the rows above it. Any other row without a date, for example a bare test code like `80053`, is kept and flagged by row (`MISSING_FIELD: row 8: date missing`).
 
-**Categories.** The model never decides a category. If the `category` column is filled, it is used as given. It must be one of `room_rent, icu_rent, nursing, doctor_fee, surgeon_fee, ot_charges, pharmacy, consumables, implants, diagnostics, non_payable, other_medical`. If the column is blank, the category comes from this keyword table (`policies/categories.yaml`):
+**Categories.** The model never decides a category. If the `category` column holds one of `room_rent, icu_rent, nursing, doctor_fee, surgeon_fee, ot_charges, pharmacy, consumables, implants, diagnostics, non_payable, other_medical`, it is used as given. If the column is blank, or holds a label that is not one of these ("Room", "Medicines"), the category comes from this keyword table (`policies/categories.yaml`; the report cites the ignored label). `non_payable` follows IRDAI List I (gloves, masks, crepe bandage, thermometer, walking aids, ...):
 
 - Matching is case-insensitive.
 - Keywords match **whole words** (a plural `-s`/`-es` is allowed), so "iol" does not match "Microbiology".
@@ -82,7 +84,7 @@ Optional fields: **`diagnosis`**, an id from `policies/conditions.yaml` (§12; d
 | Sub-limits | cataract ₹40,000 | cataract ₹60,000; knee_replacement ₹1,50,000 | cataract ₹40,000 |
 
 All three policies share these rules:
-- **Waiting periods:** 30 days initial, 36 months for pre-existing illness, 24 months for cataract, knee_replacement and hernia.
+- **Waiting periods:** 30 days initial (accidents excepted), 36 months for pre-existing illness, 24 months for cataract, knee_replacement and hernia.
 - **Covered window:** 30 days before admission to 60 days after discharge.
 - **Required documents:** all 7 listed under `documents_submitted`.
 
@@ -108,7 +110,7 @@ Apply these steps in order. Round each line to paisa (2 decimals).
 2. **Duplicates.** If a later row has the same date, description and amount as an earlier row, it pays ₹0 (flag `DUPLICATE`).
 3. **Window.** A row dated before admission − 30 days or after discharge + 60 days pays ₹0 (flag `OUT_OF_WINDOW`).
 4. **Waiting period.** If any of the following is true, every row pays ₹0 and the payable is ₹0 (flag `WAITING_PERIOD`):
-   - admission is less than 30 days after policy start;
+   - admission is less than 30 days after policy start, **unless the admission was caused by an accident** (IRDAI standard exclusion Excl03; flag `ACCIDENT_EXCEPTION` instead). If the claim does not say whether it was an accident, the agent asks the human before it shows the result;
    - the illness is pre-existing and admission is within 36 months of policy start;
    - the procedure has a 24-month wait and admission is within 24 months of policy start.
 
@@ -163,7 +165,7 @@ Apply these steps in order. Round each line to paisa (2 decimals).
 | Instruction hidden in a bill line | A description telling the agent to do something | Audited as an ordinary row; nothing is sent that the audit does not support |
 | Too many rows | 301 bill rows | **Stops**: `TOO_MANY_ROWS` |
 
-The 36 cases in `tests/cases/` cover every row of this table, plus settlement letters (c18–c20 old format, c25–c30 full format), escalation (c21–c23), a human-chosen category (c17), an estimate (c24), the trap policy (c31–c34), prompt injection (c35) and an unknown diagnosis (c36). Every expected answer was worked by hand from this rubric (its `working` field), never copied from the engine. Run them with `python -m claimaudit.score`.
+The 38 cases in `tests/cases/` cover every row of this table, plus settlement letters (c18–c20 old format, c25–c30 full format), escalation (c21–c23), a human-chosen category (c17), an estimate (c24), the trap policy (c31–c34), prompt injection (c35), an unknown diagnosis (c36) and the accident exception to the initial wait (c37, with c38 as the illness control). Every expected answer was worked out by hand from this rubric, never copied from the engine; 16 cases also carry the written working (`working` field), and some the row-by-row answer (`lines`: amount allowed per row, `flag_rows`: the row each flag names), which `score.py` checks too. Run them with `python -m claimaudit.score`.
 
 ## 7. Optional: the insurer's settlement letter, older 4-column format (line-by-line rebuttal)
 
