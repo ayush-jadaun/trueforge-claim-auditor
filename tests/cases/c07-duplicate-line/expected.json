@@ -5,5 +5,17 @@
   "action": "none",
   "flags": [
     "DUPLICATE"
-  ]
+  ],
+  "lines": {
+    "1": 15000,
+    "2": 8000,
+    "3": 0,
+    "4": 4000
+  },
+  "flag_rows": {
+    "DUPLICATE": [
+      3
+    ]
+  },
+  "working": "Row 3 (MRI Brain, 11 Mar, 8,000) has the same date, description and amount as row 2 -> DUPLICATE, 0. Plus policy: no room cap, no co-pay. Room 15,000 + MRI 8,000 + pharmacy 4,000 = 27,000 payable. Insurer paid 27,000 -> shortfall 0, action none."
 }

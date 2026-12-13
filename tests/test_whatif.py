@@ -8,13 +8,25 @@ from claimaudit import server, webapi
 from claimaudit.pipeline import run_case
 
 ROOT = Path(__file__).resolve().parent.parent
-CASES = ROOT / "cases"
+# the committed sample cases plus the hand-worked test cases (c18 lives in tests/cases), so a fresh clone passes
+SOURCES = (ROOT / "cases", ROOT / "tests" / "cases")
+SKIP = shutil.ignore_patterns("expected.json", "audit.json", "overrides.offline.json")
+
+
+def _src(cid: str) -> Path:
+    return next(s / cid for s in SOURCES if (s / cid).is_dir())
 
 
 @pytest.fixture
 def real_cases(monkeypatch, tmp_path):
-    monkeypatch.setenv("CASES_DIR", str(CASES))
+    root = tmp_path / "all-cases"
+    for src in SOURCES:
+        for d in src.iterdir():
+            if d.is_dir() and not (root / d.name).exists():
+                shutil.copytree(d, root / d.name, ignore=SKIP)
+    monkeypatch.setenv("CASES_DIR", str(root))
     monkeypatch.setenv("OUTBOX_DIR", str(tmp_path / "outbox"))
+    return root
 
 
 @pytest.fixture
@@ -23,7 +35,7 @@ def copied(monkeypatch, tmp_path):
     root = tmp_path / "cases"
     root.mkdir()
     for cid in ("c18-letter-agrees", "sample-trap-policy"):
-        shutil.copytree(CASES / cid, root / cid)
+        shutil.copytree(_src(cid), root / cid, ignore=SKIP)
     monkeypatch.setenv("CASES_DIR", str(root))
     monkeypatch.setenv("OUTBOX_DIR", str(tmp_path / "outbox"))
     return root
@@ -52,7 +64,7 @@ def test_c18_cheaper_room_removes_room_and_proportionate_cuts(real_cases):
 
 def test_settlement_pdf_case_keeps_letter_amount_paid(real_cases):
     r = server.what_if("sample-settlement-pdf", {"room_rent_per_day": 3000})
-    real = run_case(CASES / "sample-settlement-pdf")
+    real = run_case(real_cases / "sample-settlement-pdf")
     assert r["actual"]["payable"] == real["summary"]["payable"]["value"] == 44100.0
     assert r["actual"]["insurer_paid"] == 37350.0  # from the insurer's settlement.pdf
     assert r["what_if"]["payable"] == 59400.0

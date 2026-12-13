@@ -2,7 +2,7 @@
 (one dynamic sub-agent per case), through TrueForge. Records wall-clock seconds, model calls ("turns"), sub-agents
 and tokens for each, then writes docs/fanout.json and the fan-out table in docs/results.md.
 
-Usage: python scripts/measure_fanout.py --cases c18-letter-agrees,c19-letter-overdeducts-pdf,c25-letter-pharmacy-proportionate [--runs 1]
+Usage: python scripts/measure_fanout.py --cases sample-normal,sample-settlement-pdf,sample-missing-docs,sample-trap-policy [--runs 1]
        [--model <fqn>] [--dry-run]
 This COSTS MODEL CALLS (2 x runs sessions). The batch agent has every gated tool disabled, so nothing is ever sent; it
 only refreshes each case's audit.json. Reads .env (TRUEFORGE_BASE_URL, MODEL_1, MCP_CONNECTOR_NAME). The MCP server

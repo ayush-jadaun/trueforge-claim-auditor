@@ -89,7 +89,23 @@ def compare(res: dict, exp: dict) -> list[str]:
                 errs.append(f"estimate {k} {got.get(k)} != {v}")
     if "missing_documents" in exp and sorted(res["missing_documents"]) != sorted(exp["missing_documents"]):
         errs.append(f"missing_documents {res['missing_documents']} != {exp['missing_documents']}")
+    if "lines" in exp:  # {"<row>": admissible}: the hand-worked amount allowed on each bill row, not only the total
+        got = {str(l["row"]): l["admissible"] for l in res.get("lines") or []}
+        for row, want in exp["lines"].items():
+            if got.get(str(row)) is None or abs(got[str(row)] - want) > TOL:
+                errs.append(f"row {row} admissible {got.get(str(row))} != {want}")
+    if "flag_rows" in exp:  # {"FLAG": [rows]}: which bill row each row-level flag points at
+        for flag, rows in exp["flag_rows"].items():
+            got = sorted(f.get("row") or _row_of(f) for f in res["flags"] if f["flag"] == flag)
+            if got != sorted(rows):
+                errs.append(f"{flag} rows {got} != {sorted(rows)}")
     return errs
+
+
+def _row_of(flag: dict) -> int | None:
+    import re
+    m = re.match(r"row (\d+)", flag.get("detail") or "")
+    return int(m.group(1)) if m else None
 
 
 def score(cases_dir: Path) -> int:

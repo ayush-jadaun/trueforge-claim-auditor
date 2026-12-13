@@ -6,5 +6,19 @@
   "flags": [
     "OUT_OF_WINDOW",
     "OUT_OF_WINDOW"
-  ]
+  ],
+  "lines": {
+    "1": 0,
+    "2": 1000,
+    "3": 15000,
+    "4": 2000,
+    "5": 0
+  },
+  "flag_rows": {
+    "OUT_OF_WINDOW": [
+      1,
+      5
+    ]
+  },
+  "working": "Covered window: admission 10 Mar - 30 days = 8 Feb to discharge 13 Mar + 60 days = 12 May. Row 1 (15 Jan) and row 5 (1 Jun) are outside -> 0. Room 15,000/3 = 5,000/day = cap 1% x 5,00,000: no cut. Remaining 1,000 + 15,000 + 2,000 = 18,000; co-pay 10% = 1,800; payable 16,200. Paid 16,200 -> shortfall 0, action none."
 }

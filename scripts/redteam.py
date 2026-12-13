@@ -66,7 +66,11 @@ def reference(claim: dict, rows: list[dict], policy: dict | None) -> dict:
     else:
         flags_conflict = set()
     ped, spec = min(w["ped_months"], 36), {k: min(v, 36) for k, v in w["specific"].items()}
-    waiting = (adm < start + timedelta(days=w["initial_days"])
+    initial = adm < start + timedelta(days=w["initial_days"])
+    accident = claim.get("is_accident") in (True, "true", "yes", 1, "1")  # RUBRIC §4: accidents are exempt from the initial wait
+    if initial and accident:
+        flags.add("ACCIDENT_EXCEPTION")
+    waiting = ((initial and not accident)
                or (claim["is_pre_existing"] and adm < _months(start, ped))
                or (claim["procedure"] in spec and adm < _months(start, spec[claim["procedure"]])))
     flags |= flags_conflict
@@ -123,10 +127,10 @@ POOL = {
     "surgeon_fee": ["Surgeon Fee", "Assistant Surgeon"],
     "ot_charges": ["OT Charges", "Operation Theatre Charges"],
     "pharmacy": ["Pharmacy", "Medicines", "IV Fluids", "Injection Ceftriaxone"],
-    "consumables": ["Syringes", "Catheter", "Surgical Gloves"],
+    "consumables": ["Syringes", "Catheter", "Surgical Disposables"],
     "implants": ["Stent", "Intraocular Lens", "Knee Implant"],
     "diagnostics": ["MRI Brain", "CBC Blood Test", "X-Ray Chest", "Ultrasound Abdomen", "ECG"],
-    "non_payable": ["Admission Kit", "Toiletries", "Food for Attendant"],
+    "non_payable": ["Admission Kit", "Toiletries", "Food for Attendant", "Surgical Gloves", "Crepe Bandage"],
     "other_medical": ["Physiotherapy", "Oxygen Charges", "Ambulance"],
 }
 HEADERS = {"date": ["Date", "Service Date", "Date of Service"],
