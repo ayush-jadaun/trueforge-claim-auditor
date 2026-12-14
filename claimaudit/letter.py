@@ -19,6 +19,7 @@ import pdfplumber
 from fpdf import FPDF
 
 from claimaudit import rights
+from claimaudit import reconciliation as recon
 from claimaudit.loader import _read_text, parse_money
 
 TOL = 1.0
@@ -145,10 +146,12 @@ def load(case_dir, claim: dict) -> dict:
         st["source"].append("claim.json:settlement")
         b_dec = re.sub(r"\s+", "_", str(block.get("decision") or "").strip().lower()) or None
         b_tot = parse_money(block.get("total_paid_stated"))
+        if block.get("total_paid_stated") is not None and b_tot is None:
+            errors.append(_flag("SETTLEMENT_TOTAL_MISMATCH", "Invalid total_paid_stated", "claim.json:settlement"))
         b_rej = str(block.get("rejection_reason") or "").strip().upper()
         if "settlement.pdf" in st["source"]:
             if (b_dec and st["decision"] and b_dec != st["decision"]) or (
-                    b_tot is not None and st["total_paid"] is not None and abs(b_tot - st["total_paid"]) > TOL):
+                    b_tot is not None and st["total_paid"] is not None and b_tot != st["total_paid"]):
                 errors.append(_flag("SETTLEMENT_TOTAL_MISMATCH", f"settlement.pdf ({st['decision']}, total paid {st['total_paid']}) and "
                                     f"claim.json settlement ({b_dec}, {b_tot}) disagree", "settlement.pdf vs claim.json:settlement"))
         st["decision"] = st["decision"] or b_dec
@@ -170,17 +173,22 @@ def validate(st: dict, bill_rows: list[dict], claim_paid) -> list[dict]:
     if st["total_paid"] is None:
         errs.append(_flag("SETTLEMENT_TOTAL_MISMATCH", "the letter states no total paid (total_paid_stated / 'Total paid:')", src))
         return errs
-    if claim_paid is not None and abs(claim_paid - st["total_paid"]) > TOL:
+    if st["total_paid"] < 0:
+        errs.append(_flag("SETTLEMENT_TOTAL_MISMATCH", "Total paid cannot be negative", src))
+    if claim_paid is not None and claim_paid != st["total_paid"]:
         errs.append(_flag("SETTLEMENT_TOTAL_MISMATCH", f"claim.json insurer_settled_amount {claim_paid:,.2f} != letter total paid "
                           f"{st['total_paid']:,.2f}", "claim.json:insurer_settled_amount vs " + src))
     if st["decision"] == "rejected":
-        if abs(st["total_paid"]) > TOL:
+        if any(row["paid"] != 0 for row in st["rows"]):
+            errs.append(_flag("SETTLEMENT_LINE_MISMATCH", "Rejected rows must show zero paid", src))
+        if st["total_paid"] != 0:
             errs.append(_flag("SETTLEMENT_TOTAL_MISMATCH", f"a rejected claim must have total paid 0, letter says {st['total_paid']:,.2f}", src))
         if not st["rejection_reason"]:
             errs.append(_flag("SETTLEMENT_DECISION_INVALID", "a rejection needs a rejection_reason code", src))
         elif not rights.valid_reason_code(st["rejection_reason"]):
             errs.append(_flag("UNKNOWN_REASON_CODE", f"rejection reason '{st['rejection_reason']}' is not in policies/reason_codes.yaml", src))
-        return errs
+        if not st["rows"]:
+            return errs
     amounts = {r["row"]: r["amount"] for r in bill_rows}
     seen = {}
     for r in st["rows"]:
@@ -190,7 +198,10 @@ def validate(st: dict, bill_rows: list[dict], claim_paid) -> list[dict]:
         if r["deducted"] is None or (r["bill_row"] is not None and r["paid"] is None):
             errs.append(_flag("SETTLEMENT_LINE_MISMATCH", "deducted / paid missing or not a number", r["source"]))
             continue
-        if r["deducted"] > TOL and not r["reason_code"]:
+        if any(r.get(k) is not None and r[k] < 0 for k in ("claimed", "paid", "deducted")) or (
+                r["claimed"] is not None and (r["paid"] or 0) > r["claimed"]):
+            errs.append(_flag("SETTLEMENT_LINE_MISMATCH", "Negative figures or payment above claimed amount", r["source"]))
+        if r["deducted"] > 0 and not r["reason_code"]:
             errs.append(_flag("UNKNOWN_REASON_CODE", f"deduction of {r['deducted']:,.2f} has no reason_code", r["source"]))
         elif r["reason_code"] and not rights.valid_reason_code(r["reason_code"]):
             errs.append(_flag("UNKNOWN_REASON_CODE", f"reason code '{r['reason_code']}' is not in policies/reason_codes.yaml", r["source"]))
@@ -203,17 +214,19 @@ def validate(st: dict, bill_rows: list[dict], claim_paid) -> list[dict]:
             errs.append(_flag("SETTLEMENT_ROW_MISMATCH", f"bill row {r['bill_row']} appears twice ({seen[r['bill_row']]} and {r['source']})", r["source"]))
             continue
         seen[r["bill_row"]] = r["source"]
-        if r["claimed"] is None or abs(r["claimed"] - (amounts[r["bill_row"]] or 0)) > TOL:
+        if r["claimed"] is None or recon.outside_tolerance(r["claimed"], amounts[r["bill_row"]] or 0):
             errs.append(_flag("SETTLEMENT_LINE_MISMATCH", f"row {r['bill_row']}: claimed {r['claimed']} != bill amount {amounts[r['bill_row']]}", r["source"]))
-        elif abs(r["claimed"] - r["deducted"] - r["paid"]) > TOL:
+        elif recon.outside_tolerance(r["claimed"], recon.total([r["deducted"], r["paid"]])):
             errs.append(_flag("SETTLEMENT_LINE_MISMATCH", f"row {r['bill_row']}: claimed {r['claimed']:,.2f} != deducted {r['deducted']:,.2f} "
                               f"+ paid {r['paid']:,.2f}", r["source"]))
     missing = [n for n in amounts if n not in seen]
     if missing:
         errs.append(_flag("SETTLEMENT_ROW_MISMATCH", f"bill rows missing from the letter: {', '.join(map(str, missing))}", src))
     if not any(e["flag"] in ("SETTLEMENT_ROW_MISMATCH", "SETTLEMENT_LINE_MISMATCH") for e in errs):
-        net = sum(r["paid"] for r in st["rows"] if r["bill_row"] is not None) - sum(r["deducted"] for r in st["rows"] if r["bill_row"] is None)
-        if abs(net - st["total_paid"]) > TOL:
+        paid = recon.total(r["paid"] for r in st["rows"] if r["bill_row"] is not None)
+        deductions = recon.total(r["deducted"] for r in st["rows"] if r["bill_row"] is None)
+        net = paid - deductions
+        if net != recon.money(st["total_paid"]):
             errs.append(_flag("SETTLEMENT_TOTAL_MISMATCH", f"rows paid − claim-level deductions = {net:,.2f}, but the letter's total paid is "
                               f"{st['total_paid']:,.2f}", src))
     return errs
@@ -223,7 +236,7 @@ def _exclusion(cid: str, claim: dict, written_policy: dict, source: str) -> list
     c = rights.conditions()[cid]
     if not c["can_exclude"]:
         ref = rights.rule_ref(c["rule"])
-        return [_flag("BANNED_EXCLUSION", f"insurer excluded {c['label'].lower()}, which cannot be excluded ({c['rule']}: {ref['summary']})",
+        return [_flag("BANNED_EXCLUSION", f"insurer excluded {c['label'].lower()}, which the demo comparison includes ({c['rule']}: {ref['summary']})",
                       source, rule=c["rule"])]
     if cid in (written_policy.get("excluded_conditions") or []) and claim.get("diagnosis") == cid:
         return [_flag("EXCLUSION_PERMITTED", f"{c['label']} may lawfully be excluded and the policy excludes it "
@@ -239,6 +252,10 @@ def _reason_flags(code: str, line: dict | None, claim: dict, written: dict, writ
     written_waiting = any(f["flag"] == "WAITING_PERIOD" for f in written["flags"])
     if code == "WAITING_PERIOD" and not written_waiting:
         return [_flag("WRONG_REASON", "insurer cited a waiting period, but no waiting period applies to this claim", source)]
+    if line and ((code == "ROOM_RENT_CAP" and line["category"] != "room_rent")
+                 or (code == "ICU_CAP" and line["category"] != "icu_rent")
+                 or (code == "DUPLICATE" and not line["reason"].startswith("duplicate of row"))):
+        return [_flag("WRONG_REASON", f"row {line['row']} does not qualify for {code}", source, row=line["row"])]
     if code == "NON_PAYABLE" and line and line["category"] != "non_payable":
         return [_flag("WRONG_REASON", f"row {line['row']} ('{line['description']}') is {line['category']}, not a non-payable item", source)]
     if code == "PROPORTIONATE" and line and line["category"] != "room_rent" and claim.get("hospital_uniform_tariff"):
@@ -287,9 +304,13 @@ def compare(res: dict, st: dict, claim: dict, written: dict, written_policy: dic
     ours_claim = {"COPAY": s["copay_amount"]["value"],
                   "SUBLIMIT": round(s["admissible_before_copay"]["value"] - s["sublimit_applied"]["value"], 2),
                   "SI_CAP": round(s["sublimit_applied"]["value"] - s["copay_amount"]["value"] - s["payable"]["value"], 2)}
-    for r in st["rows"]:
-        if r["bill_row"] is not None:
-            continue
+    groups = {}
+    for row in st["rows"]:
+        if row["bill_row"] is None:
+            groups.setdefault(row["reason_code"], []).append(row)
+    for group in groups.values():
+        r = {**group[0], "deducted": round(sum(item["deducted"] for item in group), 2),
+             "source": ", ".join(item["source"] for item in group)}
         ours = ours_claim.get(r["reason_code"], 0.0)
         over = round(r["deducted"] - ours, 2)
         claim_level.append({"description": r["description"], "reason_code": r["reason_code"], "insurer_deducted": r["deducted"],

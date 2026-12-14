@@ -1,7 +1,7 @@
 """Hypotheticals on a real claim: "what if the room was cheaper / I had another policy / which room can I pick?"
 
 Every figure comes from the same engine and pipeline semantics as audit_claim (claimaudit/pipeline.py: the letter's
-amount paid, the regulator-corrected policy when a clause conflicts, co-pay, sub-limits, proportionate deduction):
+amount paid, the demo comparison policy when a clause conflicts, co-pay, sub-limits, proportionate deduction):
 the case is loaded, changed IN MEMORY only, and audited again. Differences are subtracted here, never by the model.
 Nothing is written: no audit.json, no outbox. A what-if is not an audit of a real bill and cannot be used for a
 grievance; the send tools keep using the real audit (server._context -> run_case).
@@ -277,7 +277,7 @@ def compare_policies(case_dir, ids=None) -> dict:
                        blocked=[x for x in f["flags"] if x in ("WAITING_PERIOD", "EXCLUDED_CONDITION")])
             if "payable_as_written" in f:
                 row.update(payable_as_written=f["payable_as_written"],
-                           note="figures use the regulator-corrected policy; 'payable_as_written' is the policy exactly as written",
+                           note="figures use the demo comparison policy; 'payable_as_written' is the policy exactly as written",
                            regulator_conflicts=[c["rule"] for c in rights.conflicts(pol)])
         else:
             row["flags"] = f["flags"]
@@ -325,7 +325,7 @@ def room_limits(policy_id: str | None, sum_insured=None, case_dir=None) -> dict:
     conflicts = rights.conflicts(pol)
     if pol.get("proportionate_includes_icu"):
         prop["regulator"] = {**rights.rule_ref("REG-NO-PROP-ICU"),
-                             "effect": "the audit uses the regulator-corrected policy: ICU is not cut in proportion"}
+                             "effect": "the audit uses the demo comparison policy: ICU is not cut in proportion"}
     out = {"policy_id": policy_id, "policy": pol["name"], "sum_insured": si, "sum_insured_source": si_src,
            "room_rent": room, "icu": icu, "proportionate_deduction": prop,
            "copay": [{"min_age": c["min_age"], "pct": c["pct"], "clause": c["clause"]} for c in pol.get("copay") or []],

@@ -7,6 +7,7 @@ Order (fixed): validate -> duplicates -> date window -> waiting periods -> non-p
 from datetime import date, timedelta
 
 from claimaudit.headers import add_fixes
+from claimaudit import reconciliation as recon
 
 STOP_FLAGS = {"MISSING_FIELD", "UNCATEGORISED", "NEEDS_EXTRACTION", "UNKNOWN_POLICY", "TOTAL_MISMATCH", "LINE_MISMATCH", "BAD_OVERRIDE",
               "UNKNOWN_DIAGNOSIS", "SETTLEMENT_ROW_MISMATCH", "SETTLEMENT_LINE_MISMATCH", "SETTLEMENT_TOTAL_MISMATCH",
@@ -45,20 +46,51 @@ def _validate(case: dict, policy: dict | None) -> list[dict]:
             flags.append(_flag("LINE_MISMATCH", f"row {r['row']}: negative qty, rate or amount (a discount or credit line); "
                                "the audit cannot tell which charge it reduces", r["source"]))
             continue
-        if None not in (r["qty"], r["rate"], r["amount"]) and abs(r["qty"] * r["rate"] - r["amount"]) > TOL:
+        if r["qty"] == 0:
+            flags.append(_flag("LINE_MISMATCH", f"row {r['row']}: quantity must be positive", r["source"]))
+        elif None not in (r["qty"], r["rate"], r["amount"]) and recon.line_mismatch(r["qty"], r["rate"], r["amount"]):
             flags.append(_flag("LINE_MISMATCH", f"row {r['row']}: qty {r['qty']:g} x rate {r['rate']:,.2f} != amount {r['amount']:,.2f}", r["source"]))
     total = claim.get("bill_total_stated")
     if rows and total is not None and all(r["amount"] is not None for r in rows):
-        s = sum(r["amount"] for r in rows)
-        if abs(s - total) > TOL:
+        s = recon.total(r["amount"] for r in rows)
+        if recon.outside_tolerance(s, total):
             flags.append(_flag("TOTAL_MISMATCH", f"sum of bill rows {s:,.2f} != stated bill total {total:,.2f}", "claim.json:bill_total_stated"))
     for cat, days_key in (("room_rent", "room_days"), ("icu_rent", "icu_days")):
         if any(r["category"] == cat for r in rows) and not claim.get(days_key):
             flags.append(_flag("MISSING_FIELD", f"bill has {cat} rows but claim.json '{days_key}' is 0/missing", f"claim.json:{days_key}"))
+    adm, dis, start = (claim.get(k) for k in ("admission_date", "discharge_date", "policy_start_date"))
+    if adm and start and adm < start:
+        flags.append(_flag("OUTSIDE_COVERAGE", "Admission predates policy start. Check coverage dates.",
+                           "claim.json:policy_start_date"))
+    if adm and dis and dis >= adm:
+        limit = max(1, (dis - adm).days)
+        # One shared calendar date is allowed on transfer between ward and ICU.
+        declared = {cat: claim.get(key) or 0 for cat, key in (("room_rent", "room_days"), ("icu_rent", "icu_days"))}
+        days = sum(declared.values())
+        unique = {}
+        quantities = dict.fromkeys(declared, 0)
+        for row in rows:
+            if policy and row["date"] and ((adm - row["date"]).days > policy["window"]["pre_days"]
+                                           or (row["date"] - dis).days > policy["window"]["post_days"]):
+                continue
+            if row["category"] in ("room_rent", "icu_rent"):
+                key = _duplicate_key(row)
+                if key not in unique:
+                    unique[key] = row["qty"] or 0
+                    quantities[row["category"]] += unique[key]
+        billed = sum(unique.values())
+        if max(*declared.values(), *quantities.values()) > limit or max(days, billed) > (dis - adm).days + 1:
+            flags.append(_flag("STAY_MISMATCH", f"Room and ICU days declared {days:g}, billed {billed:g}, "
+                               f"stay allows {limit} per type and {(dis - adm).days + 1} combined. Check dates and transfers.",
+                               "claim.json:admission_date/discharge_date and bill"))
     return flags
 
 
-ACCIDENT_RULE = "IRDAI standard exclusion Excl03: the initial waiting period does not apply to claims arising from an accident"
+def _duplicate_key(row):
+    return row["date"], " ".join((row["description"] or "").lower().split()), row["amount"]
+
+
+ACCIDENT_RULE = "Synthetic accident exception based on historical Excl03: the initial waiting period does not apply to claims arising from an accident"
 
 
 def in_initial_wait(claim: dict, policy: dict) -> bool:
@@ -73,7 +105,7 @@ def _waiting(claim: dict, policy: dict) -> str | None:
     if claim.get("is_pre_existing") and adm < add_months(start, w["ped_months"]):
         return f"pre-existing condition within {w['ped_months']}-month waiting period"
     months = w["specific"].get(claim.get("procedure"))
-    if months and adm < add_months(start, months):
+    if months and claim.get("is_accident") is not True and adm < add_months(start, months):
         return f"procedure '{claim['procedure']}' within {months}-month specific waiting period"
     return None
 
@@ -108,6 +140,11 @@ def audit(case: dict, policy: dict | None) -> dict:
     hi = claim["discharge_date"] + timedelta(days=policy["window"]["post_days"])
     waiting = _waiting(claim, policy)
     initial = in_initial_wait(claim, policy)
+    if initial and claim.get("is_accident") is None:
+        return {"status": "stopped", "case": claim.get("claim_id"), "ask_accident": True,
+                "flags": [_flag("ACCIDENT_UNCONFIRMED", "Confirm whether the admission followed an accident.",
+                                "claim.json:is_accident")], "lines": [], "missing_documents": [],
+                "summary": {"billed": {"value": billed, "source": src_billed}}, "recommended_action": "human_review"}
     if initial and claim.get("is_accident") is True:
         flags.append(_flag("ACCIDENT_EXCEPTION", f"admitted {(claim['admission_date'] - claim['policy_start_date']).days} days after "
                            f"policy start, inside the {policy['waiting']['initial_days']}-day initial wait, but caused by an accident: "
@@ -122,7 +159,7 @@ def audit(case: dict, policy: dict | None) -> dict:
     for r in rows:
         line = {"row": r["row"], "description": r["description"], "category": r["category"], "billed": _r(r["amount"]),
                 "admissible": _r(r["amount"]), "deduction": 0.0, "reason": "", "clause": "", "source": r["source"], "category_source": r.get("category_source", "")}
-        key = (r["date"], " ".join(r["description"].lower().split()), r["amount"])
+        key = _duplicate_key(r)
         if key in seen:
             line.update(admissible=0.0, reason=f"duplicate of row {seen[key]}", clause="Duplicate billing is not payable")
             flags.append(_flag("DUPLICATE", f"row {r['row']} duplicates row {seen[key]} (same date, description, amount)", r["source"]))
@@ -137,7 +174,7 @@ def audit(case: dict, policy: dict | None) -> dict:
                         clause=policy.get("exclusions_clause", "") if excluded else policy["waiting"]["clause"])
         elif r["category"] == "non_payable":
             seen[key] = r["row"]
-            line.update(admissible=0.0, reason="non-payable item (IRDAI List I)", clause=policy["non_payable_clause"])
+            line.update(admissible=0.0, reason="non-payable item under the synthetic policy", clause=policy["non_payable_clause"])
         else:
             seen[key] = r["row"]
             counted.append(r)
@@ -219,6 +256,7 @@ def audit(case: dict, policy: dict | None) -> dict:
         action = "none"
     out = {"status": "ok", "case": claim.get("claim_id"), "policy": policy["name"], "flags": flags, "lines": lines,
            "summary": summary, "missing_documents": missing, "recommended_action": action}
-    if initial and claim.get("is_accident") is None:  # only the initial wait zeroed it and nobody has said whether it was an accident
-        out["ask_accident"] = True
+    out["daily_rates"] = {k: _r(v) for k, v in {
+        "room_cap": room_cap, "room_actual": room_actual, "icu_cap": icu_cap, "icu_actual": icu_actual
+    }.items() if v is not None}
     return out
