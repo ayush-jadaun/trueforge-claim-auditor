@@ -34,7 +34,7 @@ R14_4 = "Insurance Ombudsman Rules 2017, Rule 14(4) (delay may be condoned)"
 R14_5 = "Insurance Ombudsman Rules 2017, Rule 14(5)"
 BB_COURT = "IRDAI grievance redressal (Bima Bharosa): a matter before, or already decided by, a court or consumer commission is not taken up"
 BB_LATE = "No IRDAI rule applied by BimaAudit: a human decides whether to raise it on Bima Bharosa this late"
-R17_3 = "Insurance Ombudsman Rules 2017, Rule 17(3) as amended 9 Nov 2023 (limit Rs 50 lakh)"
+R17_3 = "Insurance Ombudsman Rules 2017, Rule 17(3) as amended 9 Nov 2023 and CIO filing guidance (limit Rs 50 lakh, https://www.cioins.co.in/Complaint/Online)"
 BB, OMB = "IRDAI Bima Bharosa", "Insurance Ombudsman"
 DECISIONS = ("rejected", "partial", "accepted", "none")
 

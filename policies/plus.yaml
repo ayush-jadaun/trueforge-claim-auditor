@@ -3,7 +3,7 @@ name: "Synthetic Shield Plus (fictional insurer: DemoCare Insurance Co.)"
 room_cap: null
 icu_cap: null
 proportionate_clause: "PLUS §4.1 No room rent limit; no proportionate deduction"
-non_payable_clause: "PLUS §5.1 Items in IRDAI List I (non-medical / non-payable) are excluded"
+non_payable_clause: "PLUS §5.1 Listed non-payable items are excluded by this synthetic policy"
 copay: []
 sub_limits:
   cataract: {amount: 60000, clause: "PLUS §7.1 Cataract limited to INR 60,000 per eye"}

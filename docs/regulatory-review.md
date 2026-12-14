@@ -1,0 +1,26 @@
+# Source review for the synthetic audit rules
+
+The review checks whether the cited text supports a rule. It does not establish which version applies to a particular policy, the validity of an imported contract or an entitlement to payment. Links below identify the source documents and copies used. The five historical entries are marked superseded. They are retained only as inputs to the fictional comparison.
+
+| Rule | Source and scope |
+|---|---|
+| Pre-existing disease | [Insurance Products Regulations 2024, Schedule III, paragraph 7](https://taxguru.in/corporate-law/insurance-regulatory-development-authority-india-insurance-products-regulations-2024.html) sets a 36-month ceiling for disclosed conditions with continuous coverage. |
+| Specific waits | [Schedule III, paragraph 1.7](https://taxguru.in/corporate-law/insurance-regulatory-development-authority-india-insurance-products-regulations-2024.html) limits specified waits to 36 months and excepts accident-related treatment. A synthetic policy can use a shorter period. |
+| Moratorium | [Schedule III, paragraph 8](https://taxguru.in/corporate-law/insurance-regulatory-development-authority-india-insurance-products-regulations-2024.html) addresses 60 continuous months, portability and migration, established fraud and a separate period for enhanced amounts. It is not a guarantee of claim payment. |
+| AYUSH | [Schedule III, paragraph 5](https://taxguru.in/corporate-law/insurance-regulatory-development-authority-india-insurance-products-regulations-2024.html) and [Health Insurance Master Circular, chapter II, A.I(1)(b)](https://stableinvestor.com/wp-content/uploads/2024/06/Master-Circular-Health-Insurance-29052024.pdf#page=11) address the insurer's board policy and parity. The blanket claim that there can never be a sub-limit was removed. |
+| Claim rejection | [Health Insurance Master Circular, chapter I, paragraph 17](https://stableinvestor.com/wp-content/uploads/2024/06/Master-Circular-Health-Insurance-29052024.pdf#page=9) permits the Product Management Committee or its three-member Claims Review Committee to approve repudiation. The insurer should explain repudiation or partial disallowance with specific terms. |
+| Room deductions | [IRDAI/HLT/REG/CIR/151/06/2020, paragraphs 4-8](https://taxguru.in/corporate-law/health-insurance-revised-norms-proportionate-deductions.html) distinguishes excluded expense groups, differential billing and ICU. The first filing date was 1 October 2020. The renewal transition for existing contracts began 1 April 2021. |
+| Exclusions | [IRDAI/HLT/REG/CIR/177/09/2019, chapters II, III and V](https://taxguru.in/corporate-law/guidelines-standardization-exclusions-health-insurance-contracts.html) lists restricted exclusions, the initial accident exception and modern procedures. Product design can include modern-treatment sub-limits. Personal accident and travel policies have different scope. |
+| Grievances | [Bima Bharosa dashboard](https://bimabharosa.irdai.gov.in/Home/Dashboard) states a 14-day handling period. This does not establish every route or outcome. |
+| Ombudsman | [Council for Insurance Ombudsmen consolidated rules through 9 November 2023](https://www.cioins.co.in/notification/Insurance%20Ombudsman%20Rules%2C%202017%28%20as%20amended%20till%2009.11.2023%29.pdf) cover the one-month no-reply condition, one-year filing period, delay and parallel proceedings in rule 14. Rule 17(3) caps awards at INR 50 lakh including relevant expenses. The [Council filing portal](https://www.cioins.co.in/Complaint/Online) also limits compensation sought to INR 50 lakh. |
+
+## Supersession and limits
+
+The [May 2024 health circular, chapter III](https://stableinvestor.com/wp-content/uploads/2024/06/Master-Circular-Health-Insurance-29052024.pdf#page=17) supersedes documents listed in its sixth annexure. The Institute of Actuaries of India hosts the companion annexures.
+
+- [Annexure 6, item 19](https://actuariesindia.org/sites/default/files/inline-files/6.%20Annexure%20to%20Master%20Circular%20on%20Health%20Insurance%20Business%2029052024.pdf#page=44) lists the June 2020 proportional deduction circular. It cannot alone establish a current prohibition.
+- The [July 2020 standardization circular, paragraph 4.1, item 9](https://taxguru.in/corporate-law/master-circular-standardization-health-insurance-products.html) superseded the September 2019 exclusions guidelines. [Annexure 6, item 1](https://actuariesindia.org/sites/default/files/inline-files/6.%20Annexure%20to%20Master%20Circular%20on%20Health%20Insurance%20Business%2029052024.pdf#page=43) then superseded that July circular. Separate statutes or current policy provisions may still protect specific treatments.
+
+These supersession records do not prove that the opposite rule now applies. The demo retains its synthetic policy calculations. A real dispute requires the relevant contract, policy dates, subsequent directions and any independently applicable statute. The audit does not resolve those questions.
+
+Source copies for regulations and circulars are linked through publishers where direct regulator downloads were inaccessible. The [government-hosted regulations collection](https://aiia.gov.in/wp-content/uploads/2025/08/IRDAI-Health-Insurance-Regulations.pdf) was indexed but could not be fully opened during the review.

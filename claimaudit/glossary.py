@@ -117,7 +117,7 @@ def explain(topic, policy_id=None) -> dict:
            "how_bimaaudit_checks": " ".join(t["checks"].split()), "sources": sources,
            "related": [x for x in _related(tid)], "next_steps": guidance.KNOWLEDGE}
     if any(not s.get("verified", True) for s in sources):
-        out["sources_note"] = "regulator rules marked verified: false are a demo set, quick-checked; not legal advice"
+        out["sources_note"] = "Historical guidance requires checking current applicability and the policy version."
     if pol:
         out["policy_id"], out["policy"] = policy_id, pol["name"]
         out["policy_clauses"] = _clauses_of(pol, t.get("policy_fields") or [])

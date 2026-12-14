@@ -7,7 +7,7 @@ room_cap: {pct_of_si: 1, clause: "SAVER §4.1 Room rent limited to 1% of Sum Ins
 icu_cap: {pct_of_si: 2, clause: "SAVER §4.2 ICU charges limited to 2% of Sum Insured per day"}
 proportionate_clause: "SAVER §4.3 If room rent exceeds limit, all associated medical expenses including ICU charges are paid in the same proportion"
 proportionate_includes_icu: true
-non_payable_clause: "SAVER §5.1 Items in IRDAI List I (non-medical / non-payable) are excluded"
+non_payable_clause: "SAVER §5.1 Listed non-payable items are excluded by this synthetic policy"
 excluded_conditions: [mental_illness, epilepsy]
 exclusions_clause: "SAVER §8.1 Permanent exclusions: mental illness, epilepsy"
 copay:

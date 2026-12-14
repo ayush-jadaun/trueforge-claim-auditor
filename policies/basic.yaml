@@ -2,8 +2,8 @@ policy_id: basic
 name: "Synthetic Shield Basic (fictional insurer: DemoCare Insurance Co.)"
 room_cap: {pct_of_si: 1, clause: "BASIC §4.1 Room rent limited to 1% of Sum Insured per day"}
 icu_cap: {pct_of_si: 2, clause: "BASIC §4.2 ICU charges limited to 2% of Sum Insured per day"}
-proportionate_clause: "BASIC §4.3 If room rent exceeds limit, associated medical expenses are paid in the same proportion (not applied to pharmacy, consumables, implants, diagnostics — IRDAI Master Circular 2020)"
-non_payable_clause: "BASIC §5.1 Items in IRDAI List I (non-medical / non-payable) are excluded"
+proportionate_clause: "BASIC §4.3 If room rent exceeds limit, associated medical expenses are paid in the same proportion (not applied to pharmacy, consumables, implants, diagnostics — synthetic contract term)"
+non_payable_clause: "BASIC §5.1 Listed non-payable items are excluded by this synthetic policy"
 copay:
   - {min_age: 0, pct: 10, clause: "BASIC §6.1 Co-payment of 10% on every admissible claim"}
 sub_limits:

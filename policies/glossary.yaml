@@ -36,7 +36,7 @@ topics:
       Some policies limit ICU charges to a daily amount, separate from the room-rent limit.
     checks: >-
       The audit compares ICU charges per ICU day with the policy's ICU limit. ICU charges are never cut in
-      proportion to a room-rent excess; a policy clause that does so is flagged as conflicting with a regulator rule.
+      proportion to a room-rent excess; a policy clause that does so is flagged for review under this synthetic comparison.
     policy_fields: [icu_cap]
     regulator_rules: [REG-NO-PROP-ICU]
     keywords: [icu, intensive]
@@ -48,7 +48,7 @@ topics:
       If your room costs more than the policy's room-rent limit, many policies also pay the "associated medical
       expenses" (nursing, doctor's and surgeon's fees, operation theatre and other medical charges) in the same
       proportion as the eligible room rent bears to the actual room rent. Medicines, consumables, implants and
-      diagnostics may not be cut this way, and neither may ICU charges.
+      diagnostics are protected in this demo, as are ICU charges. Check the actual policy terms.
     checks: >-
       When the room is above the limit, the audit pays nursing, doctor, surgeon, operation theatre and other medical
       rows at limit / actual room rent per day, and never cuts pharmacy, consumables, implants, diagnostics or ICU in
@@ -90,7 +90,7 @@ topics:
     checks: >-
       The audit compares the admission date with the policy start date and the policy's waiting periods; a claim
       inside a waiting period is not payable. A waiting period longer than the regulator allows is flagged and the
-      audit also shows the regulator-corrected amount.
+      audit also shows the synthetic comparison amount.
     policy_fields: [waiting]
     regulator_rules: [REG-SPECIFIC-36]
     keywords: [waiting, first, commencement, continuous coverage, months]
@@ -116,7 +116,7 @@ topics:
       excluded under regulator rules.
     checks: >-
       If the claim's diagnosis is on the policy's exclusion list, the audit pays nothing for it, unless the
-      exclusion breaks a regulator rule, in which case it is flagged and the regulator-corrected amount is shown.
+      exclusion differs from the demo rules, in which case it is flagged and the synthetic comparison amount is shown.
     policy_fields: [exclusions_clause]
     regulator_rules: [REG-CANNOT-EXCLUDE, REG-MODERN-TREATMENT, REG-AYUSH]
     keywords: [exclusion, excluded]
@@ -174,8 +174,7 @@ topics:
       The settlement letter is the insurer's statement of what it paid for each bill item, what it deducted and why.
     checks: >-
       If the case has the insurer's letter, the audit compares it line by line with what the policy allows and
-      checks each reason the insurer gave. A rejection can be questioned if the insurer's Claims Review Committee
-      did not approve it.
+      checks each reason the insurer gave. Ask whether the Product Management Committee or its Claims Review Committee approved repudiation.
     regulator_rules: [REG-CRC]
     keywords: []
   payable_and_shortfall:
@@ -189,15 +188,15 @@ topics:
       clause. A shortfall leads to a grievance draft that you approve before anything is sent.
     keywords: []
   policy_rule_conflict:
-    title: Unfair policy clauses (regulator-corrected amount)
-    aliases: [unfair clause, policy rule conflict, regulator corrected, regulator-corrected, as written, illegal clause,
+    title: Unfair policy clauses (synthetic comparison amount)
+    aliases: [unfair clause, policy rule conflict, regulator corrected, synthetic comparison, as written, illegal clause,
               clause against irdai rules, scan policy, before you buy]
     plain: >-
       A policy clause can be stricter than the regulator's rules allow, for example a waiting period that is too
       long. Such a clause can be questioned.
     checks: >-
       The audit checks every policy against the regulator rules in its rule list. When a clause conflicts, it shows
-      the amount under the policy as written and the regulator-corrected amount; challenging the difference depends
+      the amount under the policy as written and the synthetic comparison amount; challenging the difference depends
       on the insurer or the Insurance Ombudsman accepting it.
     regulator_rules: [REG-PED-36, REG-SPECIFIC-36, REG-NO-PROP-ICU, REG-CANNOT-EXCLUDE]
     keywords: []
@@ -240,8 +239,7 @@ topics:
     title: Claims Review Committee
     aliases: [crc, claims review committee, claim rejection approval, rejected claim, rejection]
     plain: >-
-      Under the regulator rules BimaAudit checks, no claim may be rejected without the approval of the insurer's
-      Claims Review Committee.
+      Repudiation requires approval by the Product Management Committee or its three-member Claims Review Committee.
     checks: >-
       When an insurer letter rejects a claim, the audit notes that you can ask the insurer to confirm the committee
       approved it (information only; it does not change any amount).

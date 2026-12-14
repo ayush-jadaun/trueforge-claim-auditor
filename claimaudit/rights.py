@@ -38,7 +38,9 @@ def valid_reason_code(code: str) -> bool:
 
 def rule_ref(rule_id: str) -> dict:
     r = rules()[rule_id]
-    return {"rule": rule_id, "title": r["title"], "summary": r["summary"], "circular": r["circular"], "verified": r.get("verified", False)}
+    return {"rule": rule_id, "title": r["title"], "summary": r["summary"], "circular": r["circular"], "source_url": r["source_url"],
+            "verified": r.get("verified", False), "status": r["status"],
+            **{k: r[k] for k in ("supersession_url", "consolidation_url") if k in r}}
 
 
 def conflicts(policy: dict) -> list[dict]:
@@ -56,7 +58,7 @@ def conflicts(policy: dict) -> list[dict]:
         c = conditions().get(cid)
         if c and not c["can_exclude"]:
             out.append({**rule_ref(c["rule"]), "clause": policy.get("exclusions_clause", ""),
-                        "detail": f"the policy excludes {c['label'].lower()}, which cannot be excluded"})
+                        "detail": f"the policy excludes {c['label'].lower()}, which the demo comparison includes"})
     if policy.get("proportionate_includes_icu"):
         out.append({**rule_ref("REG-NO-PROP-ICU"), "clause": policy.get("proportionate_clause", ""),
                     "detail": "the policy cuts ICU charges in proportion to the room-rent excess"})

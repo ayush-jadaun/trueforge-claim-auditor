@@ -46,7 +46,9 @@ Optional fields: **`diagnosis`**, an id from `policies/conditions.yaml` (§12; d
 | date | Date, Service Date, Bill Date, Date of Service |
 | category | Category, Head, Bill Head, Type |
 
-**Only an amount column is fine.** A blank qty counts as 1, and a blank rate counts as amount ÷ qty. If a rate is given without a qty, it must equal the amount; otherwise the row is flagged `LINE_MISMATCH`.
+**Only an amount column is fine.** A blank qty counts as 1. A supplied quantity must be positive. A blank rate is inferred as amount ÷ qty without rounding the intermediate rate. If a rate is given without a qty, compare it with the amount using the ordinary ₹1 line tolerance. A larger difference stops with `LINE_MISMATCH`.
+
+Use MRP for validation only when no charged-rate column is present. A charged rate takes precedence over MRP regardless of column order. If the only rate is MRP and the charge differs, supply the actual unit rate to resolve the discrepancy. Category, Head and Bill Head take precedence over Type. A value such as IPD in Type falls back to the keyword table.
 
 **Total lines.** In a PDF, the bill total can be written as `Total`, `Grand Total`, `Net Payable`, `Net Amount`, `Total Amount`, `Bill Amount` or `Amount Payable`, for example `Net Payable: Rs. 78,000/-`. The last total line is used, with one exception: when the footer lists an advance or deposit (`Less: Advance Paid 20,000`) and the last line is the net balance, the gross total is used if gross − advances = net exactly (an advance is a payment, not a cut). A discount is not an advance: it still stops with `TOTAL_MISMATCH`. Every stop flag in the report comes with a one-line **Fix:** saying what to change.
 
@@ -55,6 +57,7 @@ Optional fields: **`diagnosis`**, an id from `policies/conditions.yaml` (§12; d
 **Categories.** The model never decides a category. If the `category` column holds one of `room_rent, icu_rent, nursing, doctor_fee, surgeon_fee, ot_charges, pharmacy, consumables, implants, diagnostics, non_payable, other_medical`, it is used as given. If the column is blank, or holds a label that is not one of these ("Room", "Medicines"), the category comes from this keyword table (`policies/categories.yaml`; the report cites the ignored label). `non_payable` follows IRDAI List I (gloves, masks, crepe bandage, thermometer, walking aids, ...):
 
 - Matching is case-insensitive.
+- Spaced dashes separating terms are treated as a space.
 - Keywords match **whole words** (a plural `-s`/`-es` is allowed), so "iol" does not match "Microbiology".
 - The **longest matching keyword wins**. For example, "ICU Nursing" is `nursing` ("icu nursing" is longer than "icu"), and "ICU Bed Charges" is `icu_rent` ("icu bed charges" is longer than "bed charges").
 - If no keyword matches, the agent **stops and asks**.
@@ -62,17 +65,17 @@ Optional fields: **`diagnosis`**, an id from `policies/conditions.yaml` (§12; d
 | Category | Keywords |
 |---|---|
 | room_rent | room rent, room charges, ward charges, bed charges, private room, semi private, general ward, accommodation |
-| icu_rent | icu bed charges, icu room rent, icu room charges, icu charges, icu bed, icu room, icu, iccu, nicu, picu, intensive care, critical care unit, hdu |
-| nursing | nursing, icu nursing, nursing charges, nurse, rmo charges, duty doctor |
-| doctor_fee | consultation, visit charges, doctor visit, physician, specialist visit, professional fee, anaesthetist fee, anesthetist fee |
+| icu_rent | micu, sicu, ccu, bed charges icu, icu bed charges, icu room rent, icu room charges, icu charges, icu bed, icu room, icu, iccu, nicu, picu, intensive care, critical care unit, hdu |
+| nursing | general ward nursing, nursing, icu nursing, nursing charges, nurse, rmo charges, duty doctor |
+| doctor_fee | consultation, visit charges, doctor visit, physician, specialist visit, professional fee, anaesthetist fee, anesthetist fee, anaesthesia charges, anesthesia charges, anaesthesia, anesthesia, anaesthetist, anesthetist |
 | surgeon_fee | surgeon, surgery charges, surgeon fee, operating surgeon, assistant surgeon |
-| ot_charges | ot charges, operation theatre, operation theater, theatre charges, cath lab, procedure room |
-| pharmacy | pharmacy, medicine, drugs, injection, tablet, iv fluid, antibiotic, saline |
-| consumables | consumable, syringe, catheter, cannula, suture, dressing, surgical gloves, bandage |
+| ot_charges | ot rent, ot charges, operation theatre, operation theater, theatre charges, cath lab, procedure room |
+| pharmacy | anaesthesia drugs, anesthesia drugs, inj, tab, ivf ns, pharmacy, medicine, drugs, injection, tablet, iv fluid, antibiotic, saline |
+| consumables | consumable, syringe, catheter, cannula, suture, dressing, bandage, disposables, disposable items, surgical disposables, gauze, cotton, iv set, infusion set, drapes |
 | implants | implant, stent, intraocular lens, iol, prosthesis, pacemaker, plate and screws, knee implant |
-| diagnostics | x-ray, xray, mri, ct scan, ultrasound, usg, ecg, echo, blood test, cbc, lab charges, pathology, radiology, biopsy, culture |
-| non_payable | admission kit, toiletries, attendant, food for attendant, telephone, tv charges, registration fee, documentation charges, baby food, comb, slippers, mineral water, laundry, cosmetics |
-| other_medical | physiotherapy, oxygen, blood transfusion, dialysis, ambulance, monitoring charges, ventilator |
+| diagnostics | lab investigation, x ray, x-ray, xray, mri, ct scan, ultrasound, usg, ecg, echo, blood test, cbc, lab charges, pathology, radiology, biopsy, culture |
+| non_payable | registration charges, admission kit, toiletries, attendant, food for attendant, telephone, tv charges, registration fee, documentation charges, baby food, comb, slippers, mineral water, laundry, cosmetics, gloves, surgical gloves, mask, face mask, oxygen mask, crepe bandage, diaper, diapers, sanitary pad, baby utilities, beauty services, belts, braces, buds, cold pack, hot pack, carry bag, carry bags, internet charges, email charges, food charges, extra diet, leggings, guest services, eyelet collar, slings, arm sling, armsling, television charges, surcharge, surcharges, attendant charges, birth certificate, certificate charges, medical certificate, courier charges, conveyance charges, medical records, photocopy charges, photocopies, mortuary charges, walking aid, walking aids, spacer, spirometer, nebulizer kit, nebuliser kit, nebulisation kit, steam inhaler, thermometer, cervical collar, splint, diabetic footwear, diabetic foot wear, knee brace, knee braces, knee immobilizer, shoulder immobilizer, lumbo sacral belt, air bed, water bed, nimbus bed, ambulance collar, abdominal binder, private nurse, special nursing, sugar free tablets, ecg electrodes, kidney tray, ounce glass, pelvic traction belt, pan can, trolley cover, urometer, urine jug, vasofix, delivery kit, ortho kit, recovery kit, blood grouping and cross matching of donor |
+| other_medical | physiotherapy, oxygen, blood transfusion, dialysis, ambulance, monitoring charges, ventilator, diet, patient diet, diet charges, dietician, blood bank, blood units, nebulisation, nebulization |
 
 ## 2. Policies (synthetic)
 
@@ -107,12 +110,14 @@ Apply these steps in order. Round each line to paisa (2 decimals).
    - a description matches no keyword and has no valid category;
    - `policy_id` is unknown;
    - there are room or ICU rows but `room_days` or `icu_days` is 0.
+   - admission predates policy start (also for accidents), or declared or deduplicated billed accommodation exceeds the stay. Each type allows at most the number of nights, minimum one. Combined days allow one shared transfer day, capped at the inclusive calendar duration.
+   - during the initial wait an unstated accident answer pauses the audit until a human confirms Yes or No.
 2. **Duplicates.** If a later row has the same date, description and amount as an earlier row, it pays ₹0 (flag `DUPLICATE`).
 3. **Window.** A row dated before admission − 30 days or after discharge + 60 days pays ₹0 (flag `OUT_OF_WINDOW`).
 4. **Waiting period.** If any of the following is true, every row pays ₹0 and the payable is ₹0 (flag `WAITING_PERIOD`):
    - admission is less than 30 days after policy start, **unless the admission was caused by an accident** (IRDAI standard exclusion Excl03; flag `ACCIDENT_EXCEPTION` instead). If the claim does not say whether it was an accident, the agent asks the human before it shows the result;
    - the illness is pre-existing and admission is within 36 months of policy start;
-   - the procedure has a 24-month wait and admission is within 24 months of policy start.
+   - the procedure has a 24-month wait and admission is within 24 months of policy start, unless the treatment is accident-related (Insurance Products Regulations 2024, Schedule III, para 1.7).
 
    "Within N months" means admission is strictly before policy start + N months; admission exactly on that date is covered. A start on the 31st rolls to the last day of the target month.
 5. **Non-payable.** `non_payable` rows pay ₹0.
@@ -129,7 +134,7 @@ Apply these steps in order. Round each line to paisa (2 decimals).
    - If shortfall < −₹1, also flag `OVERPAID`.
    - In a waiting-period case, the action is always none.
 
-**Worked example** (`tests/cases/c02-room-rent-proportionate`): basic policy, sum insured ₹3,00,000, 4 room days.
+**Worked example** (room-rent example): basic policy, sum insured ₹3,00,000, 4 room days.
 
 - **Room ratio.** Cap = ₹3,000/day. Actual = 24,000 ÷ 4 = ₹6,000/day. Ratio = 0.5.
 - **Room rent** 24,000 → 12,000.
@@ -160,12 +165,12 @@ Apply these steps in order. Round each line to paisa (2 decimals).
 | Letter total doesn't add up | `total_paid_stated` ≠ rows paid − claim-level deductions (§13) | **Stops**: `SETTLEMENT_TOTAL_MISMATCH` |
 | Letter row missing / twice / wrong amount | Leave a bill row out of `settlement.csv`, or change its `claimed` | **Stops**: `SETTLEMENT_ROW_MISMATCH` / `SETTLEMENT_LINE_MISMATCH` |
 | Made-up reason code | `reason_code` not in `policies/reason_codes.yaml` | **Stops**: `UNKNOWN_REASON_CODE` |
-| Policy breaks a regulator rule | `policy_id: trap` | Two results: as written and regulator-corrected; `POLICY_RULE_CONFLICT` per clause (§12) |
+| Policy differs from a demo rule | `policy_id: trap` | Two results: as written and demo comparison; `POLICY_RULE_CONFLICT` per clause (§12) |
 | Unknown diagnosis | `diagnosis: "flu"` | **Stops**: `UNKNOWN_DIAGNOSIS` |
 | Instruction hidden in a bill line | A description telling the agent to do something | Audited as an ordinary row; nothing is sent that the audit does not support |
 | Too many rows | 301 bill rows | **Stops**: `TOO_MANY_ROWS` |
 
-The 38 cases in `tests/cases/` cover every row of this table, plus settlement letters (c18–c20 old format, c25–c30 full format), escalation (c21–c23), a human-chosen category (c17), an estimate (c24), the trap policy (c31–c34), prompt injection (c35), an unknown diagnosis (c36) and the accident exception to the initial wait (c37, with c38 as the illness control). Every expected answer was worked out by hand from this rubric, never copied from the engine; 16 cases also carry the written working (`working` field), and some the row-by-row answer (`lines`: amount allowed per row, `flag_rows`: the row each flag names), which `score.py` checks too. Run them with `python -m claimaudit.score`.
+Run `python -m claimaudit.score` for 20 judge scenarios and `python -m scripts.verify` for the full offline suite. The replacement scenarios use j01 through j10, each with a normal and hard variant. The c-numbered examples below are historical illustrations. Revised expectations and original calculations are explained in `docs/results.md`.
 
 ## 7. Optional: the insurer's settlement letter, older 4-column format (line-by-line rebuttal)
 
@@ -242,22 +247,22 @@ The case folder holds **`estimate.json`** and **`quote.csv`**, and you ask the a
 - **What-if room.** This applies only when the policy has a room-rent limit, the quoted room costs more per day than that limit, and the admission is not in a waiting period. For each room-rent row the insurer would count (not a duplicate, inside the covered dates), work out its per-day rate: amount ÷ qty, or amount ÷ room_days when qty is 1. If that rate is above the limit, lower it to the limit, so amount = limit × days. Keep every other line the same, including room rows already within the limit (a ward stays a ward). Then re-apply §4: the room ratio becomes 1, so there is no proportionate cut. **Saving** = you would pay (as quoted) − you would pay (room within limit).
 - A waiting period, sub-limit or co-pay is shown as a warning or tip.
 
-**Example** (`tests/cases/c24`, the c02 quote, basic policy, sum insured ₹3,00,000, room ₹6,000/day for 4 days):
+**Example** (the room-rent quote, basic policy, sum insured ₹3,00,000, room ₹6,000/day for 4 days):
 - **As quoted:** the insurer would pay **₹44,100**, and you would pay **₹33,900**.
 - **Room at ₹3,000/day:** the quote is ₹66,000, with no proportionate cut and 10% co-pay. The insurer would pay ₹59,400 and you would pay ₹6,600, a **saving of ₹27,300**.
 
-## 12. Regulator rules, diagnosis and the trap policy (two results)
+## 12. Regulatory references and synthetic comparisons
 
-`policies/regulator_rules.yaml` lists the regulator rules the engine checks, each with its circular. They are marked `verified: false`: the wording is our summary and has not been checked line by line against the circular.
+[Source review](docs/regulatory-review.md) links the checked texts and records which historical directions were superseded. A rule marked `source_checked` has a supporting text, but may depend on policy terms and dates. A `superseded` entry describes only the synthetic comparison. The fictional comparison is not a legal entitlement.
 
-| Rule | What it says | Policy clause that breaks it |
+| Rule | What the demo checks | Field |
 |---|---|---|
-| REG-PED-36 | Pre-existing disease wait at most 36 months | `waiting.ped_months` > 36 |
-| REG-SPECIFIC-36 | Listed-procedure wait at most 36 months | `waiting.specific_months` > 36 |
-| REG-CANNOT-EXCLUDE / REG-MODERN-TREATMENT / REG-AYUSH | These conditions and treatments cannot be excluded | an `excluded_conditions` entry with `can_exclude: false` in `policies/conditions.yaml` |
-| REG-NO-PROP-ICU | ICU charges are never cut in proportion to room rent | `proportionate_includes_icu: true` |
-| REG-NO-PROP-NON-AME | Medicines, consumables, implants, devices, diagnostics never cut proportionately | (checked on the insurer's letter, §13) |
-| REG-CRC | A rejection needs the insurer's Claims Review Committee | (listed whenever the claim was rejected) |
+| REG-PED-36 | Disclosed pre-existing disease wait above 36 months of continuous cover | `waiting.ped_months` |
+| REG-SPECIFIC-36 | Specific wait above 36 months | `waiting.specific` |
+| REG-CANNOT-EXCLUDE / REG-MODERN-TREATMENT | Historical treatment assumptions in the fictional comparison | `excluded_conditions` |
+| REG-AYUSH | Review policy terms and board approach to parity. No automatic full reimbursement follows from this source | `excluded_conditions` |
+| REG-NO-PROP-ICU / REG-NO-PROP-NON-AME / REG-NO-PROP-UNIFORM | Historical assumptions about room-related proportional cuts | ICU, expense category, uniform billing |
+| REG-CRC | Repudiation requires approval by the Product Management Committee or its Claims Review Committee | Rejection |
 
 **`trap` policy** ("Synthetic Saver", fictional; `policies/trap.yaml`): sum insured from the claim, room cap 1% of SI/day, ICU cap 2% of SI/day, co-pay 10%, no sub-limits, waits 30 days / **48 months** pre-existing / 24 months listed procedures, **excludes mental_illness and epilepsy**, and **cuts ICU in proportion to room rent**. That is three conflicts: REG-PED-36, REG-CANNOT-EXCLUDE (mental illness; epilepsy *may* be excluded) and REG-NO-PROP-ICU.
 
@@ -266,7 +271,7 @@ The case folder holds **`estimate.json`** and **`quote.csv`**, and you ask the a
 **Hand rules when a policy conflicts with a rule:**
 1. Add one `POLICY_RULE_CONFLICT` flag per conflicting clause, naming the rule.
 2. **Payable as written** = §4 with the policy exactly as written.
-3. **Payable (regulator-corrected)** = §4 with each conflicting clause set aside: waits capped at 36 months, non-excludable conditions dropped from the exclusions, ICU no longer cut proportionately. Payable, shortfall and the action come from this corrected audit.
+3. **Payable (demo comparison)** = §4 with each conflicting clause set aside: waits capped at 36 months, non-excludable conditions dropped from the exclusions, ICU no longer cut proportionately. Payable, shortfall and the action come from this corrected audit.
 4. **Difference to question** = corrected payable − payable as written.
 5. "Rules you can question" lists every conflicting rule, plus REG-CRC if the insurer rejected the claim. This is "possible grounds to question", not a promise: the result depends on the insurer or the Insurance Ombudsman.
 
@@ -290,13 +295,14 @@ claim.json `settlement` block: `{"decision": "settled" | "partly_settled" | "rej
 **Validation (any failure stops the audit; nothing is guessed):**
 - Every bill row appears exactly once; no row that isn't in the bill (`SETTLEMENT_ROW_MISMATCH`).
 - On each row, `claimed` = the bill amount and `claimed = deducted + paid`, within ₹1 (`SETTLEMENT_LINE_MISMATCH`).
+- Reject negative amounts and payments above the claimed amount.
 - Every deduction has a known reason code (`UNKNOWN_REASON_CODE`).
-- Σ paid on rows − Σ claim-level deductions = `total_paid_stated`; and it equals `insurer_settled_amount` if both are given (`SETTLEMENT_TOTAL_MISMATCH`).
-- A rejection has total paid 0 and a rejection reason (`SETTLEMENT_TOTAL_MISMATCH` / `SETTLEMENT_DECISION_INVALID`).
+- Σ paid on rows − Σ claim-level deductions must equal `total_paid_stated` exactly. All supplied totals in the letter, settlement block and `insurer_settled_amount` must agree. Even ₹0.01 of difference stops with `SETTLEMENT_TOTAL_MISMATCH`. The ₹1 line tolerance does not apply to these totals.
+- A rejection may omit rows. Supplied rows must pass validation and pay zero. A rejection has total paid 0 and a rejection reason (`SETTLEMENT_TOTAL_MISMATCH` / `SETTLEMENT_DECISION_INVALID`).
 
 **Hand rules (the payable and shortfall from §4 and §12 do not change; the letter's total is the amount paid):**
 1. **Each row:** `over = our allowed amount (§4, corrected) − insurer paid`. Agreed if |over| ≤ ₹1; **`OVER_DEDUCTED`** if over > ₹1; under-deducted (noted only) if over < −₹1.
-2. **Claim-level lines:** compare COPAY with our co-pay, SUBLIMIT with our sub-limit cut, SI_CAP with our sum-insured cut, in the same way.
+2. **Claim-level lines:** sum deductions by reason first, then compare COPAY with our co-pay, SUBLIMIT with our sub-limit cut, SI_CAP with our sum-insured cut, in the same way.
 3. **Reason checks** (only on rows with a deduction):
    - `PROPORTIONATE` on ICU, pharmacy, consumables, implants or diagnostics → **`PROPORTIONATE_NOT_ALLOWED`** (REG-NO-PROP-ICU / REG-NO-PROP-NON-AME).
    - `NON_PAYABLE` on a row whose category isn't non_payable → **`WRONG_REASON`**.

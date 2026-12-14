@@ -1,89 +1,119 @@
-# Regulator rules the engine checks policies and insurer decisions against (a demo set, quick-checked; not legal advice).
-# verified: false until a teammate checks each one against the circular text. The output is the same either way.
+# Source checks are limited to the cited text. See docs/regulatory-review.md.
 rules:
   REG-PED-36:
     title: Pre-existing disease waiting period at most 36 months
     type: max_waiting
     limit_months: 36
-    circular: "IRDAI Master Circular on Health Insurance, IRDAI/HLT/CIR/PRO/84/5/2024, 29 May 2024"
-    applies_from: "2024-04-01"
-    source_url: "https://irdai.gov.in"
-    summary: "A policy may not make you wait more than 36 months (was 48) for a pre-existing disease to be covered."
-    verified: false
+    circular: IRDAI (Insurance Products) Regulations 2024, Schedule III, para 7
+    applies_from: '2024-04-01'
+    source_url: https://taxguru.in/corporate-law/insurance-regulatory-development-authority-india-insurance-products-regulations-2024.html
+    summary: For disclosed pre-existing diseases, the waiting period is capped at 36 months of continuous coverage.
+    verified: true
+    status: source_checked
   REG-SPECIFIC-36:
     title: Specific-disease waiting period at most 36 months
     type: max_waiting
     limit_months: 36
-    circular: "IRDAI Master Circular on Health Insurance, IRDAI/HLT/CIR/PRO/84/5/2024, 29 May 2024"
-    applies_from: "2024-04-01"
-    source_url: "https://irdai.gov.in"
-    summary: "A waiting period for a specific disease or procedure may not exceed 36 months."
-    verified: false
+    circular: IRDAI (Insurance Products) Regulations 2024, Schedule III, para 1.7
+    applies_from: '2024-04-01'
+    source_url: https://taxguru.in/corporate-law/insurance-regulatory-development-authority-india-insurance-products-regulations-2024.html
+    summary: Specified disease or treatment waits are limited to 36 months and exclude accident-related treatment. Check
+      uninterrupted renewal.
+    verified: true
+    status: source_checked
   REG-MORATORIUM-60:
     title: Moratorium after 60 months of continuous cover
     type: process
     limit_months: 60
-    circular: "IRDAI Master Circular on Health Insurance, IRDAI/HLT/CIR/PRO/84/5/2024, 29 May 2024"
-    applies_from: "2024-04-01"
-    source_url: "https://irdai.gov.in"
-    summary: "After 60 months of continuous cover a claim cannot be contested for non-disclosure, except for proven fraud."
-    verified: false
+    circular: IRDAI (Insurance Products) Regulations 2024, Schedule III, para 8
+    applies_from: '2024-04-01'
+    source_url: https://taxguru.in/corporate-law/insurance-regulatory-development-authority-india-insurance-products-regulations-2024.html
+    summary: General and health insurers face limits on non-disclosure and misrepresentation challenges after 60 continuous
+      months, except established fraud. Portability and migration count. Enhanced sums have a separate clock.
+    verified: true
+    status: source_checked
   REG-NO-PROP-ICU:
-    title: No proportionate deduction on ICU charges
+    title: Historical guidance - No proportionate deduction on ICU charges
     type: no_proportionate
-    categories: [icu_rent]
-    circular: "IRDAI circular on proportionate deduction norms, June 2020"
-    applies_from: "2020-06-01"
-    source_url: "https://irdai.gov.in"
-    summary: "ICU charges may not be cut in proportion to a room-rent excess."
+    categories:
+    - icu_rent
+    circular: Superseded IRDAI/HLT/REG/CIR/151/06/2020, para 7
+    applies_from: '2020-10-01'
+    source_url: https://taxguru.in/corporate-law/health-insurance-revised-norms-proportionate-deductions.html
+    summary: Synthetic comparison only. The historical norms exclude ICU from proportional room-related cuts. Check the
+      policy and any separate ICU cap.
     verified: false
+    status: superseded
+    supersession_url: https://actuariesindia.org/sites/default/files/inline-files/6.%20Annexure%20to%20Master%20Circular%20on%20Health%20Insurance%20Business%2029052024.pdf#page=44
   REG-NO-PROP-NON-AME:
-    title: No proportionate deduction on pharmacy, consumables, implants, devices, diagnostics
+    title: Historical guidance - No proportionate deduction on pharmacy, consumables, implants, devices, diagnostics
     type: no_proportionate
-    categories: [pharmacy, consumables, implants, diagnostics]
-    circular: "IRDAI circular on proportionate deduction norms, June 2020"
-    applies_from: "2020-06-01"
-    source_url: "https://irdai.gov.in"
-    summary: "Medicines, consumables, implants, medical devices and diagnostics are never cut in proportion to room rent."
+    categories:
+    - pharmacy
+    - consumables
+    - implants
+    - diagnostics
+    circular: Superseded IRDAI/HLT/REG/CIR/151/06/2020, para 4-5
+    applies_from: '2020-10-01'
+    source_url: https://taxguru.in/corporate-law/health-insurance-revised-norms-proportionate-deductions.html
+    summary: Synthetic comparison only. The historical norms exclude pharmacy, consumables, implants, devices and diagnostics
+      from the associated expenses subject to proportional room cuts.
     verified: false
+    status: superseded
+    supersession_url: https://actuariesindia.org/sites/default/files/inline-files/6.%20Annexure%20to%20Master%20Circular%20on%20Health%20Insurance%20Business%2029052024.pdf#page=44
   REG-NO-PROP-UNIFORM:
-    title: No proportionate deduction where the hospital does not bill by room category
+    title: Historical guidance - No proportionate deduction where the hospital does not bill by room category
     type: no_proportionate
     categories: []
-    circular: "IRDAI Master Circular on Health Insurance, IRDAI/HLT/CIR/PRO/84/5/2024, 29 May 2024"
-    applies_from: "2024-04-01"
-    source_url: "https://irdai.gov.in"
-    summary: "If a hospital charges the same for treatment whatever room the patient chooses, the other charges may not be cut in proportion to a room-rent excess; only the room rent is capped."
+    circular: Superseded IRDAI/HLT/REG/CIR/151/06/2020, para 6
+    applies_from: '2020-10-01'
+    source_url: https://taxguru.in/corporate-law/health-insurance-revised-norms-proportionate-deductions.html
+    summary: Synthetic comparison only. The historical norms exclude costs with no room-dependent pricing from proportional
+      reductions.
     verified: false
+    status: superseded
+    supersession_url: https://actuariesindia.org/sites/default/files/inline-files/6.%20Annexure%20to%20Master%20Circular%20on%20Health%20Insurance%20Business%2029052024.pdf#page=44
   REG-CANNOT-EXCLUDE:
-    title: Conditions that cannot be excluded
+    title: Historical guidance - Conditions that cannot be excluded
     type: cannot_exclude
-    circular: "Guidelines on Standardization of Exclusions in Health Insurance Contracts, IRDA/HLT/REG/CIR/177/09/2019, 27 Sep 2019"
-    applies_from: "2019-10-01"
-    source_url: "https://irdai.gov.in"
-    summary: "Mental illness, neurodegenerative disorders, puberty and menopause disorders, age-related macular degeneration, behavioural and neurodevelopmental disorders and artificial life support cannot be excluded."
+    circular: Superseded IRDAI/HLT/REG/CIR/177/09/2019, chapter II, para 1
+    applies_from: '2019-10-01'
+    source_url: https://taxguru.in/corporate-law/guidelines-standardization-exclusions-health-insurance-contracts.html
+    summary: Synthetic comparison only. The historical guidelines restrict specified exclusions, including mental illness
+      and neurodegenerative conditions, subject to their scope.
     verified: false
+    status: superseded
+    supersession_url: https://actuariesindia.org/sites/default/files/inline-files/6.%20Annexure%20to%20Master%20Circular%20on%20Health%20Insurance%20Business%2029052024.pdf#page=43
+    consolidation_url: https://taxguru.in/corporate-law/master-circular-standardization-health-insurance-products.html
   REG-MODERN-TREATMENT:
-    title: Modern treatments must be covered
+    title: Historical guidance - Modern treatments must be covered
     type: cannot_exclude
-    circular: "IRDAI Guidelines on Standardization of Exclusions, Sep 2019"
-    applies_from: "2019-10-01"
-    source_url: "https://irdai.gov.in"
-    summary: "12 modern treatments (robotic surgery, oral chemotherapy, immunotherapy, ...) must be covered and cannot be excluded."
+    circular: Superseded IRDAI/HLT/REG/CIR/177/09/2019, chapter V, paras 1-2
+    applies_from: '2019-10-01'
+    source_url: https://taxguru.in/corporate-law/guidelines-standardization-exclusions-health-insurance-contracts.html
+    summary: Synthetic comparison only. The historical guidelines list twelve modern procedures subject to clinical indication
+      and possible product sub-limits.
     verified: false
+    status: superseded
+    supersession_url: https://actuariesindia.org/sites/default/files/inline-files/6.%20Annexure%20to%20Master%20Circular%20on%20Health%20Insurance%20Business%2029052024.pdf#page=43
+    consolidation_url: https://taxguru.in/corporate-law/master-circular-standardization-health-insurance-products.html
   REG-AYUSH:
-    title: AYUSH treatment covered up to sum insured
+    title: Board policy on AYUSH parity
     type: cannot_exclude
-    circular: "IRDAI Master Circular on Health Insurance, 29 May 2024"
-    applies_from: "2024-04-01"
-    source_url: "https://irdai.gov.in"
-    summary: "AYUSH in-patient treatment is claimable up to the sum insured, with no sub-limit."
-    verified: false
+    circular: IRDAI (Insurance Products) Regulations 2024, Schedule III, para 5
+    applies_from: '2024-04-01'
+    source_url: https://taxguru.in/corporate-law/insurance-regulatory-development-authority-india-insurance-products-regulations-2024.html
+    summary: Check the insurer's board-approved approach to AYUSH parity and the product terms. This provision alone
+      does not establish unlimited reimbursement.
+    verified: true
+    status: source_checked
   REG-CRC:
-    title: Rejections need Claims Review Committee approval
+    title: Committee review of repudiation and reasons for deductions
     type: process
-    circular: "IRDAI Master Circular on Health Insurance, 29 May 2024"
-    applies_from: "2024-04-01"
-    source_url: "https://irdai.gov.in"
-    summary: "No claim may be rejected without the approval of the insurer's Claims Review Committee."
-    verified: false
+    circular: IRDAI Health Insurance Master Circular, 29 May 2024, chapter I, para 17(a)-(b)
+    applies_from: '2024-05-29'
+    source_url: https://stableinvestor.com/wp-content/uploads/2024/06/Master-Circular-Health-Insurance-29052024.pdf
+    summary: Repudiation requires approval by the Product Management Committee or its three-member Claims Review Committee.
+      Ask for specific policy terms supporting repudiation or partial disallowance.
+    verified: true
+    status: source_checked

@@ -9,18 +9,18 @@ ESCALATION = '## "The insurer replied …" / "Check escalation for claim <case_i
 LETTER_GRIEVANCE = """## Grievance with wrong cuts or unfair policy clauses
 The letter must list, in up to three short parts, using only figures and rule ids from audit_claim:
 1. **Wrong maths**: each `OVER_DEDUCTED` line: bill row, item, insurer paid vs policy allows, and the amount over-deducted.
-2. **Unfair policy rule**: if `payable_as_written` is given: the policy as written allows <payable_as_written>; with the unfair clause(s) set aside <payable>; the difference <difference_to_question>, citing each rule id in `rules_you_can_question`.
+2. **Comparison against the demo rules**: if `payable_as_written` is given: the policy as written allows <payable_as_written>; in the hypothetical comparison <payable>; the difference <difference_to_question>, cite only rules that explain this claim's disputed amounts. Do not present superseded guidance as current law. Never concede deductions. Request an itemised breakdown.
 3. **Wrong reason**: each `WRONG_REASON`, `PROPORTIONATE_NOT_ALLOWED`, `BANNED_EXCLUSION`, `WRONG_REJECTION` or `UNCLEAR_REASON`: what the insurer said and why it is questionable (rule id).
 Then state payable, amount paid and shortfall. Say "possible grounds to question", never that the claim will succeed. In your final message say the challenge depends on the insurer or the Insurance Ombudsman accepting it; if the insurer refuses, the next step is the Insurance Ombudsman.
 """
 
 ACCIDENT_CHECK = ("The claim is inside the policy's initial waiting period, which zeroes it - unless the admission was "
-                  "caused by an accident (IRDAI standard exclusion Excl03: accidents are covered from day 1). claim.json does "
+                  "caused by an accident (Synthetic policy exception: accidents are covered from day 1). claim.json does "
                   "not say. Before you show the result, call `ask_user_question` once: question `Was the admission for claim "
                   "<case_id> caused by an accident (for example a road accident, fall or injury)?`, options `Yes - it was an "
-                  "accident`, `No - it was an illness`. If Yes: call `mark_accident(case_id)` (approval-gated), then `audit_claim` "
-                  "again and continue with the new result. If No or anything else: continue with this result, and say the "
-                  "waiting period applies because it was not an accident.")
+                  "accident`, `No - it was an illness`. Only for an explicit Yes or No, call "
+                  "`mark_accident(case_id, is_accident)` with true for Yes and false for No (approval required), then "
+                  "run `audit_claim` again. Otherwise stop for human review.")
 
 WHAT_IF = ("This is a HYPOTHETICAL (what-if), not an audit of the real bill. Quote only figures that appear in this result, each "
            "labelled with its condition (\"If the room were ₹3,000 a day, the policy would allow …\"), and give the real audit "
