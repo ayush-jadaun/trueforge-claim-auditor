@@ -72,7 +72,7 @@ def reference(claim: dict, rows: list[dict], policy: dict | None) -> dict:
         flags.add("ACCIDENT_EXCEPTION")
     waiting = ((initial and not accident)
                or (claim["is_pre_existing"] and adm < _months(start, ped))
-               or (claim["procedure"] in spec and adm < _months(start, spec[claim["procedure"]])))
+               or (not accident and claim["procedure"] in spec and adm < _months(start, spec[claim["procedure"]])))
     flags |= flags_conflict
     if waiting:
         flags.add("WAITING_PERIOD")
@@ -166,7 +166,8 @@ def gen_case(rng: random.Random, i: int) -> dict:
     start = rng.choice([date(2021, 6, 1)] * 6 + [adm - timedelta(days=rng.randint(5, 25)), adm - timedelta(days=400)])
     claim = {"claim_id": f"RT-{i}", "policy_id": pid, "patient_age": rng.randint(25, 78), "sum_insured": si,
              "sum_insured_remaining": rng.choice([si] * 4 + [rng.randint(5000, 40000)]),
-             "policy_start_date": start, "admission_date": adm, "discharge_date": adm + timedelta(days=days),
+             "policy_start_date": start, "admission_date": adm, "discharge_date": adm + timedelta(days=days + icu_days),
+             "is_accident": rng.choice([True, False]),
              "room_days": days, "icu_days": icu_days, "procedure": proc, "is_pre_existing": rng.random() < 0.15,
              "documents_submitted": DOCS if rng.random() < 0.8 else rng.sample(DOCS, rng.randint(2, 6))}
     rows = [{"category": "room_rent", "desc": rng.choice(POOL["room_rent"]), "qty": days, "rate": rng.choice([2500, 4000, 5000, 6500, 9000, 12000])}]
@@ -216,6 +217,9 @@ def write_case(case: dict, d: Path, rng: random.Random) -> tuple[str, list]:
     shown = [dict(r, qty=1, rate=r["rate"]) if mode == "rate_only" else dict(r) for r in case["rows"]]  # rate_only: qty counts as 1
     rng.shuffle(cols)
     extras = rng.sample(EXTRA, rng.randint(0, 2))
+    # With no charged rate, the printed MRP is the only rate a judge sees.
+    if amount_only and any(name == "MRP" for name, _ in extras):
+        shown = [dict(r, qty=1, rate=float(f"{r['rate'] * 1.1:.2f}")) for r in case["rows"]]
     names = {c: rng.choice(HEADERS[c]) for c in cols}
     mstyle, dstyle = rng.randrange(5), rng.randrange(3)
 
