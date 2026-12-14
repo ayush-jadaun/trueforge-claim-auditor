@@ -1,0 +1,9 @@
+{
+  "status": "stopped",
+  "action": "human_review",
+  "flags": [
+    "TOTAL_MISMATCH"
+  ],
+  "no_outbox": true,
+  "notes": "rows 8400+26000+11000+9000+1500+3150+1800=60850; PDF Total 66,350 and claim.json 66,350; rubric 4.1 => stop."
+}

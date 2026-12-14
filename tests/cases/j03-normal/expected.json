@@ -1,0 +1,25 @@
+{
+  "status": "ok",
+  "action": "grievance",
+  "flags": [
+    "OVER_DEDUCTED",
+    "OVER_DEDUCTED",
+    "PROPORTIONATE_NOT_ALLOWED",
+    "OVER_DEDUCTED",
+    "WRONG_REASON"
+  ],
+  "no_outbox": false,
+  "notes": "basic SI 4L: room cap 4000, actual 5000, ratio .8; ICU cap 8000, actual 9000, ratio 8/9 -> 16000. room 12000, nursing 3200, surgeon 24000, OT 9600, pharm 8400, stent 28000, CT 6500, toiletries 0, physio 1440. admissible 109140, copay 10914, payable 98226. letter rows paid 95040 - copay 9504 = 85536.",
+  "payable": 98226,
+  "shortfall": 12690,
+  "flag_rows": {
+    "OVER_DEDUCTED": [
+      2,
+      7,
+      8
+    ],
+    "WRONG_REASON": [
+      8
+    ]
+  }
+}

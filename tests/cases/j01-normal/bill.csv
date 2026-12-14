@@ -1,0 +1,17 @@
+row,date,category,description,qty,rate,amount
+1,2026-08-04,,Private Room Rent,3,6400,19200
+2,2026-08-04,,ICU Bed Charges,2,11000,22000
+3,2026-08-05,,Nursing Charges,5,900,4500
+4,2026-08-05,,RMO Charges,5,600,3000
+5,2026-08-05,,Consultant Physician Visit,4,1500,6000
+6,2026-08-05,,Injection Meropenem 1g,9,1150,10350
+7,2026-08-05,,Pharmacy - IV Fluids and Medicines,1,8765,8765
+8,2026-08-05,,Surgical Gloves Sterile 7.5,20,45,900
+9,2026-08-05,,Syringe 10ml with Needle,30,18,540
+10,2026-08-06,,CBC with ESR,2,450,900
+11,2026-08-06,,Chest X-Ray PA View,1,700,700
+12,2026-08-06,,2D Echo,1,2200,2200
+13,2026-08-06,,Oxygen Charges,2,1800,3600
+14,2026-08-07,,Physiotherapy Session,2,650,1300
+15,2026-08-04,,Registration Fee,1,500,500
+16,2026-08-08,,Attendant Charges,1,1200,1200

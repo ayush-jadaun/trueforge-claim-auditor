@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "action": "grievance",
+  "flags": [],
+  "no_outbox": false,
+  "notes": "cap 1% of 500000=5000; actual 30000/4=7500; ratio 2/3. Allowed: 20000,2400,18000,6000,10000,2000,12450,1850,2200,600,0 = 75500; copay 7550; payable 67950; minus 55000 = 12950.",
+  "payable": 67950,
+  "shortfall": 12950
+}

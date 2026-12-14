@@ -1,0 +1,12 @@
+row,date,category,description,qty,rate,amount
+1,2026-09-14,,Private Room Rent,4,7500,30000
+2,2026-09-14,,Nursing Charges,4,900,3600
+3,2026-09-15,,Surgeon Fee - Laparoscopic Appendix Removal,1,27000,27000
+4,2026-09-15,,Anaesthetist Fee,1,9000,9000
+5,2026-09-15,,OT Charges,1,15000,15000
+6,2026-09-16,,Consultation,4,750,3000
+7,2026-09-16,,Pharmacy - Antibiotic and Pain Medicines,1,12450,12450
+8,2026-09-15,,Syringe and Cannula Set,1,1850,1850
+9,2026-09-14,,Ultrasound Abdomen,1,2200,2200
+10,2026-09-14,,CBC Blood Test,1,600,600
+11,2026-09-14,,Registration Fee,1,500,500

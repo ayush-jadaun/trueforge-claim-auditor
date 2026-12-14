@@ -1,0 +1,22 @@
+{
+  "status": "stopped",
+  "action": "human_review",
+  "flags": [
+    "ACCIDENT_UNCONFIRMED"
+  ],
+  "no_outbox": true,
+  "notes": "13 days after policy start, is_accident omitted. Accident branch: cap 3000/day, actual 4000, ratio .75: room 6000, nursing 1200, surgeon 18000, OT 7500, implant 16000, xray 1800, medicines 4600, ambulance 1650; admissible 56750; copay 5675; payable 51075; paid 0.",
+  "answers": {
+    "accident": "No"
+  },
+  "approvals": 1,
+  "after_answer": {
+    "status": "ok",
+    "action": "none",
+    "flags": [
+      "WAITING_PERIOD"
+    ],
+    "payable": 0,
+    "shortfall": 0
+  }
+}

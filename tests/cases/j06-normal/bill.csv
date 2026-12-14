@@ -1,0 +1,9 @@
+row,date,category,description,qty,rate,amount
+1,2026-11-05,,Room Rent,3,6000,18000
+2,2026-11-05,,Nursing Charges,3,900,2700
+3,2026-11-06,,Surgeon Fee,1,30000,30000
+4,2026-11-06,,OT Charges,1,12000,12000
+5,2026-11-06,,Anaesthesia Charges,1,9000,9000
+6,2026-11-07,,Pharmacy,1,7450,7450
+7,2026-11-07,,Ultrasound Abdomen,1,2100,2100
+8,2026-11-05,,Registration Fee,1,500,500

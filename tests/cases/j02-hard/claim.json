@@ -1,0 +1,3 @@
+{"claim_id":"J02-HARD","policy_id":"plus","patient_age":39,"sum_insured":600000,"sum_insured_remaining":600000,
+"policy_start_date":"2022-02-01","admission_date":"2026-09-14","discharge_date":"2026-09-16","room_days":2,"icu_days":0,
+"procedure":"hernia","is_pre_existing":false,"documents_submitted":["claim_form","discharge_summary","final_bill","payment_receipt","investigation_reports","pharmacy_bills","id_proof"],"bill_total_stated":66350,"insurer_settled_amount":52000}

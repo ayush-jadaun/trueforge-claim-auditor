@@ -1,0 +1,4 @@
+{"claim_id":"J04-NORMAL","policy_id":"basic","patient_age":34,"sum_insured":200000,"sum_insured_remaining":200000,
+"policy_start_date":"2024-02-12","admission_date":"2026-09-07","discharge_date":"2026-09-09","room_days":2,"icu_days":0,
+"procedure":"other","is_pre_existing":false,"is_accident":false,"bill_total_stated":12050,"insurer_settled_amount":7100,
+"documents_submitted":["claim_form","discharge_summary","final_bill","payment_receipt","investigation_reports","pharmacy_bills","id_proof"]}

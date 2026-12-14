@@ -1,0 +1,13 @@
+Sl. No.,Date of Service,Particulars,HSN/SAC,Units,Unit Rate,GST %,Amount (Rs.),Category
+1,04/09/2026,Bed Charges - Deluxe,999311,3,"6,000.00",0,"18,000.00",
+2,04/09/2026,ICU Charges - Day 1,999311,1,"11,000.00",0,"11,000.00",
+3,05/09/2026,Nursing & Care Charges,999314,4,900.00,0,"3,600.00",
+4,05/09/2026,Consultant Visit Charges (Dr. Mehta),999312,4,"1,200.00",0,"4,800.00",
+5,06/09/2026,Anaesthetist Charges,999312,1,"9,500.00",0,"9,500.00",
+6,06/09/2026,Surgeon's Fees,999312,1,"35,000.00",0,"35,000.00",
+7,06/09/2026,OT Consumables,9018,1,"7,850.00",12,"7,850.00",
+8,06/09/2026,Operation Theatre Rent,999311,1,"18,000.00",0,"18,000.00",
+9,07/09/2026,Medicines & Drugs,3004,1,"22,450.00",12,"22,450.00",
+10,07/09/2026,Lab Investigation,999316,1,"6,300.00",0,"6,300.00",
+11,08/09/2026,Registration Charges,999311,1,500.00,0,500.00,
+,,Grand Total,,,,,"1,37,000.00",

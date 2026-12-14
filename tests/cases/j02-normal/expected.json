@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "action": "grievance",
+  "flags": [],
+  "no_outbox": false,
+  "notes": "basic, SI 4,00,000: room cap 4,000, ICU cap 8,000. ratio=4000/6400=0.625. 16000+8000+2250+2250+4375+5200+4800+1350+0=44225. co-pay 4422.5 -> 39802.5. paid 31000 -> short 8802.5. all docs, dates in window, no waiting.",
+  "payable": 39802.5,
+  "shortfall": 8802.5
+}

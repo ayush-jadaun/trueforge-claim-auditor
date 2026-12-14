@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "action": "grievance",
+  "flags": [],
+  "no_outbox": false,
+  "notes": "cap 2000/day; actual 2800; admissible 4000+642.86+1000+3260+540=9442.86; 10% copay; payable 8498.57; paid 7100; shortfall 1398.57",
+  "payable": 8498.57,
+  "shortfall": 1398.57
+}

@@ -1,0 +1,9 @@
+row,date,category,description,qty,rate,amount
+1,2026-11-02,,Room Rent,2,4000,8000
+2,2026-11-02,,Nursing Charges,2,800,1600
+3,2026-11-02,,Surgeon Fee,1,24000,24000
+4,2026-11-02,,OT Charges,1,10000,10000
+5,2026-11-02,,Plate and Screws Implant,1,16000,16000
+6,2026-11-02,,X-Ray Wrist,1,1800,1800
+7,2026-11-03,,Medicines,1,4600,4600
+8,2026-11-02,,Ambulance,1,2200,2200

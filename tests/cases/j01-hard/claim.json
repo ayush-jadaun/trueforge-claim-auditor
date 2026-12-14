@@ -1,0 +1,8 @@
+{
+ "claim_id": "J01-HARD", "policy_id": "basic", "patient_age": 52,
+ "sum_insured": 300000, "sum_insured_remaining": 300000,
+ "policy_start_date": "2020-07-15", "admission_date": "14/09/2026", "discharge_date": "18/09/2026",
+ "room_days": 4, "icu_days": 0, "procedure": "other", "is_pre_existing": false,
+ "documents_submitted": ["Claim Form","Final Bill","Payment Receipt","Investigation Reports","Pharmacy Bills","ID Proof"],
+ "bill_total_stated": 80450, "insurer_settled_amount": 40000
+}

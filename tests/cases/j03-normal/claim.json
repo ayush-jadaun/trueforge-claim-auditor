@@ -1,0 +1,29 @@
+{
+  "claim_id": "J03-NORMAL",
+  "policy_id": "basic",
+  "patient_age": 52,
+  "sum_insured": 400000,
+  "sum_insured_remaining": 400000,
+  "policy_start_date": "2021-06-01",
+  "admission_date": "2026-08-04",
+  "discharge_date": "2026-08-09",
+  "room_days": 3,
+  "icu_days": 2,
+  "procedure": "other",
+  "is_pre_existing": false,
+  "documents_submitted": [
+    "claim_form",
+    "discharge_summary",
+    "final_bill",
+    "payment_receipt",
+    "investigation_reports",
+    "pharmacy_bills",
+    "id_proof"
+  ],
+  "bill_total_stated": 124450,
+  "insurer_settled_amount": 85536,
+  "settlement": {
+    "decision": "partly_settled",
+    "total_paid_stated": 85536
+  }
+}

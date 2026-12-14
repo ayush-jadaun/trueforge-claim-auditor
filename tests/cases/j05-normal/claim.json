@@ -1,0 +1,4 @@
+{"claim_id":"J05-N","policy_id":"basic","patient_age":52,"sum_insured":400000,"sum_insured_remaining":400000,
+"policy_start_date":"2022-01-10","admission_date":"2026-08-18","discharge_date":"2026-08-19","room_days":1,"icu_days":0,
+"procedure":"cataract","is_pre_existing":false,"bill_total_stated":60500,"insurer_settled_amount":31500,
+"documents_submitted":["claim_form","discharge_summary","final_bill","payment_receipt","investigation_reports","pharmacy_bills","id_proof"]}

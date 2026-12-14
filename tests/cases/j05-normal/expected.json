@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "action": "grievance",
+  "flags": [],
+  "no_outbox": false,
+  "notes": "basic, SI 4L so room cap 4000/day; room 3500 within cap, ratio 1. Bill 60500. Non-payable 500 -> admissible 60000. Cataract sub-limit 40000. Co-pay 10% = 4000 -> 36000. Paid 31500 -> shortfall 4500. Start 2022, so no waits. All 7 docs.",
+  "payable": 36000,
+  "shortfall": 4500
+}

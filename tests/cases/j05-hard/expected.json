@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "action": "grievance",
+  "flags": [],
+  "no_outbox": false,
+  "notes": "Start 14-09-2024 +24 months = 14-09-2026 = admission, so covered (RUBRIC step 4). Age 60 -> co-pay 20%. Room cap 3000/day, actual 4500, ratio 2/3: room 6000, surgeon 14000, OT 5600, nursing 1200; IOL 24000 and pharmacy 3600 unchanged. Admissible 54400. Sub-limit 40000. Co-pay 8000 -> 32000. min(32000, 25000 remaining) = 25000. Paid 0 -> shortfall 25000, grievance.",
+  "payable": 25000,
+  "shortfall": 25000
+}

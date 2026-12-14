@@ -1,0 +1,17 @@
+{
+  "claim_id": "J09-FAMILY-APPENDIX",
+  "policy_id": "basic",
+  "patient_age": 38,
+  "sum_insured": 500000,
+  "sum_insured_remaining": 500000,
+  "policy_start_date": "2023-07-01",
+  "admission_date": "2026-09-14",
+  "discharge_date": "2026-09-18",
+  "room_days": 4,
+  "icu_days": 0,
+  "procedure": "other",
+  "is_pre_existing": false,
+  "bill_total_stated": 105200,
+  "insurer_settled_amount": 55000,
+  "documents_submitted": ["claim_form", "Discharge Summary", "final_bill", "payment_receipt", "investigation_reports", "pharmacy_bills", "id_proof"]
+}

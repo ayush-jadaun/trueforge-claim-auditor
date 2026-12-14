@@ -1,0 +1,7 @@
+row,date,category,description,qty,rate,amount
+1,2026-09-07,room_rent,Private Room,2,2800,5600
+2,2026-09-07,nursing,Nursing Charges,2,450,900
+3,2026-09-08,doctor_fee,Physician Consultation,2,700,1400
+4,2026-09-08,pharmacy,Pharmacy antibiotics,1,3260,3260
+5,2026-09-08,diagnostics,CBC blood test,1,540,540
+6,2026-09-07,non_payable,Admission Kit,1,350,350

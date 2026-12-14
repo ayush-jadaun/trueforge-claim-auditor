@@ -1,0 +1,17 @@
+{
+  "claim_id": "J07-HARD",
+  "policy_id": "senior",
+  "patient_age": 67,
+  "sum_insured": 300000,
+  "sum_insured_remaining": 300000,
+  "policy_start_date": "01-03-2020",
+  "admission_date": "12-01-2026",
+  "discharge_date": "14-01-2026",
+  "room_days": 6,
+  "icu_days": 0,
+  "procedure": "other",
+  "is_pre_existing": false,
+  "documents_submitted": ["claim_form", "discharge_summary", "final_bill", "payment_receipt", "investigation_reports", "pharmacy_bills", "id_proof"],
+  "bill_total_stated": 58300,
+  "insurer_settled_amount": 30000
+}

@@ -1,0 +1,8 @@
+bill_row,description,claimed,deducted,paid,reason_code,insurer_clause
+1,Room Rent,18000,18000,0,WAITING_PERIOD,PED 48 months
+2,ICU Charges,33000,33000,0,WAITING_PERIOD,PED 48 months
+3,Nursing Charges,6000,6000,0,WAITING_PERIOD,PED 48 months
+4,Physician Consultation,7500,7500,0,WAITING_PERIOD,PED 48 months
+5,Medicine,14200,14200,0,WAITING_PERIOD,PED 48 months
+6,MRI Brain,11000,11000,0,WAITING_PERIOD,PED 48 months
+7,Admission Kit,900,900,0,WAITING_PERIOD,PED 48 months

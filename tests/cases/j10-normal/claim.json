@@ -1,0 +1,4 @@
+{"claim_id":"J10-N","policy_id":"basic","patient_age":52,"sum_insured":400000,"sum_insured_remaining":400000,
+"policy_start_date":"2023-02-01","admission_date":"2026-08-04","discharge_date":"2026-08-07","room_days":3,"icu_days":0,
+"procedure":"other","is_pre_existing":false,"bill_total_stated":31000,"insurer_settled_amount":21000,
+"documents_submitted":["claim_form","discharge_summary","final_bill","payment_receipt","investigation_reports","pharmacy_bills","id_proof"]}

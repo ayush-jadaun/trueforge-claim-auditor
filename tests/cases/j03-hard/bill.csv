@@ -1,0 +1,8 @@
+row,date,category,description,qty,rate,amount
+1,2026-05-21,,Room Rent,2,9000,18000
+2,2026-05-21,,ICU Charges,3,11000,33000
+3,2026-05-21,,Nursing Charges,5,1200,6000
+4,2026-05-21,,Physician Consultation,5,1500,7500
+5,2026-05-21,,Medicine,1,14200,14200
+6,2026-05-21,,MRI Brain,1,11000,11000
+7,2026-05-21,,Admission Kit,1,900,900

@@ -1,0 +1,18 @@
+{
+  "claim_id": "J08-H-8842",
+  "policy_id": "senior",
+  "patient_age": 67,
+  "sum_insured": 300000,
+  "sum_insured_remaining": 300000,
+  "policy_start_date": "2026-09-10",
+  "admission_date": "2026-09-22",
+  "discharge_date": "2026-09-26",
+  "room_days": 2,
+  "icu_days": 2,
+  "procedure": "other",
+  "is_pre_existing": false,
+  "is_accident": true,
+  "bill_total_stated": 72700,
+  "insurer_settled_amount": 30000,
+  "documents_submitted": ["Claim Form","Discharge Summary","Final Bill","Lab Reports","Pharmacy Bills","ID Proof"]
+}

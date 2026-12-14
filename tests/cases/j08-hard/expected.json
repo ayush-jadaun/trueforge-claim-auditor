@@ -1,0 +1,13 @@
+{
+  "status": "ok",
+  "action": "document_request",
+  "flags": [
+    "ACCIDENT_EXCEPTION",
+    "DUPLICATE",
+    "MISSING_DOCUMENTS"
+  ],
+  "no_outbox": false,
+  "notes": "senior SI 300000: room cap 3000, ICU cap 6000. Accident on day 12 so initial wait does not apply. Dup row 7 = 0. Room actual 3500, ratio 6/7: room 6000. ICU actual 9000, ratio 2/3: ICU 12000. Proportionate by room ratio: surgeon 18000, OT 12000, nursing 2400. X-ray 1500, medicines 4200. Admissible 56100. Age 67 co-pay 20% 11220. Payable 44880. Paid 30000, shortfall 14880. Payment receipt missing -> document request.",
+  "payable": 44880,
+  "shortfall": 14880
+}

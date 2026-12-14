@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "action": "grievance",
+  "flags": [],
+  "no_outbox": false,
+  "notes": "basic SI 400000: room cap 4000/day, actual 5000, ratio 0.8. Room 12000, nursing 2400, physician 1440, surgeon 24000, OT 9600, pharmacy 8450, blood test 2200, admission kit 0. Admissible 60090. No sub-limit. Co-pay 10% 6009. Payable 54081. Paid 46500. Shortfall 7581.",
+  "payable": 54081,
+  "shortfall": 7581
+}

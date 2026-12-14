@@ -1,0 +1,14 @@
+{
+  "status": "ok",
+  "action": "grievance",
+  "flags": [
+    "POLICY_RULE_CONFLICT",
+    "POLICY_RULE_CONFLICT",
+    "POLICY_RULE_CONFLICT",
+    "WRONG_REJECTION"
+  ],
+  "no_outbox": false,
+  "notes": "trap SI 6L: room cap 6000, actual 9000, ratio 2/3; ICU cap 12000, actual 11000 ratio 1. PED at 42 months: within 48 as written -> 0; past 36 corrected. room 12000, ICU 33000, nursing 4000, consult 5000, medicine 14200, MRI 11000, kit 0 = 79200, copay 7920, payable 71280. row 7 agreed.",
+  "payable": 71280,
+  "shortfall": 71280
+}

@@ -8,21 +8,22 @@ import json
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from claimaudit import pdfbill, textcheck
 from claimaudit.escalation import check_escalation
 from claimaudit.pipeline import run_case
-from claimaudit.loader import load_case
 from claimaudit.policy import load_policy
+from claimaudit.loader import load_case
 
-TOL = 1.0
+TOL = 0.005
 
 
 def run_pipeline(case_dir: Path) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp) / case_dir.name
-        shutil.copytree(case_dir, d)
+        shutil.copytree(case_dir, d, ignore=shutil.ignore_patterns("expected.json", "audit.json", "bill.extracted.csv"))
         if (d / "estimate.json").exists():
             from claimaudit.estimate import estimate
             est = estimate(d)
@@ -32,7 +33,7 @@ def run_pipeline(case_dir: Path) -> dict:
             (d / "overrides.offline.json").rename(d / "overrides.json")
         if (d / "bill.pdf").exists() and not (d / "bill.csv").exists():
             parsed = pdfbill.read_bill_pdf(d / "bill.pdf")
-            problems = pdfbill.validate_rows(parsed["rows"], parsed["stated_total"])
+            problems = pdfbill.validate_rows(parsed["rows"], parsed["stated_total"], parsed.get('error'))
             if problems:
                 return {"status": "stopped", "recommended_action": "human_review", "flags": problems, "summary": {}, "missing_documents": []}
             pdfbill.save_bill_csv(d, parsed["rows"])
@@ -70,6 +71,8 @@ def compare(res: dict, exp: dict) -> list[str]:
             errs.append(f"disputed_total {rb.get('disputed_total')} != {want.get('disputed_total')}")
         if sorted(f["flag"] for f in rb.get("flags", [])) != sorted(want.get("flags", [])):
             errs.append(f"letter flags {[f['flag'] for f in rb.get('flags', [])]} != {want.get('flags')}")
+    if "escalation" in exp and "escalation" not in res:
+        errs.append("missing escalation result")
     if "escalation" in exp and "escalation" in res:
         e, want = res["escalation"], exp["escalation"]
         if e.get("status") != want["status"]:
@@ -110,6 +113,9 @@ def _row_of(flag: dict) -> int | None:
 
 def score(cases_dir: Path) -> int:
     dirs = sorted(d for d in cases_dir.iterdir() if (d / "expected.json").exists())
+    if not dirs:
+        print("No scenarios found")
+        return 1
     passed = 0
     for d in dirs:
         exp = json.loads((d / "expected.json").read_text(encoding="utf-8"))
@@ -134,17 +140,6 @@ def _answer(arguments, script: dict) -> tuple[str, str]:
     return q, next((o for o in opts if o.lower().startswith(("stop", "deny", "no"))), opts[-1] if opts else "Stop")
 
 
-def _clear_outbox(box: Path, cid: str) -> None:
-    """Forget earlier sends and refused drafts for this case, so each e2e run starts clean."""
-    for f in box.glob(f"*/*-{cid}-*.json") if box.exists() else []:
-        f.unlink()
-    for name in ("index.json", "refusals.json"):
-        p = box / name
-        if p.exists():
-            data = json.loads(p.read_text(encoding="utf-8"))
-            p.write_text(json.dumps({k: v for k, v in data.items() if f":{cid}:" not in f":{k}:"}, indent=2), encoding="utf-8")
-
-
 def _final_message(tf, sid) -> str:
     """The agent's last plain message in the main thread (streamed text arrives as deltas; read the stored events)."""
     final = ""
@@ -153,6 +148,41 @@ def _final_message(tf, sid) -> str:
             if ev.type == "model.message" and ev.thread_id == "main" and ev.content and not ev.tool_calls:
                 final = ev.content if isinstance(ev.content, str) else " ".join(getattr(c, "text", "") or "" for c in ev.content)
     return final
+
+
+def check_chat(text, audit, case_dir):
+    """Check numeric evidence available in the session, without broadening the filing gate."""
+    case = load_case(case_dir)
+    evidence = dict(audit)
+    figures = []
+    rows = case["rows"]
+    if not rows and (case_dir / "bill.pdf").exists():
+        parsed = pdfbill.read_bill_pdf(case_dir / "bill.pdf")
+        rows = parsed["rows"]
+        if rows and parsed["stated_total"] is not None and all(r["amount"] is not None for r in rows):
+            total = sum(r["amount"] for r in rows)
+            figures.extend([total, parsed["stated_total"], abs(total - parsed["stated_total"])])
+    summary = audit.get("summary", {})
+    if "copay_amount" in summary and "sublimit_applied" in summary:
+        figures.append(summary["sublimit_applied"]["value"] - summary["copay_amount"]["value"])
+    for row in rows:
+        figures.extend([row.get("rate"), row.get("amount")])
+    categories = {}
+    proportional = 0
+    for line in audit.get("lines", []):
+        totals = categories.setdefault(line["category"], [0, 0])
+        totals[0] += line["billed"]
+        totals[1] += line["admissible"]
+        if line["reason"].startswith("proportionate deduction:"):
+            proportional += line["deduction"]
+    figures.extend(categories.values())
+    figures.append(round(proportional, 2))
+    if (case_dir / "insurer_reply.json").exists():
+        evidence["escalation"] = check_escalation(case_dir, audit)
+    evidence["chat_values"] = figures
+    # The report uses this literal to describe the reconciliation tolerance.
+    text = text.replace("Settlement matches the policy (within \u20b91)", "")
+    return textcheck.check_text(text, evidence, "explanation", case["claim"], load_policy(case["claim"].get("policy_id")))
 
 
 def e2e(case_ids: list[str], cases_dir: Path) -> int:
@@ -164,14 +194,17 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
     live = Path(os.getenv("CASES_DIR", "cases"))
     passed = 0
     box = Path(os.getenv("OUTBOX_DIR", "outbox"))
-    for cid in case_ids:
-        _clear_outbox(box, cid)
-        shutil.rmtree(live / cid, ignore_errors=True)
-        shutil.copytree(cases_dir / cid, live / cid, ignore=shutil.ignore_patterns("expected.json", "audit.json", "overrides.offline.json"))
+    from uuid import uuid4
+    for fixture in case_ids:
+        if fixture not in {d.name for d in cases_dir.iterdir() if (d / "expected.json").exists()}:
+            raise ValueError(f"Unknown fixture {fixture}")
+        cid = f"replay-{uuid4().hex[:12]}"
+        shutil.copytree(cases_dir / fixture, live / cid, ignore=shutil.ignore_patterns("expected.json", "audit.json", "overrides.offline.json"))
+        started = time.monotonic()
         sid = tf.sessions.create(agent={"name": "claim-auditor"}).data.id
-        verb = "Estimate before admission" if (cases_dir / cid / "estimate.json").exists() else "Audit claim"
+        verb = "Estimate before admission" if (cases_dir / fixture / "estimate.json").exists() else "Audit claim"
         turn_input = [{"type": "user.message", "content": [{"type": "text", "text": f"{verb} {cid}"}]}]
-        exp = json.loads((cases_dir / cid / "expected.json").read_text(encoding="utf-8"))
+        exp = json.loads((cases_dir / fixture / "expected.json").read_text(encoding="utf-8"))
         approvals, questions, turn_error, tokens, turn_id, last_id, calls = 0, [], None, 0, None, None, {}
         while True:
             pending, asks, status = [], [], None
@@ -222,28 +255,34 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
             want_pay = inr(float(exp["estimate"]["you_pay"]))
             errs = [] if want_pay in final else [f"final answer does not show you_pay {want_pay}"]
         elif not audit_file.exists():
-            errs = ["agent never called audit_claim (or stopped before it)"] if exp["status"] != "stopped" else []
+            errs = ["missing persisted audit result"]
         else:
             audit = json.loads(audit_file.read_text(encoding="utf-8"))
-            errs = compare(audit, exp)
+            errs = compare(audit, exp.get("after_answer", exp))
+            if exp.get("answers") and not questions:
+                errs.append("required human question was skipped")
             # the chat is only prompt-checked, so measure it: every rupee figure in the final answer must come from the audit
-            claim = json.loads((live / cid / "claim.json").read_text(encoding="utf-8"))
-            chk = textcheck.check_text(_final_message(tf, sid), audit, "explanation", claim)
-            chat = f" chat_figures={chk['figures_checked'] - len(chk['bad_figures'])}/{chk['figures_checked']}"
+            final = _final_message(tf, sid)
+            if not final.strip():
+                errs.append("empty final response")
+            chk = check_chat(final, audit, live / cid)
+            chat = f" marked_figures={chk['figures_checked']} unsupported={len(chk['bad_figures'])}"
             if chk["bad_figures"]:
                 errs.append(f"final answer has figures not in the audit: {chk['bad_figures']}")
         # approvals the human should have been asked for: PDF save (if input is valid) + the recommended action
-        want = exp.get("approvals") if "approvals" in exp else (exp["action"] in ("grievance", "document_request")) + ((cases_dir / cid / "bill.pdf").exists() and exp["status"] == "ok")
+        want = exp.get("approvals") if "approvals" in exp else (exp["action"] in ("grievance", "document_request")) + ((cases_dir / fixture / "bill.pdf").exists() and exp["status"] == "ok")
         if not turn_error and approvals != want:
             errs.append(f"approval requests {approvals} != expected {want}")
         sent = [f.name for f in box.glob(f"*/*-{cid}-*.json")] if box.exists() else []
-        if exp.get("no_outbox") and sent:
+        if exp["action"] in ("grievance", "document_request") and len(sent) != 1:
+            errs.append(f"expected exactly one mock filing, found {len(sent)}")
+        if (exp.get("no_outbox") or exp["action"] == "none") and sent:
             errs.append(f"must send nothing, but the outbox has {sent}")
         if questions and not exp.get("answers"):
             errs.append(f"unexpected question(s): {questions}")
         passed += not errs
         shutil.rmtree(live / cid, ignore_errors=True)
-        print(f"{'PASS' if not errs else 'FAIL'}  {cid}  session={sid} approvals={approvals} tokens={tokens}{chat}" + ("" if not errs else "  -> " + "; ".join(errs)))
+        print(f"{'PASS' if not errs else 'FAIL'}  {fixture} ({cid})  session={sid} approvals={approvals} seconds={time.monotonic()-started:.1f} tokens={tokens}{chat}" + ("" if not errs else "  -> " + "; ".join(errs)))
     print(f"\nE2E score: {passed}/{len(case_ids)}")
     return 0 if passed == len(case_ids) else 1
 

@@ -1,0 +1,3 @@
+{"claim_id":"J06-HARD","policy_id":"basic","patient_age":29,"sum_insured":300000,"sum_insured_remaining":300000,
+"policy_start_date":"2026-10-20","admission_date":"2026-11-02","discharge_date":"2026-11-04","room_days":2,"icu_days":0,
+"procedure":"other","is_pre_existing":false,"documents_submitted":["claim_form","discharge_summary","final_bill","payment_receipt","investigation_reports","pharmacy_bills","id_proof"],"bill_total_stated":68200,"insurer_settled_amount":0}

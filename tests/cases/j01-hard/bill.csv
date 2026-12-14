@@ -1,0 +1,13 @@
+row,date,category,description,qty,rate,amount
+1,20/07/2026,,Consultation Fee - Cardiology OPD,1,1200,1200
+2,14/09/2026,,Semi Private Room Rent,4,4500,18000
+3,14/09/2026,,Nursing Charges,4,800,3200
+4,14/09/2026,,Surgeon Fee - Dr. K. Rao,1,25000,25000
+5,14/09/2026,,OT Charges,1,12000,12000
+6,14/09/2026,,Anaesthetist Fee,1,6000,6000
+7,15/09/2026,,Pharmacy Bill - OT Drugs,1,9400,9400
+8,15/09/2026,,Ultrasound Abdomen,1,1800,1800
+9,15/09/2026,,Ultrasound Abdomen,1,1800,1800
+10,15/09/2026,,Laundry Charges,1,350,350
+11,16/09/2026,,Dressing Charges,3,300,900
+12,25/09/2026,,Follow-up Consultation,1,800,800

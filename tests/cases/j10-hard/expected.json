@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "action": "escalate",
+  "flags": [],
+  "no_outbox": false,
+  "notes": "room cap 5000, ratio .625 => room 20000; icu cap 10000 => 10000; nursing 3125, surgeon 25000, OT 10000, pharmacy 22400, CT 6500 => 97025; copay 20% 19405; payable 77620; paid 60000; shortfall 17620; minus 5000 = 12620; rejected/partial => ombudsman+bima, deadline reply+1y",
+  "payable": 77620,
+  "shortfall": 17620
+}

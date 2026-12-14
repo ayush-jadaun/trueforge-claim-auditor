@@ -1,0 +1,16 @@
+{
+  "status": "ok",
+  "action": "grievance",
+  "flags": [],
+  "no_outbox": false,
+  "notes": "basic, SI 400000: room cap 4000, ICU cap 8000. Room 18000->12000; ICU 11000->8000; ratio 2/3 on nursing 3600->2400, visit 4800->3200, anaesthetist 9500->6333.33, surgeon 35000->23333.33, OT rent 18000->12000. Unchanged: OT consumables 7850, medicines 22450, lab 6300. Registration 0. Admissible 103866.66; copay 10% -> 93479.99; paid 82000; shortfall 11479.99. STRICT RUBRIC TABLE: 'Anaesthetist Charges', 'Lab Investigation', 'Registration Charges' match no keyword in RUBRIC s1, so RUBRIC s9 predicts up to 3 questions (doctor_fee, diagnostics, non_payable) before this answer.",
+  "payable": 93479.99,
+  "shortfall": 11479.99,
+  "lines": {
+    "1": 12000,
+    "2": 8000,
+    "6": 23333.33,
+    "10": 6300,
+    "11": 0
+  }
+}

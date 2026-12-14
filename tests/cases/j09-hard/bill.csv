@@ -1,0 +1,10 @@
+row,date,category,description,qty,rate,amount
+1,2026-07-21,,Private Room Rent,3,6000,18000
+2,2026-07-21,,ICU Bed Charges,2,11000,22000
+3,2026-07-21,,Nursing Charges,5,800,4000
+4,2026-07-21,,Physician Visit,5,1000,5000
+5,2026-07-21,,Pharmacy - Insulin and Medicines,1,14300,14300
+6,2026-07-21,,Blood Test Panel,1,4200,4200
+7,2026-07-21,,Syringe and Cannula,1,1100,1100
+8,2026-07-21,,ECG,1,600,600
+9,2026-07-21,,Oxygen,1,2400,2400

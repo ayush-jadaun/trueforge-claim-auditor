@@ -1,0 +1,4 @@
+{"claim_id":"J05-H","policy_id":"senior","patient_age":60,"sum_insured":300000,"sum_insured_remaining":25000,
+"policy_start_date":"14/09/2024","admission_date":"14/09/2026","discharge_date":"16/09/2026","room_days":2,"icu_days":0,
+"procedure":"cataract","is_pre_existing":false,"bill_total_stated":67800,"insurer_settled_amount":0,
+"documents_submitted":["Claim Form","Discharge Summary","Final Bill","Payment Receipt","Lab Reports","Pharmacy Bills","KYC"]}

@@ -1,0 +1,4 @@
+{"claim_id":"J10-H","policy_id":"senior","patient_age":67,"sum_insured":500000,"sum_insured_remaining":500000,
+"policy_start_date":"2022-05-01","admission_date":"2026-01-12","discharge_date":"2026-01-17","room_days":4,"icu_days":1,
+"procedure":"other","is_pre_existing":false,"bill_total_stated":133900,"insurer_settled_amount":60000,
+"documents_submitted":["claim_form","discharge_summary","final_bill","payment_receipt","investigation_reports","pharmacy_bills","id_proof"]}

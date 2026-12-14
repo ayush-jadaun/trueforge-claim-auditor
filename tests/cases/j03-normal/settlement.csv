@@ -1,0 +1,12 @@
+bill_row,description,claimed,deducted,paid,reason_code,insurer_clause
+1,Private Room Charges,15000,3000,12000,ROOM_RENT_CAP,4.2
+2,ICU Bed Charges,18000,4000,14000,ICU_CAP,4.2
+3,Nursing Charges,4000,800,3200,PROPORTIONATE,4.2
+4,Surgeon Fee,30000,6000,24000,PROPORTIONATE,4.2
+5,OT Charges,12000,2400,9600,PROPORTIONATE,4.2
+6,Antibiotic Injection,8400,0,8400,,
+7,Coronary Stent,28000,5600,22400,PROPORTIONATE,4.2
+8,CT Scan Chest,6500,6500,0,NON_PAYABLE,4.2
+9,Toiletries Kit,750,750,0,NON_PAYABLE,4.2
+10,Physiotherapy,1800,360,1440,PROPORTIONATE,4.2
+CLAIM,COPAY,,9504,,COPAY,5.1

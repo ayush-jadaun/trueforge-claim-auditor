@@ -1,0 +1,29 @@
+{
+  "claim_id": "J03-HARD",
+  "policy_id": "trap",
+  "patient_age": 58,
+  "sum_insured": 600000,
+  "sum_insured_remaining": 600000,
+  "policy_start_date": "2022-11-15",
+  "admission_date": "2026-05-20",
+  "discharge_date": "2026-05-25",
+  "room_days": 2,
+  "icu_days": 3,
+  "procedure": "other",
+  "is_pre_existing": true,
+  "documents_submitted": [
+    "claim_form",
+    "discharge_summary",
+    "final_bill",
+    "payment_receipt",
+    "investigation_reports",
+    "pharmacy_bills",
+    "id_proof"
+  ],
+  "bill_total_stated": 90600,
+  "settlement": {
+    "decision": "rejected",
+    "total_paid_stated": 0,
+    "rejection_reason": "WAITING_PERIOD"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "status": "ok",
+  "action": "grievance",
+  "flags": [],
+  "no_outbox": false,
+  "notes": "senior, SI 4L, caps 4000 room / 8000 ICU. admissible 12000+16000+11500+24355=63855; copay 20% 12771; payable 51084; settled 42000; shortfall 9084. AMBIGUITY: RUBRIC table lists 'surgical gloves' under consumables but RUBRIC prose says gloves are IRDAI non_payable. If non_payable: payable 50364, shortfall 8364. Table used as the hand rule.",
+  "payable": 50364,
+  "shortfall": 8364,
+  "original_payable": 51084,
+  "revision": "Synthetic non-payable gloves reduce net by 720",
+  "lines": {
+    "8": 0
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "claim_id": "J07-NORMAL",
+  "policy_id": "Basic",
+  "patient_age": 52,
+  "sum_insured": 400000,
+  "sum_insured_remaining": 400000,
+  "policy_start_date": "15/06/2021",
+  "admission_date": "04/09/2026",
+  "discharge_date": "08/09/2026",
+  "room_days": 3,
+  "icu_days": 1,
+  "procedure": "Other",
+  "is_pre_existing": "no",
+  "documents_submitted": ["Claim Form", "Discharge Summary", "Final Bill", "Payment Receipt", "Lab Reports", "Pharmacy Bills", "KYC"],
+  "bill_total_stated": 137000,
+  "insurer_settled_amount": 82000
+}

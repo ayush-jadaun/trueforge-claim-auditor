@@ -1,0 +1,13 @@
+{
+  "status": "ok",
+  "action": "document_request",
+  "flags": [
+    "OUT_OF_WINDOW",
+    "DUPLICATE",
+    "MISSING_DOCUMENTS"
+  ],
+  "no_outbox": false,
+  "notes": "basic SI 3L cap 3000; actual 4500; ratio 2/3. room 12000; nursing 2133.33; surgeon 16666.67; OT 8000; anaes 4000; follow-up consult 533.33 (rubric step 8 applies ratio to all doctor_fee rows, even post-hospitalisation); pharmacy 9400; USG 1800; dressing 900. admissible 55433.33; copay 5543.33; payable 49890; settled 40000; shortfall 9890.",
+  "payable": 49890,
+  "shortfall": 9890
+}

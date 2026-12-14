@@ -1,0 +1,8 @@
+row,date,category,description,qty,rate,amount
+1,2026-01-13,,Private room,4,8000,32000
+2,2026-01-12,,ICU charges,1,12000,12000
+3,2026-01-14,,Nursing charges,5,1000,5000
+4,2026-01-13,,Surgeon fee,1,40000,40000
+5,2026-01-13,,OT charges,1,16000,16000
+6,2026-01-15,,Injection and medicines,1,22400,22400
+7,2026-01-12,,CT scan,1,6500,6500

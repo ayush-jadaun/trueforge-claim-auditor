@@ -1,0 +1,14 @@
+{
+  "status": "ok",
+  "action": "grievance",
+  "flags": [
+    "POLICY_RULE_CONFLICT",
+    "POLICY_RULE_CONFLICT",
+    "POLICY_RULE_CONFLICT",
+    "WRONG_REJECTION"
+  ],
+  "no_outbox": false,
+  "notes": "start 2023-03-10 +36m=2026-03-10 < admission 2026-07-20 < +48m. Room cap 4000, actual 6000, ratio 2/3. ICU cap 8000, actual 11000 -> 16000, not cut proportionately once corrected. Allowed 12000,16000,2666.67,3333.33,14300,4200,1100,600,1600 = 55800; copay 5580; payable 50220; paid 0. No WRONG_REASON because waiting applies under policy as written.",
+  "payable": 50220,
+  "shortfall": 50220
+}

@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "action": "grievance",
+  "flags": [],
+  "no_outbox": false,
+  "notes": "Human picks doctor_fee (or ot_charges/surgeon_fee, same result). Room cap 4000/day, actual 6000, ratio 2/3. 18000->12000, nursing 2700->1800, surgeon 30000->20000, OT 12000->8000, anaesthesia 9000->6000, pharmacy 7450, USG 2100, registration 0. Admissible 57350, copay 5735, payable 51615; paid 44000; shortfall 7615. If pharmacy/consumables/diagnostics/implants picked instead: admissible 60350, payable 54315, shortfall 10315. If Stop picked: stopped, no amount.",
+  "payable": 51615,
+  "shortfall": 7615
+}

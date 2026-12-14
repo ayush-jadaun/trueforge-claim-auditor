@@ -1,0 +1,14 @@
+{
+  "status": "ok",
+  "action": "grievance",
+  "flags": [],
+  "no_outbox": false,
+  "notes": "cap 1% of 4,00,000=4000; ratio .8; room 12000, nursing 1920, consult 2400, pharmacy 8600, cbc 1200, reg 0, gloves 300 => 26420; copay 2642; payable 23778; paid 21000",
+  "payable": 23508,
+  "shortfall": 2508,
+  "original_payable": 23778,
+  "revision": "Synthetic non-payable gloves reduce net by 270",
+  "lines": {
+    "7": 0
+  }
+}
