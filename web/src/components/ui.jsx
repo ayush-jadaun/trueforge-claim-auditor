@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { moneyParts } from "../lib/format.js";
+import { cardsToText, moneyParts, separateTables, tableRows, unescapeMarkdown } from "../lib/format.js";
 
 export function Pill({ tone = "neutral", size, children, dot }) {
   return (
@@ -44,8 +44,7 @@ function inline(line, fig) {
 
 /** Model or file text rendered safely: paragraphs, "- " bullets, **bold**, headings stripped of #. */
 export function RichText({ text, fig = false, className = "prose" }) {
-  const blocks = String(text || "")
-    .replace(/\r\n/g, "\n")
+  const blocks = separateTables(unescapeMarkdown(cardsToText(text)).replace(/\r\n/g, "\n"))
     .split(/\n{2,}/)
     .map((b) => b.trim())
     .filter(Boolean);
@@ -53,6 +52,24 @@ export function RichText({ text, fig = false, className = "prose" }) {
     <div className={className}>
       {blocks.map((b, i) => {
         const lines = b.split("\n");
+        const table = tableRows(lines);
+        if (table) {
+          return (
+            <div key={i} style={{ overflowX: "auto" }}>
+              <table style={{ borderCollapse: "collapse", fontSize: 13, overflowWrap: "normal", wordBreak: "normal" }}>
+                <tbody>
+                  {table.map((cells, j) => (
+                    <tr key={j} style={j ? undefined : { fontWeight: 600 }}>
+                      {cells.map((c, k) => (
+                        <td key={k} style={{ padding: "3px 8px", borderBottom: "1px solid var(--line)", verticalAlign: "top" }}>{inline(c, fig)}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        }
         if (lines.every((l) => /^\s*([-*•]|\d+\.)\s+/.test(l))) {
           return (
             <ul key={i}>

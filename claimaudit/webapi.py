@@ -33,7 +33,7 @@ KINDS = ("grievance", "document_request", "complaint", "explanation")
 KIND_LABEL = {"submit_grievance": "Grievance to insurer", "send_document_request": "Email to hospital",
               "file_bima_bharosa_complaint": "Bima Bharosa complaint", "file_ombudsman_complaint": "Ombudsman complaint",
               "save_extracted_bill": "Save extracted bill", "set_row_category": "Set a bill item's category",
-              "save_policy_pack": "Save policy rules"}
+              "save_policy_pack": "Save policy rules", "mark_accident": "Accident answer"}
 CLAUSE_TITLE = {"room_cap": "Room rent limit", "icu_cap": "ICU limit", "proportionate_clause": "Proportionate deduction",
                 "non_payable_clause": "Non-payable items", "copay": "Co-payment", "sub_limits": "Sub-limits",
                 "waiting": "Waiting periods", "window": "Pre- and post-hospitalisation", "required_documents": "Documents required",
@@ -395,6 +395,20 @@ def policy_pdf(policy_id: str):
                                                          "X-Content-Type-Options": "nosniff"})
 
 
+def bill_preview(case_id: str) -> tuple[int, dict]:
+    """GET /api/bill-preview/{case_id}: the rows the server reads from bill.pdf, shown on the save approval. Read-only."""
+    from claimaudit import server
+    d = server._case_dir(case_id)
+    if not d or not (d / "bill.pdf").exists() or server.security.file_too_large(d / "bill.pdf"):
+        return 404, {"error": "no readable bill.pdf for this case"}
+    try:
+        parsed = server._parsed_pdf(d)
+    except Exception:  # a broken PDF must not take the request thread down
+        return 422, {"error": "bill.pdf could not be read"}
+    keys = ("row", "date", "description", "qty", "rate", "amount")
+    return 200, {"review_id": server._review_id(d, parsed), "rows": [{k: r.get(k) for k in keys} for r in parsed["rows"]]}
+
+
 # ------------------------------------------------------------------------------------------------ TrueForge fallbacks
 def _tool(tc) -> tuple[str, dict]:
     """(real tool name, parsed arguments) of a tool call; unwraps the deferred-loading call_tool wrapper."""
@@ -651,6 +665,9 @@ def route_get(path: str, query: str = ""):
             return 200, portfolio_view()
         if path == "/api/fanout":
             return fanout()
+        m = re.fullmatch(r"/api/bill-preview/([A-Za-z0-9_-]{1,64})", path)
+        if m:
+            return bill_preview(m.group(1))
         m = re.fullmatch(r"/api/policy/([^/]+)/pdf", path)
         if m:
             return policy_pdf(m.group(1)) if POLICY.fullmatch(m.group(1)) else (404, {"error": "unknown policy"})

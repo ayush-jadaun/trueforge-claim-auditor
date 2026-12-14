@@ -134,3 +134,35 @@ export function secs(v) {
   if (v === null || v === undefined || v === "" || !Number.isFinite(Number(v))) return "—";
   return `${Number(v)}s`;
 }
+
+// TrueForge draws ```openui cards; this app can't, so chat text keeps the card's header, verdict and headline only.
+const CARD_BLOCK = /```openui[ \t]*\r?\n[\s\S]*?(?:```|$)/g;
+const unquote = (s) => s.replace(/\\(["\\])/g, "$1");
+
+function cardSummary(block) {
+  const out = [];
+  for (const line of block.split("\n")) {
+    const m = line.trim().match(/^\w+\s*=\s*(CardHeader|Callout|TextContent)\((.*)\)$/);
+    if (!m) continue;
+    const strings = [...m[2].matchAll(/"((?:\\.|[^"\\])*)"/g)].map((x) => unquote(x[1]));
+    if (m[1] === "CardHeader") out.push(`**${strings.filter(Boolean).join(" · ")}**`);
+    else if (m[1] === "Callout") out.push(strings.slice(1).filter(Boolean).join(": "));
+    else if (strings[0]) out.push(strings[0]);
+  }
+  return out.filter(Boolean).join("\n\n");
+}
+
+export function cardsToText(text) {
+  return String(text ?? "").replace(CARD_BLOCK, cardSummary).trim();
+}
+
+export const unescapeMarkdown = (s) => String(s ?? "").replace(/\\([\\`*_{}[\]()#+\-.!<>])/g, "$1");
+
+/** The cells of a markdown pipe table (without its |---| rule), or null when the lines aren't one. */
+export function tableRows(lines) {
+  if (lines.length < 2 || !lines.every((l) => /^\s*\|.*\|\s*$/.test(l))) return null;
+  return lines.filter((l) => !/^[\s|:-]+$/.test(l)).map((l) => l.trim().slice(1, -1).split(/(?<!\\)\|/).map((c) => c.trim()));
+}
+
+/** A blank line before and after each run of |pipe| lines, so a table under a title is still its own block. */
+export const separateTables = (s) => String(s ?? "").replace(/(?:^[ \t]*\|.*\|[ \t]*(?:\n|$))+/gm, (table) => `\n${table}\n`);

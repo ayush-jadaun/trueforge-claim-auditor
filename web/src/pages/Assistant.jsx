@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { api, MAX_MESSAGE } from "../lib/api.js";
 import { useAppData, useClaimRows } from "../lib/appdata.jsx";
 import { useDocumentTitle, useLoad } from "../lib/hooks.js";
+import { claimToAudit } from "../lib/cases.js";
 import { inr, plural, seconds, clauseNumber, stripCaseContext } from "../lib/format.js";
 import { CUT, RUN_PILL, VERDICT, kindLabel, stepLabel } from "../lib/labels.js";
 import { tf } from "../tf/index.js";
@@ -174,10 +175,13 @@ export default function Assistant() {
     }
     // The run failed (all models stalled or errored): its session is dead, and a message sent there would reach the
     // model without the selected claim. Start a fresh run for the same claim instead (launcher fallback + claim context).
-    if (run && run.state === "failed" && run.case_id && msg) {
+    // Asking to audit a different claim also starts a fresh run, so the screen and the agent stay on the same claim.
+    const other = claimToAudit(msg, rows, caseId);
+    const restart = other || (run && run.state === "failed" && run.case_id);
+    if (restart && msg) {
       setSending(true);
       try {
-        const r = await api.startRun(run.case_id, msg);
+        const r = await api.startRun(restart, msg);
         setDraft("");
         navigate(`/chat/${r.run_id}`);
       } catch (e) {

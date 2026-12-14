@@ -8,6 +8,7 @@ export const STEP = {
   save_extracted_bill: "Asked to save the bill it read",
   suggest_categories: "Matched bill items to policy categories",
   set_row_category: "Asked to set a bill item's category",
+  mark_accident: "Asked to record your accident answer",
   get_policy: "Read your policy",
   scan_policy: "Checked your policy against IRDAI rules",
   list_policy_wordings: "Looked up the policy wordings",
@@ -35,6 +36,7 @@ export const KIND = {
   file_ombudsman_complaint: "Ombudsman complaint",
   save_extracted_bill: "Save extracted bill",
   set_row_category: "Bill item category",
+  mark_accident: "Accident answer",
   save_policy_pack: "Save policy rules",
 };
 export const kindLabel = (a) => (a && (a.kind_label || KIND[a.tool_name])) || "Action to approve";

@@ -294,6 +294,43 @@ def with_case_context(case_id: str, instruction: str) -> str:
     return f"{instruction}\n\n{CASE_CONTEXT.format(case_id=case_id)}"
 
 
+AUDIT_UNKNOWN = re.compile(r"^\s*(?:please\s+)?(?:audit|check)\s+(?:claim|case)\s+([A-Za-z0-9]+[-_][A-Za-z0-9_-]*[A-Za-z0-9])", re.I)
+
+
+def case_names() -> dict[str, set[str]]:
+    """Lower-cased folder names and claim ids -> the case folders they mean. A folder name beats another case's claim id."""
+    from claimaudit import server
+    folders, claim_ids = {}, {}
+    for c in server.list_cases():
+        cid = c["case_id"]
+        folders[cid.lower()] = {cid}
+        try:
+            claim = json.loads((server._case_dir(cid) / "claim.json").read_text(encoding="utf-8-sig"))
+            name = str(claim.get("claim_id") or "").strip().lower()
+        except (OSError, ValueError, AttributeError):
+            continue
+        if name:
+            claim_ids.setdefault(name, set()).add(cid)
+    return {**claim_ids, **folders}
+
+
+def resolve_case(selected: str, instruction: str, names: dict[str, set[str]]) -> tuple[str, str]:
+    """(case to run, error). A claim the person names in the message beats the one highlighted in the app, so a typed
+    "Audit claim X" can never audit a different claim. A plain word such as "normal" counts only after "claim" or "case"."""
+    text = instruction.lower()
+    named: set[str] = set()
+    for name, cases in names.items():
+        prefix = "" if re.search(r"[\d_-]", name) else r"(?:claim|case)\s+"
+        if re.search(rf"(?<![\w-]){prefix}{re.escape(name)}(?![\w-])", text):
+            named |= cases
+    if len(named) == 1:
+        return named.pop(), ""
+    unknown = AUDIT_UNKNOWN.match(instruction)
+    if not named and unknown:
+        return selected, f"unknown case '{unknown.group(1)}' (put the folder in cases/)"
+    return selected, ""
+
+
 def new_run(case_id: str, instruction: str) -> dict:
     rid = uuid.uuid4().hex[:10]
     run = {"run_id": rid, "case_id": case_id, "instruction": instruction, "state": "queued", "step": "queued",
@@ -505,6 +542,9 @@ class Handler(BaseHTTPRequestHandler):
         instruction = " ".join(str(body.get("instruction") or f"Audit claim {cid}").split())
         if not instruction or len(instruction) > MAX_INSTRUCTION:
             return self._send(400, {"error": f"instruction must be 1-{MAX_INSTRUCTION} characters"})
+        cid, problem = resolve_case(cid, instruction, case_names())
+        if problem:
+            return self._send(400, {"error": problem})
         with LOCK:
             busy = [r for r in RUNS.values() if r["case_id"] == cid and r["state"] in ("queued", "running", "waiting_approval", "waiting_answer")]
         if busy:

@@ -78,6 +78,7 @@ export const api = {
   startRun: (case_id, instruction) => request("POST", "/api/runs", { case_id, instruction }),
   retryRun: (id) => request("POST", `/api/runs/${enc(id)}/retry`, {}),
   result: (caseId) => request("GET", `/api/result/${enc(caseId)}`),
+  billPreview: (caseId) => request("GET", `/api/bill-preview/${enc(caseId)}`),
   overview: () => request("GET", "/api/overview"),
   portfolio: () => request("GET", "/api/portfolio"),
   fanout: () => request("GET", "/api/fanout"),

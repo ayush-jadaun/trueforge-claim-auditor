@@ -294,13 +294,70 @@ export function ArgsSummary({ approval }) {
   if (a.policy_id) rows.push(["Policy", a.policy_id]);
   if (a.row !== undefined) rows.push(["Bill row", String(a.row)]);
   if (a.category) rows.push(["Category", String(a.category).replace(/_/g, " ")]);
+  if (typeof a.is_accident === "boolean") rows.push(["Your answer", a.is_accident ? "Yes, it was an accident" : "No, it was not an accident"]);
   if (Array.isArray(a.rows)) rows.push(["Rows to save", count(a.rows.length)]);
+  else if (a.row_count !== undefined && a.row_count !== null) rows.push(["Rows to save", count(a.row_count)]);
+  if (a.rows_total !== undefined && a.rows_total !== null) rows.push(["Total", inr(a.rows_total)]);
   if (a.file) rows.push(["File", a.file]);
   if (a.amount !== undefined) rows.push(["Amount", inr(a.amount)]);
-  return (
+  const meta = (
     <div className="doc-meta" style={{ padding: 0, border: 0 }}>
       {rows.length ? rows.map(([k, val]) => <FragmentRow key={k} k={k} v={val} />) : <span className="muted" style={{ gridColumn: "1 / -1" }}>The agent wants to {kindLabel(approval).toLowerCase()}.</span>}
     </div>
+  );
+  if (approval.tool_name !== "save_extracted_bill") return meta;
+  return (
+    <>
+      {meta}
+      <BillPreview caseId={approval.case_id || a.case_id} reviewId={a.review_id} />
+    </>
+  );
+}
+
+/** The rows the server read from bill.pdf, which is exactly what approving saves. */
+function BillPreview({ caseId, reviewId }) {
+  const [bill, setBill] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setBill(null);
+    setFailed(false);
+    if (caseId) api.billPreview(caseId).then((r) => live && setBill(r)).catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [caseId]);
+  if (failed) return <span className="muted">Couldn't show the rows here. Open the PDF before approving.</span>;
+  if (!bill) return <span className="muted">Loading the rows…</span>;
+  return (
+    <>
+      {reviewId && bill.review_id !== reviewId ? (
+        <span role="alert" style={{ color: "var(--cut)" }}>The bill changed after the agent read it. Don't approve; ask it to read the bill again.</span>
+      ) : null}
+      <div style={{ maxHeight: 260, overflow: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <thead>
+            <tr>
+              {["Row", "Item", "Date", "Qty", "Rate", "Amount"].map((h, i) => (
+                <th key={h} style={{ textAlign: i > 2 ? "right" : "left", padding: "4px 6px", position: "sticky", top: 0, background: "var(--surface)" }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {bill.rows.map((r) => (
+              <tr key={r.row}>
+                <td style={{ padding: "3px 6px" }}>{r.row}</td>
+                <td style={{ padding: "3px 6px" }}>{r.description}</td>
+                <td style={{ padding: "3px 6px", whiteSpace: "nowrap" }}>{r.date}</td>
+                <td style={{ padding: "3px 6px", textAlign: "right" }}>{r.qty}</td>
+                <td style={{ padding: "3px 6px", textAlign: "right" }}>{inr(r.rate)}</td>
+                <td style={{ padding: "3px 6px", textAlign: "right" }}>{inr(r.amount)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
