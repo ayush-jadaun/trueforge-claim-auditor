@@ -69,6 +69,11 @@ def fix_for(flag: dict) -> str:
             return "Add a line 'Total: <amount>' under the bill table."
         return "Fill in the missing value on that bill row (date, description and amount are required)."
     return {
+        "STAY_MISMATCH": "Check billed quantities and room and ICU days against admission and discharge.",
+        "OUTSIDE_COVERAGE": "Confirm policy start and admission dates before proceeding.",
+        "ACCIDENT_UNCONFIRMED": "Confirm whether the admission followed an accident.",
+        "INVALID_COVER": "Check that remaining cover is between zero and the total sum insured.",
+        "INVALID_DEMOGRAPHICS": "Confirm age in completed years (0 to 125) and whole room and ICU days.",
         "UNCATEGORISED": "Add a Category column (room_rent, pharmacy, ...) or use a description with a keyword from RUBRIC.md §1 — or pick the category when the agent asks.",
         "TOTAL_MISMATCH": "Make the bill total (claim.json bill_total_stated or the PDF 'Total:' line) equal the sum of the amount column, or correct the wrong row.",
         "LINE_MISMATCH": "Make amount = qty × rate on that row (or leave qty and rate blank if only the amount is known). For a discount or credit line, subtract it from the charge it belongs to instead of listing it as a negative row.",
@@ -108,7 +113,6 @@ def is_summary_row(description: str, date_text: str, amount=None, running_total:
     if d and SUMMARY.fullmatch(d):
         return True
     if not d:
-        if amount is None:
-            return True  # nothing on the row at all
-        return running_total is not None and abs(amount - running_total) <= 1
+        return (amount is not None and running_total is not None
+                and round(amount, 2) == round(running_total, 2))
     return False

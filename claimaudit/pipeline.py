@@ -106,6 +106,8 @@ def run_case(case_dir) -> dict:
     d = Path(case_dir)
     case = load_case(d)
     policy = load_policy(case["claim"].get("policy_id"))
+    if any(e["flag"] in {"FILE_TOO_LARGE", "TOO_MANY_ROWS"} for e in case["errors"]):
+        return audit(case, policy)
     st = _attach_letter(case, d)
     old = load_settlement(d) if st is None else None
     if old is not None and (old["errors"] or not old["lines"]):

@@ -24,25 +24,28 @@ PROCEDURES = ("cataract", "knee_replacement", "hernia", "other")
 BOOLS = {"true": True, "yes": True, "1": True, "false": False, "no": False, "0": False}
 
 
-UNITS = re.compile(r"^\s*(?:₹|rs\.?|inr)?\s*([\d,]*\.?\d+)\s*(lakhs?|lacs?|crores?|cr)\.?\s*$", re.I)
+MONEY = re.compile(
+    r"(?:₹|rs\.?|inr)?\s*([+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3}|\d+)(?:\.\d+)?|\.\d+))"
+    r"\s*(?:(lakhs?|lacs?|crores?|cr)\.?)?\s*(?:/-)?", re.I,
+)
 
 
 def parse_money(s) -> float | None:
-    if isinstance(s, (int, float)) and not isinstance(s, bool):
+    """Only remove currency markers and grouping separators in valid positions."""
+    if isinstance(s, bool) or s is None:
+        return None
+    if isinstance(s, (int, float)):
         try:
             return float(s) if math.isfinite(s) else None
         except OverflowError:
             return None
-    m = UNITS.match(str(s or ""))
-    if m:  # "1.25 lakh" = 1,25,000; "2 crore" = 2,00,00,000
-        v = float(m.group(1).replace(",", "")) * (1e7 if m.group(2).lower().startswith("cr") else 1e5)
-        return round(v, 2) if math.isfinite(v) else None
-    t = re.sub(r"[₹,\s]|INR|Rs\.?|/-$", "", str(s or "").strip(), flags=re.I)
-    try:
-        v = float(t)
-    except ValueError:
+    match = MONEY.fullmatch(str(s).strip())
+    if not match:
         return None
-    return v if math.isfinite(v) else None
+    value = float(match[1].replace(",", ""))
+    if match[2]:
+        value = round(value * (1e7 if match[2].lower().startswith("cr") else 1e5), 2)
+    return value if math.isfinite(value) else None
 
 
 def parse_date(s) -> date | None:
@@ -106,7 +109,7 @@ def _parse_bool(v):
 def _load_claim(path: Path, errors: list) -> dict:
     try:
         raw = json.loads(_read_text(path))
-    except (OSError, json.JSONDecodeError) as e:
+    except (OSError, ValueError, UnicodeError) as e:
         errors.append(_err("MISSING_FIELD", f"claim.json unreadable: {e}", "claim.json"))
         return {}
     if not isinstance(raw, dict):
@@ -191,14 +194,23 @@ def qty_rate(qty, rate, amount) -> dict:
 def load_bill_rows(path: Path, errors: list) -> list[dict]:
     """Rows are numbered by position (1 = first data row), so a copied 'row' value can never collide."""
     rows = []
-    table = list(csv.reader(io.StringIO(_read_text(path))))
+    try:
+        table = list(csv.reader(io.StringIO(_read_text(path)), strict=True))
+    except (csv.Error, UnicodeError) as exc:
+        errors.append(_err("MISSING_FIELD", f"Unreadable bill table: {exc}", path.name))
+        return []
     if not table:
         return rows
     cols = map_headers(table[0])  # "Particulars", "Amount (Rs.)", "Units", "Sl. No." ... -> canonical names
     if "description" not in cols or "amount" not in cols:
         errors.append(_err("MISSING_FIELD", f"{path.name}: bill columns not recognised (saw {', '.join(h for h in table[0] if h)})", path.name))
         return rows
+    from claimaudit.security import MAX_ROWS
     for cells in table[1:]:
+        if len(rows) > MAX_ROWS:
+            break
+        if len(cells) > len(table[0]) and any(x.strip() for x in cells[len(table[0]):]):
+            errors.append(_err("MISSING_FIELD", f"row {len(rows)+1}: extra cells, check CSV quoting", path.name))
         r = {c: (cells[i].strip() if i < len(cells) else "") for c, i in cols.items()}
         if not any(r.get(k) for k in ("date", "description", "qty", "rate", "amount")):
             continue  # blank / Excel padding row
@@ -226,14 +238,14 @@ def load_bill_rows(path: Path, errors: list) -> list[dict]:
 def load_case(case_dir: Path) -> dict:
     case_dir = Path(case_dir)
     errors: list = []
-    claim = _load_claim(case_dir / "claim.json", errors)
     csv_path, pdf_path, ext_path = case_dir / "bill.csv", case_dir / "bill.pdf", case_dir / EXTRACTED
     rows, bill_source = [], None
     from claimaudit.security import MAX_ROWS, file_too_large
     big = [m for m in (file_too_large(case_dir / f) for f in ("claim.json", "bill.csv", "bill.pdf", "settlement.csv", "settlement.pdf")) if m]
     if big:
-        return {"claim": claim, "rows": [], "bill_source": None,
+        return {"claim": {}, "rows": [], "bill_source": None,
                 "errors": errors + [_err("FILE_TOO_LARGE", m, m.split(" ", 1)[0]) for m in big]}
+    claim = _load_claim(case_dir / "claim.json", errors)
     if csv_path.exists():
         bill_source = "csv"
         rows = load_bill_rows(csv_path, errors)
@@ -246,7 +258,7 @@ def load_case(case_dir: Path) -> dict:
     else:
         errors.append(_err("MISSING_FIELD", "no bill.csv or bill.pdf in case folder", "case folder"))
     if len(rows) > MAX_ROWS:
-        errors.append(_err("TOO_MANY_ROWS", f"the bill has {len(rows)} rows; the limit is {MAX_ROWS}", bill_source and f"bill.{bill_source}" or "bill"))
+        errors.append(_err("TOO_MANY_ROWS", f"the bill has at least {len(rows)} rows; the limit is {MAX_ROWS}", bill_source and f"bill.{bill_source}" or "bill"))
     if rows:
         from claimaudit.overrides import apply_overrides  # local import: overrides imports policy, which loader must not cycle on
         apply_overrides(rows, case_dir, errors)

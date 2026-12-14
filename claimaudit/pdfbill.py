@@ -12,6 +12,7 @@ import pdfplumber
 from fpdf import FPDF
 
 from claimaudit import reconciliation as recon
+from claimaudit.security import MAX_ROWS, file_too_large
 from claimaudit.categories import categorise, unwrap_pdf_description
 from claimaudit.headers import add_fixes, is_summary_row, map_headers
 from claimaudit.loader import load_bill_rows, parse_date, parse_money, qty_rate
@@ -34,6 +35,9 @@ def _row(page_no, i, date, desc, qty, rate, amount, category=None):
 
 
 def read_bill_pdf(path) -> dict:
+    if problem := file_too_large(Path(path)):
+        return {"rows": [], "lines": [], "parsed": False, "stated_total": None,
+                "error": {"flag": "FILE_TOO_LARGE", "source": "bill.pdf", "detail": problem}}
     rows, lines, text_all = [], [], []
     idx, ncols = None, None  # column map from the last header seen (tables may continue on later pages)
     try:
@@ -119,6 +123,9 @@ def _footer(text: str) -> tuple[float | None, str | None]:
 
 
 def validate_rows(rows: list[dict], stated_total: float | None, error: str | dict | None = None) -> list[dict]:
+    if len(rows) > MAX_ROWS:
+        return add_fixes([{"flag": "TOO_MANY_ROWS", "source": "bill.pdf",
+                           "detail": f"The bill exceeds {MAX_ROWS} rows."}])
     if isinstance(error, dict):
         return add_fixes([error])
     if error:

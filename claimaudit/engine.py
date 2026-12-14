@@ -37,6 +37,14 @@ def _flag(flag, detail, source):
 def _validate(case: dict, policy: dict | None) -> list[dict]:
     flags = [e for e in case["errors"] if e["flag"] in STOP_FLAGS]
     claim, rows = case["claim"], case["rows"]
+    insured, remaining = claim.get("sum_insured"), claim.get("sum_insured_remaining")
+    if insured is not None and (insured <= 0 or (remaining is not None and remaining > insured)):
+        flags.append(_flag("INVALID_COVER", "Sum insured must be positive and cover remaining cannot exceed it.",
+                           "claim.json:sum_insured_remaining"))
+    for field in ("patient_age", "room_days", "icu_days"):
+        value = claim.get(field)
+        if value is not None and (not float(value).is_integer() or (field == "patient_age" and value > 125)):
+            flags.append(_flag("INVALID_DEMOGRAPHICS", f"Confirm {field} before calculating benefits.", f"claim.json:{field}"))
     if policy is None and claim.get("policy_id"):
         flags.append(_flag("UNKNOWN_POLICY", f"policy '{claim.get('policy_id')}' is not one of basic/plus/senior/trap", "claim.json:policy_id"))
     if case["bill_source"] and not rows and not any(e["flag"] == "NEEDS_EXTRACTION" for e in flags):
@@ -132,6 +140,7 @@ def audit(case: dict, policy: dict | None) -> dict:
     src_billed = f"sum of {len(rows)} bill rows ({case['bill_source'] or 'no bill'})"
     if stop:
         return {"status": "stopped", "case": claim.get("claim_id"), "flags": add_fixes(stop),
+                "policy": (policy or {}).get("name"),
                 "lines": [], "summary": {"billed": {"value": billed, "source": src_billed}},
                 "missing_documents": [], "recommended_action": "human_review"}
 
@@ -141,9 +150,9 @@ def audit(case: dict, policy: dict | None) -> dict:
     waiting = _waiting(claim, policy)
     initial = in_initial_wait(claim, policy)
     if initial and claim.get("is_accident") is None:
-        return {"status": "stopped", "case": claim.get("claim_id"), "ask_accident": True,
-                "flags": [_flag("ACCIDENT_UNCONFIRMED", "Confirm whether the admission followed an accident.",
-                                "claim.json:is_accident")], "lines": [], "missing_documents": [],
+        return {"status": "stopped", "case": claim.get("claim_id"), "ask_accident": True, "policy": policy.get("name"),
+                "flags": add_fixes([_flag("ACCIDENT_UNCONFIRMED", "Confirm whether the admission followed an accident.",
+                                "claim.json:is_accident")]), "lines": [], "missing_documents": [],
                 "summary": {"billed": {"value": billed, "source": src_billed}}, "recommended_action": "human_review"}
     if initial and claim.get("is_accident") is True:
         flags.append(_flag("ACCIDENT_EXCEPTION", f"admitted {(claim['admission_date'] - claim['policy_start_date']).days} days after "
