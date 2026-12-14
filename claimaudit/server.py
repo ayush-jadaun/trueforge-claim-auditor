@@ -5,6 +5,8 @@ Gated tools (TrueForge require_approval_for_tools): see scripts/setup_agent.py G
 and each send is recorded in outbox/index.json so the same action is never sent twice for the same audit.
 """
 import hashlib
+import threading
+from functools import wraps
 import json
 import os
 import re
@@ -18,7 +20,7 @@ from claimaudit import (escalation, estimate, glossary, guidance, letter, pdfbil
                         whatif)
 from claimaudit.pipeline import run_case
 from claimaudit.loader import CLAIM_FIELDS, load_bill_rows, load_case
-from claimaudit.overrides import apply_overrides, save_override, suggest_categories as _suggest
+from claimaudit.overrides import apply_overrides, save_override, write_json_atomic, suggest_categories as _suggest
 from claimaudit.policy import CATEGORIES, load_policy
 from claimaudit.card import (render_batch_card, render_card, render_escalation_card, render_escalation_picker,
                              render_estimate_card)
@@ -64,6 +66,18 @@ def fingerprint(res: dict) -> str:
     return hashlib.sha256(json.dumps(key, default=str).encode()).hexdigest()[:16]
 
 
+_filing_lock = threading.Lock()
+
+
+def _serialize_filing(fn):
+    """Keep the duplicate check and publication together across MCP worker threads."""
+    @wraps(fn)
+    def guarded(*args, **kwargs):
+        with _filing_lock:
+            return fn(*args, **kwargs)
+    return guarded
+
+
 def _index_path() -> Path:
     return _outbox_dir() / "index.json"
 
@@ -85,11 +99,11 @@ def _outbox(kind: str, case_id: str, payload: dict, prefix: str, res: dict | Non
     ref = f"{prefix}-{case_id}-{ts}"
     out = _outbox_dir() / kind
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"{ref}.json").write_text(json.dumps({"reference": ref, "case_id": case_id, **payload}, indent=2, ensure_ascii=False), encoding="utf-8")
+    write_json_atomic(out / f"{ref}.json", {"reference": ref, "case_id": case_id, **payload})
     if res is not None:
         idx = _index()
         idx[f"{kind}:{case_id}:{fingerprint(res)}"] = ref
-        _index_path().write_text(json.dumps(idx, indent=2), encoding="utf-8")
+        write_json_atomic(_index_path(), idx)
     return ref
 
 
@@ -110,7 +124,8 @@ def list_cases() -> list[dict]:
             for d in sorted(root.iterdir()) if d.is_dir() and _case_dir(d.name)] if root.exists() else []
 
 
-INPUTS = ("claim.json", "bill.csv", "bill.pdf", "settlement.csv", "settlement.pdf", "overrides.json", "insurer_reply.json")
+INPUTS = ("claim.json", "bill.csv", "bill.pdf", "settlement.csv", "settlement.pdf", "overrides.json", "insurer_reply.json",
+          "facts.json", "bill.extracted.csv")
 
 
 def _audited(d: Path) -> bool:
@@ -417,7 +432,6 @@ def mark_accident(case_id: str, is_accident: bool) -> dict:
     if not in_initial_wait(claim, pol):
         return {"error": "this admission is not inside the initial waiting period, so whether it was an accident changes nothing"}
     from claimaudit.loader import FACTS
-    from claimaudit.overrides import write_json_atomic
     write_json_atomic(d / FACTS, {"is_accident": is_accident, "set_by": "human", "at": datetime.now().isoformat(timespec="seconds")})
     return {"saved": True, "is_accident": is_accident, "file": f"{case_id}/{FACTS}", "next": "call audit_claim again"}
 
@@ -510,6 +524,7 @@ def _gate_letter(kind: str, case_id: str, res: dict, text: str, chk_kind: str, c
 
 
 @mcp.tool(annotations=GATED)
+@_serialize_filing
 def submit_grievance(case_id: str, text: str) -> dict:
     """REQUIRES HUMAN APPROVAL. Submit a grievance to the insurer's (mock) portal asking for the shortfall. Only allowed
     when audit_claim recommended 'grievance'. 'text' is the letter: it must state the claim id, payable, amount paid and
@@ -532,6 +547,7 @@ def submit_grievance(case_id: str, text: str) -> dict:
 
 
 @mcp.tool(annotations=GATED)
+@_serialize_filing
 def send_document_request(case_id: str, to: str, text: str) -> dict:
     """REQUIRES HUMAN APPROVAL. Send a (mock) email requesting the missing documents. Only allowed when documents are
     missing; the text must name every missing document (checked by the server; call verify_text first)."""
@@ -601,6 +617,7 @@ def _due_row(item: dict) -> dict:
             "route": r["name"] if r else None, "deadline": r.get("deadline") if r else None, "age_days": item["age_days"]}
 
 
+@_serialize_filing
 def _escalate(case_id: str, route: str, kind: str, prefix: str, text: str) -> dict:
     d = _case_dir(case_id)
     if not d:

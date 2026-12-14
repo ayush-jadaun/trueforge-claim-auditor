@@ -1,6 +1,6 @@
 """Render an audit result as markdown (what the agent shows) and save audit.json."""
 import re
-import json
+from claimaudit.overrides import write_json_atomic
 from pathlib import Path
 
 LABELS = {"billed": "Billed", "admissible_before_copay": "Admissible (before sub-limit/co-pay)",
@@ -110,4 +110,4 @@ def _verdict_text(l: dict) -> str:
 
 
 def write_audit_json(case_dir, res: dict) -> None:
-    Path(case_dir, "audit.json").write_text(json.dumps(res, indent=2, default=str, ensure_ascii=False), encoding="utf-8")
+    write_json_atomic(Path(case_dir, "audit.json"), res)
