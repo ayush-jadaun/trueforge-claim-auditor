@@ -31,9 +31,9 @@ The agent takes one claim folder `cases/<case_id>/` containing:
 - `claim.json`: policy id, age, sum insured, policy start, admission and discharge dates, room and ICU days, procedure, pre-existing flag, the bill's printed total, the amount the insurer settled, and the documents submitted (written as people write them: "Discharge Summary" counts). Optional: `is_accident` (an accident is covered inside the 30-day initial wait) and `hospital_uniform_tariff` (a hospital that charges the same for every room category: no proportionate cut).
 - The itemised hospital bill, either as `bill.csv` (`row,date,category,description,qty,rate,amount`, up to 300 rows, category optional) or as a text `bill.pdf` with a `Date | Description | Qty | Rate | Amount [| Category]` table and a `Total:` line.
 
-Line categories come from the `category` column or a published keyword table, never from the model. Policies are three synthetic plans: `basic`, `plus` and `senior`.
+Line categories come from the `category` column or a published keyword table, never from the model. The four synthetic plans are `basic`, `plus`, `senior` and `trap`.
 
-Full format, hand-calculation rules and hard cases are in **[RUBRIC.md](RUBRIC.md)**. There are four sample inputs in `cases/`:
+Full format, hand-calculation rules and hard cases are in **[RUBRIC.md](RUBRIC.md)**. There are seven sample inputs in `cases/`:
 
 - `sample-normal`: CSV bill, underpaid
 - `sample-pdf-bill`: PDF bill, room-rent proportionate deduction
@@ -68,7 +68,7 @@ Notes:
 
 ## Running it
 
-**From the app (http://localhost:3000):** open **Claims**, pick a case and press **Run**, or ask the **Assistant** about the selected claim. Each run is a TrueForge session (Model 1 runs as the registered `claim-auditor` agent when its registration matches the code). The app shows each tool call as it happens and fills the claim screen: line-by-line cuts, the insurer's letter compared line by line, both payables when the policy breaks a regulator rule, the rules you can question, flags and actions taken. When the agent wants to send something, the request appears under **Approvals**: approve it, refuse it with a reason, or trust a record-keeping tool for a few minutes. If a model fails (401/403/404/5xx, connection error, 429 twice, or it goes silent after it has started answering) the app says so and the next model (`MODEL_2`, then `MODEL_3`) takes over in a fresh session; send tools are idempotent, so a switch never sends twice.
+**From the app (http://localhost:3000):** open **Claims**, pick a case and press **Run**, or ask the **Assistant** about the selected claim. Each run is a TrueForge session (Model 1 runs as the registered `claim-auditor` agent when its registration matches the code). The app shows each tool call as it happens and fills the claim screen: line-by-line cuts, the insurer's letter compared line by line, both payables when the policy differs from the demo rules, the rules you can question, flags and actions taken. When the agent wants to send something, the request appears under **Approvals**: approve it, refuse it with a reason, or trust a record-keeping tool for a few minutes. If a model fails (401/403/404/5xx, connection error, 429 twice, or it goes silent after it has started answering) the app says so and the next model (`MODEL_2`, then `MODEL_3`) takes over in a fresh session; send tools are idempotent, so a switch never sends twice.
 
 **Or directly in TrueForge:**
 
@@ -89,7 +89,7 @@ For a judge's new case, put the folder in `cases/` and type `Audit claim <folder
 |---|---|---|
 | `list_cases`, `get_claim`, `get_policy`, `check_documents` | Read inputs and policy rules | no |
 | `read_bill_pdf` | Parses and validates the PDF bill table | no |
-| `audit_claim` | Deterministic audit; returns the report and writes `audit.json` (with a settlement letter: line-by-line comparison; with an unfair policy: payable as written and regulator-corrected) | no |
+| `audit_claim` | Deterministic audit; returns the report and writes `audit.json` (with a settlement letter: line-by-line comparison; with an unfair policy: payable as written and synthetic comparison) | no |
 | `verify_text` | Checks a draft letter: every figure must come from the audit, whether written with ₹, as a bare or comma-grouped number (`99999`, `1,00,000`) or in words (`twelve thousand`); every % too; required facts present; no promises ("surely", "legally bound") and no deadline a tool did not return | no |
 | `read_settlement_pdf` | Parses and validates the insurer's settlement letter PDF | no |
 | `scan_policy` | "Before you buy": lists clauses that break a regulator rule | no |
@@ -97,7 +97,7 @@ For a judge's new case, put the folder in `cases/` and type `Audit claim <folder
 | `submit_grievance` | Mock insurer grievance portal; only allowed when the audit says underpaid | **yes** |
 | `send_document_request` | Mock email to the hospital for missing documents | **yes** |
 | `suggest_categories` / `set_row_category` | Options for an unknown bill item / save the human's choice (`overrides.json`, written under a lock and atomically, so two rows set in one step both survive) | no / **yes** |
-| `mark_accident` | Records the human's answer that the admission was caused by an accident (`facts.json`); the agent asks first whenever the 30-day initial wait would zero the claim | **yes** |
+| `mark_accident` | Records an explicit Yes or No about an accident (`facts.json`); the agent asks first whenever the 30-day initial wait would zero the claim | **yes** |
 | `check_escalation` | Wait, Bima Bharosa or Ombudsman, with rule and deadline, plus a timeline card | no |
 | `file_bima_bharosa_complaint`, `file_ombudsman_complaint` | Mock escalation filings; refused unless eligible | **yes** |
 | `list_policy_wordings`, `read_policy_pdf` | Read a policy wording PDF as numbered lines | no |
@@ -110,7 +110,7 @@ Gated tools are listed by name in `require_approval_for_tools`, plus the `@destr
 
 ## What-if and general questions
 
-"If the room was ₹3,000/day, what would I get?" calls `what_if(case_id, {"room_rent_per_day": 3000})`. It loads the claim, changes a copy **in memory** and runs the same pipeline as `audit_claim` (the letter's amount paid, the regulator-corrected policy, co-pay, sub-limits, proportionate deduction). It returns actual vs what-if figures, a `difference` worked out in Python, the rows and a `plain` summary. For `sample-settlement-pdf` that is ₹59,400 instead of ₹44,100 (no room cap, no proportionate cut, 10% co-pay). The allowed changes are `room_rent_per_day`, `room_days`, `icu_per_day`, `icu_days`, `policy_id`, `sum_insured` and `remove_rows`; any other key is refused. `compare_policies` runs the claim under every built-in and imported policy, and `room_limits` gives the rupee limits for "which room should I pick?". Results are labelled hypothetical and nothing is written. The send tools and `verify_text` still use only the real audit, so a what-if figure can't end up in a grievance. `explain(topic)` answers from `policies/glossary.yaml`, which cites only the regulator rules, escalation rules and policy clauses already in the repo. `search_policy` searches a policy's rule pack and wording PDF. The launcher also serves `POST /api/what-if {case_id, changes}` and `GET /api/room-limits/{policy_id}?sum_insured=…&case_id=…`.
+"If the room was ₹3,000/day, what would I get?" calls `what_if(case_id, {"room_rent_per_day": 3000})`. It loads the claim, changes a copy **in memory** and runs the same pipeline as `audit_claim` (the letter's amount paid, the synthetic comparison policy, co-pay, sub-limits, proportionate deduction). It returns actual vs what-if figures, a `difference` worked out in Python, the rows and a `plain` summary. For `sample-settlement-pdf` that is ₹59,400 instead of ₹44,100 (no room cap, no proportionate cut, 10% co-pay). The allowed changes are `room_rent_per_day`, `room_days`, `icu_per_day`, `icu_days`, `policy_id`, `sum_insured` and `remove_rows`; any other key is refused. `compare_policies` runs the claim under every built-in and imported policy, and `room_limits` gives the rupee limits for "which room should I pick?". Results are labelled hypothetical and nothing is written. The send tools and `verify_text` still use only the real audit, so a what-if figure can't end up in a grievance. `explain(topic)` answers from `policies/glossary.yaml`, which cites only the regulator rules, escalation rules and policy clauses already in the repo. `search_policy` searches a policy's rule pack and wording PDF. The launcher also serves `POST /api/what-if {case_id, changes}` and `GET /api/room-limits/{policy_id}?sum_insured=…&case_id=…`.
 
 ## Escalation watcher
 
@@ -154,27 +154,27 @@ python -m claimaudit.server                       # MCP tools on :8000 + launche
 npm --prefix web install && npm --prefix web run dev    # http://localhost:3000 (proxies /api -> :8765 and /tf -> TrueForge :8790)
 ```
 
-## Tests
-- `python scripts/redteam.py --n 300` generates judge-style claims and checks the auditor against a **separate implementation of the RUBRIC hand rules**. The generated claims use synonym headers, shuffled and extra columns (including Type, MRP and Unit), rate-only and amount-only bills, a printed bill date next to the service date, Indian number formats, Excel CSV quirks, multi-page PDFs, Total rows, the imported fixed-cap policy, pre-admission estimates (with the room what-if) and every hard-case type. The latest result is 1,000/1,000 across 5 seeds; a seeded 60-case run is part of `pytest`.
+The launcher prints a temporary approval code at startup. The launcher-backed web approval dialog asks for this code once per page load. The code changes at restart. Refresh the agent registration after tool schema changes with `python scripts/setup_agent.py`. Use synthetic inputs. The configured provider receives session prompts and tool results, which can include medical details and identifiers.
 
-- `python -m claimaudit.score` runs the 38 cases in `tests/cases/` and prints PASS/FAIL per case and `Score: n/N`. Expected answers were worked out by hand using RUBRIC.md.
-- `python -m claimaudit.score --e2e c02-room-rent-proportionate` runs a case through a real TrueForge session, auto-approving gated tools, and checks the result.
-- `python scripts/make_edge_cases.py --check` makes 22 one-change variants of `sample-normal` in `cases/edge-*` and checks them against hand-worked answers (`--clean` removes them).
-- **Step-by-step manual test guide:** `docs/testing-guide.pdf`.
-- `pytest` runs the unit tests (engine, loader, PDF intake, settlement rebuttal, cards, overrides, batch, policy import, escalation, MCP server, security). `python scripts/check_secrets.py` scans every tracked file for keys, tokens and files that must never be committed.
+## Tests
+
+See [reconciliation rules and regression results](docs/engine-hardening.md) for the monetary boundaries, PDF checks and six reproducible stress-test seeds.
+
+- Run `python -m scripts.verify` for the offline checks. This checks the rubric, the 20 scenario folders, the Python suite and 300 generated claims against a separate reference implementation. Use `--count 1000 --seed 43` for a different sample.
+- Run `npm --prefix web test` and `npm --prefix web run build` for the web client.
+- See [the test guide](docs/testing-guide.pdf) and [the correction plan](docs/plans/2026-12-13-judge-corrections.md) for acceptance criteria. The original judge calculations are preserved separately from revised expectations.
+- `python -m claimaudit.score --e2e j07-normal` uses a configured TrueForge server and auto-approves actions. Use only an isolated demo instance and mock outbox. A live run can incur provider charges.
+- After a keyword change, run `python -m scripts.sync_rubric` and review the changed category table.
 
 ## Demo
 - `python scripts/demo_setup.py` is the pre-demo go/no-go. It checks TrueForge, the MCP server, the model, both agents' approval config and the offline test set, and resets the run state.
 - The timed 6-minute script is in [docs/demo-script.md](docs/demo-script.md).
 
 ## Cost
-On DeepSeek V4.1 Flash on Azure ($0.30 / $1.20 per million input/output tokens), averaged over 23 live runs:
-- **Before:** about 29.5k input + 1.8k output tokens per run, **₹0.94** per claim.
-- **After v3:** about 20.2k input + 2.0k output tokens per run, **₹0.72** per claim (−23%).
 
-The newer letter and trap cases (`tests/cases/c25`–`c36`, 12/12 live) average about 32k tokens, roughly ₹1 per claim; see `docs/results.md`.
+The [live evaluation](docs/results.md) measured an average 38,612 input and 3,019 output tokens across 20 Azure judge replays. At USD 0.30 and USD 1.20 per million tokens respectively and INR 85 per dollar, the estimate is INR 1.29 per claim, excluding retries.
 
-The saving comes from deferred tool loading, and from moving rarely used guidance out of the instructions and into the tools that need it. The maths runs in code, so a small model is enough.
+Check [the regulatory source review](docs/regulatory-review.md) before interpreting a policy comparison. Superseded directions are used only as assumptions of the synthetic demo.
 
 ## Models, tools and reuse
 

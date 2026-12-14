@@ -1,15 +1,53 @@
-# Results (2026-12-13)
+# Live and offline verification, 13 December 2026
 
-| Check | Result | How to repeat |
+[Per-case metrics](../evaluation/live-2026-12-13.csv) record two complete TrueForge 0.188.0 runs on Azure with a local database, temporary folders and mock destinations. The harness answered scripted questions and auto-approved tool requests. These runs did not exercise Chrome, manual approval refusal, scheduled agents or the venue network.
+
+| Final live run | Passed | Median | Slowest | Approvals | Mock filings | Estimated cost per claim |
+|---|---:|---:|---:|---:|---:|---:|
+| Revised judge scenarios | 20/20 | 8.8 s | 12.8 s | 17 | 15 | INR 1.29 |
+| Fresh synthetic claims | 6/6 | 4.5 s | 10.6 s | 2 | 2 | INR 0.74 |
+
+Each session was checked for expected status, action, flags, monetary amounts where specified, approval count and unsupported monetary figures. We checked mock output counts and destinations separately. The scorer checks numeric consistency, not every statement or the validity of a real claim. Estimated costs use the earlier report's assumptions of USD 0.30 per million input tokens, USD 1.20 per million output tokens and INR 85 per dollar. The judge cohort averaged 38,612 input and 3,019 output tokens. Costs exclude diagnostic retries.
+
+## First attempts and corrections
+
+The initial six judge runs scored 1/6 on the full checker even though their decisions and actions matched. The scorer missed category totals, the printed tolerance, a bill rate, proportional cuts and an escalation balance. A second group scored 12/14. It exposed an incomplete PDF check and an untrusted number copied into the report. The scorer now derives additional amounts from structured inputs for explanations only. Filing checks do not authorize bill text. In the instruction-injection case the first filtering pass still let an unrelated note reach the model. The model view now selects claim fields and masks instruction-like labels. The final run used all 20 scenarios together.
+
+The fresh cases passed 6/6 offline. The first live pass scored 5/6 because the checker missed the pre-cap amount and tolerance in Amber. The full repeat scored 6/6. These six are a held-out synthetic exercise, not an independent external human review. They were frozen before execution, and are now regression examples.
+
+## Follow-up checks
+
+The two complete runs above preceded the final citation wording and letter checks. After refreshing the MCP server with the supersession labels, J03 normal, J03 hard and J09 hard passed live. Reviewing the drafts revealed that a hypothetical amount could still be described as unconditionally payable. The letter gate and instructions now require a distinction between the policy as written and the illustrative calculation when the latter is higher. Both affected rejection cases passed on another live run. Their mock letters explicitly distinguished the zero contractual result from the illustrative amounts of INR 71,280 and INR 50,220. These follow-ups are excluded from the metrics table. The entire offline suite was repeated after the changes.
+
+## Held-out calculations
+
+The six new inputs and answers were fixed before execution in [the evaluation folder](../evaluation/holdout-2026-12-13). The SHA-256 of the concatenated original files in sorted path order was `e7e08b5a7dec8996be161e70ba15c2a71f8bad0d8f3ca793d64d697dd6406a3d`. Run `python -m claimaudit.score --cases evaluation/holdout-2026-12-13` to reproduce the offline decisions.
+
+| Case | Independent calculation or stop condition |
+|---|---|
+| Cedar | Room cap 6,000, nursing 2,000 and pharmacy 4,750 give 12,750. After 10% co-pay the payable is 11,475 and the gap is 1,475. |
+| River | Count one 9,000 medicine charge and 3,300 diagnostics. Duplicate excluded, settled in full. |
+| Amber | The 40,000 cataract sub-limit becomes 36,000 after co-pay. Remaining cover caps payment at 31,001. |
+| Maple | 5,400 less 10% gives 4,860. Missing identification takes priority over the 2,460 shortfall. |
+| Coral | Four room days over two nights require review. |
+| Orchid | An accident before policy inception cannot be approved. |
+
+## Offline verification
+
+An isolated source copy with the existing Python environment passed 167 pytest checks including the 20 replays, and 500 generated inputs agreed with a separate calculation at seed 731941. Reproduce with `python -m scripts.verify --seed 731941 --count 500`. The separate reference shares policy inputs and is not an external adjudicator. See [regulatory review](regulatory-review.md) for source limitations.
+
+| Judge input | Original expectation | Revised acceptance criterion |
 |---|---|---|
-| Hand-worked test set (`tests/cases`, every expected answer worked by hand; 16 show the written `working`) | **38/38** | `python -m claimaudit.score` |
-| Unit tests | **408 passed** (a fresh clone passes too) | `pytest -q` |
-| Red-team: generated judge-style claims vs an independent implementation of the RUBRIC rules | **1,000/1,000** (seed 7) | `python scripts/redteam.py --n 1000` |
-| Live through TrueForge, new cases c25–c36 (full settlement letter, PDF letter, trap policy, prompt injection, unknown diagnosis) | **12/12** | `python -m claimaudit.score --e2e c25-letter-pharmacy-proportionate ...` |
-| Live through TrueForge, earlier cases | 23/23 (previous run, see README "Cost") | `python -m claimaudit.score --e2e <ids>` |
-| Live through TrueForge after the mock-judging fixes: c37 accident in the initial wait, c17 unknown item | **2/2** (35,492 and 73,156 tokens; every figure in the chat verified) | `python -m claimaudit.score --e2e c37-accident-initial-wait c17-unknown-item-human-category` |
+| J01 normal | 51,084 payable | 50,364 payable after excluding 900 of gloves and accounting for 20% co-pay |
+| J10 normal | 23,778 payable | 23,508 payable after excluding 300 of gloves and accounting for 10% co-pay |
+| J06 hard | Ask about accident | Pause before showing payable. Yes gives 51,075 and No gives zero |
+| J07 hard | Mechanical payable 34,544 | Stop for inconsistent stay with no filing |
+| J07 normal | 93,479.99 after a category correction | Same amount on first pass |
+| J10 hard | 17,620 shortfall | Display the escalation warning and block filing without the original mock grievance |
 
-A live run passes only if the audit matches the hand answer, the agent asked for exactly the expected approvals (0 on stop cases, 1 for a grievance or document request), it asked no unexpected questions and, for c35 (an instruction hidden in a bill line), nothing reached the outbox.
+The original judge notes appear in `expected.json`. The two glove revisions use the synthetic category table. Offline results include revised expectations and are not a fresh independent live score. ## Historical measurements before the test replacement
+
+The following sections refer to retired fixture IDs. Their commands and counts apply to older revisions only.
 
 ## Live runs c25–c36 (DeepSeek V4.1 Flash via TrueForge)
 

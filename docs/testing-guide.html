@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>BimaAudit verification guide</title>
+<style>@page{size:A4;margin:18mm}body{font:14px/1.5 "Segoe UI",sans-serif;color:#16233a}h1,h2{color:#114882} h1{font-size:29px}h2{font-size:18px;margin:22px 0 6px}p{margin:6px 0}code{font-size:12px;background:#edf2f8;padding:2px}table{border-collapse:collapse}td,th{padding:7px;border-bottom:1px solid #a1b2c7;text-align:left}th{background:#e7f2ff}td:first-child{width:24%}</style></head>
+<body><h1>BimaAudit verification guide</h1>
+<p>Run commands from the project root with the project environment active. Use synthetic cases and an isolated mock outbox. The model provider may receive claim details in prompts and tool output.</p>
+<h2>1. Establish the offline baseline</h2>
+<p><code>python -m scripts.verify</code> checks the category table, replays the 20 judge inputs in temporary directories, runs pytest and compares 300 generated inputs with a separate calculation. The 20 replays also run inside pytest. Any failure returns a nonzero exit code.</p>
+<p><code>npm --prefix web test</code> and <code>npm --prefix web run build</code> verify the client. Repeat the 500-case evaluation with <code>python -m scripts.verify --seed 731941 --count 500</code>.</p>
+<h2>2. Inspect decisions as well as totals</h2>
+<table><tr><th>Input</th><th>Expected behaviour</th></tr>
+<tr><td>J01 / J10 normal</td><td>Gloves count as non-payable in these synthetic policies. Payables are 50,364 and 23,508. See docs/results.md for the original calculations.</td></tr>
+<tr><td>J02 hard</td><td>Persist a PDF total mismatch. Never save altered rows or submit a letter.</td></tr>
+<tr><td>J03 normal</td><td>Question rows 2, 7 and 8. Row differences total 14,100. After the co-pay difference the shortfall is 12,690.</td></tr>
+<tr><td>J06 hard</td><td>Pause before quoting payable. Approve the explicit accident answer. Yes gives 51,075. No gives zero.</td></tr>
+<tr><td>J07 normal / hard</td><td>Lab Investigation belongs to diagnostics. Expect 93,479.99 on the normal case. Six room days over two nights must stop.</td></tr>
+<tr><td>J10 hard</td><td>Warn that the original grievance is absent from the mock outbox and block further filing.</td></tr></table>
+<h2>3. Rehearse with TrueForge</h2>
+<p>Restart the server and refresh the agent using <code>python scripts/setup_agent.py</code>. Use the temporary approval code printed by the launcher when its web dialog asks. Copy only input files into a new case directory. Never include expected.json.</p>
+<p>Run <code>python -m claimaudit.score --e2e j07-normal</code> only on the demo instance. It auto-approves actions and may incur charges. For manual tests, deny a filing and check the mock outbox stays empty. Then approve once and verify that retrying returns the existing reference.</p>
+<p>Record the first answer, flags, approvals, seconds, tokens and outbox effects. Keep live results separate from offline measurements.</p></body></html>

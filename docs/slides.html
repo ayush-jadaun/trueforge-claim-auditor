@@ -15,7 +15,7 @@ code{font-size:0.9em;background:#e2e8f0;padding:1px 6px;border-radius:4px}.dark 
 
 <section><h2>The problem</h2><div class="row"><div style="flex:1.2">
 <p>Bill <b>₹2,40,000</b>. Insurer paid <b>₹1,60,000</b>. The letter says "deductions as per policy terms".</p>
-<ul><li>Room-rent cap triggers a <b>proportionate cut</b> on doctor, nursing and surgery fees</li><li>Non-payable items, co-pay, sub-limits, waiting periods</li><li>Families rarely check; TPA desks check by hand</li></ul></div>
+<ul><li>Room-rent cap triggers a <b>proportionate cut</b> on doctor, nursing and surgery fees</li><li>Non-payable items, co-pay, sub-limits, waiting periods</li><li>Checking each line requires the bill and policy terms</li></ul></div>
 <div style="flex:.8;text-align:center;padding-top:40px"><div class="big">₹80,000</div><p>unexplained — right or wrong?</p></div></div></section>
 
 <section><h2>How it works</h2><div class="row">
@@ -24,7 +24,7 @@ code{font-size:0.9em;background:#e2e8f0;padding:1px 6px;border-radius:4px}.dark 
 <div class="box"><b>3 · Explain</b>Model shows the report verbatim and explains the main deductions in plain words</div>
 <div class="box"><b>4 · Act (approval)</b><code>submit_grievance</code> / <code>send_document_request</code> wait for a human in TrueForge</div></div>
 <p style="margin-top:26px">Then: <b>rebut the insurer's letter</b> line by line → grievance → insurer rejects → <b>Ombudsman / Bima Bharosa</b> with deadlines. Plus a <b>pre-admission estimate</b> ("pick a room within your limit, save ₹27,300"), <b>policy PDF import</b> (quotes verified by code) and a <b>batch agent</b> with one sub-agent per claim on an hourly schedule.</p>
-<p style="margin-top:6px;font-size:22px">19 MCP tools · 7 approval-gated · generative-UI cards built by the tools · ask_user_question · sub-agents · schedules · model never computes a number</p></section>
+<p style="margin-top:6px;font-size:22px">31 MCP tools · 8 approval-gated · generative-UI cards built by the tools · ask_user_question · sub-agents · schedules · model never computes a number</p></section>
 
 <section><h2>Trust and safety</h2><table>
 <tr><th>Situation</th><th>What the agent does</th></tr>
@@ -36,11 +36,11 @@ code{font-size:0.9em;background:#e2e8f0;padding:1px 6px;border-radius:4px}.dark 
 <tr><td>Any send / save</td><td>Waits for TrueForge approval; tool re-checks the audit</td></tr></table></section>
 
 <section><h2>Results</h2><div class="row">
-<div class="box"><b>Test set</b><span style="font-size:60px;font-weight:700">36/36</span><br>hand-computed cases: bills, PDFs, hard cases, full insurer letters, unfair policies, escalation, estimate</div>
-<div class="box"><b>Red-team</b><span style="font-size:60px;font-weight:700">1000/1000</span><br>generated judge-style bills vs an independent rubric checker</div>
-<div class="box"><b>Live agent runs</b><span style="font-size:60px;font-weight:700">35/35</span><br>live in TrueForge (23 earlier + 12 new) · DeepSeek V4.1 Flash · <b>₹0.72–₹1 per claim</b></div></div>
-<p style="margin-top:30px">Judges can compute every answer by hand from <code>RUBRIC.md</code> — totals within ₹1.</p></section>
+<div class="box"><b>Test set</b><span style="font-size:60px;font-weight:700">20/20</span><br>live judge replays with documented corrections to expected outcomes</div>
+<div class="box"><b>Generated claims</b><span style="font-size:60px;font-weight:700">500/500</span><br>compared with a separate rubric checker, seed 731941</div>
+<div class="box"><b>Live cost</b><span style="font-size:56px;font-weight:700">&#8377;1.29</span><br>estimated per claim across 20 judge runs</div></div>
+<p style="margin-top:30px">Six fresh synthetic cases passed live with scripted approvals. 167 Python checks passed.</p></section>
 
 <section class="dark"><h2>Live demo</h2><p>1 · Judge's case → <code>cases/&lt;id&gt;/</code><br>2 · "Audit claim &lt;id&gt;"<br>3 · Watch the TrueForge session: tool calls → report → <b>approval</b><br>4 · Grievance reference from the mock insurer portal</p>
-<p style="margin-top:40px;color:#94a3b8">Limits: 3 synthetic policies · text PDFs only · keyword categories (stops when unsure). Next: more policy packs, scanned-bill OCR.</p></section>
+<p style="margin-top:40px;color:#94a3b8">Limits: 4 synthetic policies · text PDFs only · keyword categories (stops when unsure). Next: more policy packs, scanned-bill OCR.</p></section>
 </body></html>
