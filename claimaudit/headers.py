@@ -6,9 +6,9 @@ SYNONYMS = {
     "description": ["description", "particulars", "particular", "item", "items", "item description", "service", "services",
                     "service description", "details", "narration", "test name", "treatment"],
     "qty": ["qty", "quantity", "units", "no of units", "nos", "days", "count"],  # not "unit": often a unit of measure (Nos, ml)
-    "rate": ["rate", "unit price", "price", "unit rate", "rate per unit", "unit cost", "tariff"],  # not "mrp": list price, not the charged rate
+    "rate": ["rate", "unit price", "price", "unit rate", "rate per unit", "unit cost", "tariff", "mrp"],
     "date": ["date", "service date", "bill date", "date of service", "txn date", "transaction date"],  # ranked below
-    "category": ["category", "head", "bill head"],  # not "type"/"group": bills use them for IPD/OPD etc.
+    "category": ["category", "head", "bill head", "type"],
     "row": ["row", "sl no", "s no", "sno", "sr no", "serial no", "no", "line", "line no", "#"],
     "source": ["source"],
 }
@@ -16,6 +16,8 @@ SYNONYMS = {
 AMOUNT_PRIORITY = ["net amount", "total amount", "amount payable", "line total", "net", "total", "amount", "value", "gross amount", "gross"]
 # Date: the date the service was given decides duplicates and the covered window, not the date the bill was printed
 DATE_PRIORITY = ["service date", "date of service", "date", "txn date", "transaction date", "bill date"]
+PRIORITY = {"amount": AMOUNT_PRIORITY, "date": DATE_PRIORITY,
+            "rate": SYNONYMS["rate"], "category": SYNONYMS["category"]}
 NOISE = re.compile(r"\b(rs|inr|rupees|in)\b|₹")
 
 
@@ -37,7 +39,8 @@ def map_headers(headers: list[str]) -> dict[str, int]:
     best = {}
     for i, h in enumerate(headers):
         n, c = _norm(h), canonical(h)
-        ranking = AMOUNT_PRIORITY if c == "amount" else DATE_PRIORITY if c == "date" else None
+        # MRP is only a fallback when the bill has no charged-rate column.
+        ranking = PRIORITY.get(c)
         if ranking:
             rank = ranking.index(n)
             if c not in best or rank < best[c][0]:

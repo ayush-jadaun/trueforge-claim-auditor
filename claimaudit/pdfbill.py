@@ -11,7 +11,8 @@ from pathlib import Path
 import pdfplumber
 from fpdf import FPDF
 
-from claimaudit.categories import categorise
+from claimaudit import reconciliation as recon
+from claimaudit.categories import categorise, unwrap_pdf_description
 from claimaudit.headers import add_fixes, is_summary_row, map_headers
 from claimaudit.loader import load_bill_rows, parse_date, parse_money, qty_rate
 
@@ -26,7 +27,7 @@ LINE_RE = re.compile(r"^(\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}-\d{2}-\d{2})\s+(.+?)\
 
 
 def _row(page_no, i, date, desc, qty, rate, amount, category=None):
-    desc = " ".join((desc or "").split())
+    desc = " ".join(unwrap_pdf_description(desc or "").split())
     return {"row": i, "date": (date or "").strip(), "description": desc, **qty_rate(qty, rate, amount),
             "category": categorise(desc, category or None),
             "category_given": (category or "").strip(), "source": f"bill.pdf p.{page_no} table row {i}"}
@@ -61,32 +62,65 @@ def read_bill_pdf(path) -> dict:
                                      get("amount"), get("category")))
     parsed = bool(rows)
     if not parsed:  # fallback: plain text lines
+        in_table = False
         for ln in lines:
+            text = ln["text"].strip()
+            if TOTAL_ROW.match(text):
+                in_table = False
+                continue
+            if re.search(r"\b(?:description|particulars|item)\b", text, re.I) and re.search(r"\b(?:amount|rate)\b", text, re.I):
+                in_table = True
+                continue
+            if text and in_table and not LINE_RE.match(text):
+                return {"rows": [], "stated_total": stated_total("\n".join(text_all)), "lines": lines,
+                        "parsed": False, "error": "Unresolved text in bill table. Check wrapped descriptions or provide CSV."}
             m = LINE_RE.match(ln["text"].strip())
             if m:
+                in_table = True
                 rows.append(_row(ln["page"], len(rows) + 1, *m.groups()))
                 rows[-1]["source"] = f"bill.pdf p.{ln['page']} line {ln['line']}"
-    return {"rows": rows, "stated_total": stated_total("\n".join(text_all)), "lines": lines, "parsed": parsed or bool(rows)}
+    amount, problem = _footer("\n".join(text_all))
+    result = {"rows": rows, "stated_total": amount, "lines": lines, "parsed": parsed or bool(rows)}
+    if problem:
+        result["error"] = {"flag": "TOTAL_MISMATCH", "source": "bill.pdf footer", "detail": problem}
+    return result
 
 
 def stated_total(text: str) -> float | None:
+    return _footer(text)[0]
+
+
+def _footer(text: str) -> tuple[float | None, str | None]:
     """The bill total: the last total line. One exception (judge 2): a footer "Total 43,850 / Less Advance 20,000 /
     Net Payable 23,850" ends with the balance still due after an advance the patient already paid. An advance is a
     payment, not a cut, so the bill total is the gross line: used only when gross - advances = net exactly. A discount
     or anything else that lowers the net is not an advance, so it still stops with TOTAL_MISMATCH."""
     found = [(m.group(0), parse_money(m.group(1))) for m in TOTAL_RE.finditer(text)]
     if not found:
-        return None
+        return None, None
     last_label, last = found[-1]
-    advances = [parse_money(a) or 0 for a in ADVANCE_RE.findall(text)]
+    if last is None:
+        return None, None
+    discounts = re.findall(r"^[ \t]*(?:less[ \t]*:?[ \t]*)?discount\b([^\n]*)", text, re.I | re.M)
+    for line in discounts:
+        amounts = re.findall(r"\d[\d,]*(?:\.\d+)?", line)
+        if not amounts or any(parse_money(a) != 0 for a in amounts):
+            return last, "Discount in PDF footer. Provide net charges allocated to the bill rows."
+    advances = [parse_money(a) for a in ADVANCE_RE.findall(text)]
     if advances and NET_LABEL.match(last_label):
-        for label, gross in reversed(found[:-1]):
-            if not NET_LABEL.match(label) and gross is not None and abs(gross - sum(advances) - last) <= 1:
-                return gross
-    return last
+        gross = next((v for label, v in reversed(found[:-1]) if not NET_LABEL.match(label)), None)
+        if gross is None or None in advances:
+            return last, "An advance requires a readable gross total and payment amounts."
+        paid = recon.total(advances)
+        if recon.money(gross) - paid != recon.money(last):
+            return last, f"Gross {gross:,.2f} minus advances {paid:,.2f} does not equal net {last:,.2f}."
+        return gross, None
+    return last, None
 
 
-def validate_rows(rows: list[dict], stated_total: float | None, error: str | None = None) -> list[dict]:
+def validate_rows(rows: list[dict], stated_total: float | None, error: str | dict | None = None) -> list[dict]:
+    if isinstance(error, dict):
+        return add_fixes([error])
     if error:
         return add_fixes([{"flag": "MISSING_FIELD", "detail": error, "source": "bill.pdf",
                            "fix": "Provide a text PDF (not a scan) with the bill table, or a bill.csv instead."}])
@@ -98,16 +132,16 @@ def validate_rows(rows: list[dict], stated_total: float | None, error: str | Non
                                      ("qty", r.get("qty") is None), ("rate", r.get("rate") is None), ("amount", r.get("amount") is None)) if bad]
             errs.append({"flag": "MISSING_FIELD", "detail": f"row {r.get('row')}: {', '.join(miss)} missing or invalid", "source": src})
             continue
-        if abs(r["qty"] * r["rate"] - r["amount"]) > 1:
-            errs.append({"flag": "LINE_MISMATCH", "detail": f"row {r['row']}: qty x rate != amount", "source": src})
+        if recon.line_mismatch(r["qty"], r["rate"], r["amount"]):
+            errs.append({"flag": "LINE_MISMATCH", "detail": f"row {r['row']}: invalid quantity, rate or amount", "source": src})
         if categorise(r["description"], r.get("category_given") or None) is None:
             errs.append({"flag": "UNCATEGORISED", "detail": f"row {r['row']}: cannot categorise '{r['description']}'", "source": src})
     if not rows:
         errs.append({"flag": "MISSING_FIELD", "detail": "no bill rows found in PDF", "source": "bill.pdf"})
-    total = sum(r["amount"] or 0 for r in rows)
+    total = recon.total(r["amount"] or 0 for r in rows)
     if stated_total is None:
         errs.append({"flag": "MISSING_FIELD", "detail": "no 'Total' line found in PDF", "source": "bill.pdf"})
-    elif abs(total - stated_total) > 1:
+    elif recon.outside_tolerance(total, stated_total):
         errs.append({"flag": "TOTAL_MISMATCH", "detail": f"rows sum to {total:,.2f} but PDF Total is {stated_total:,.2f}", "source": "bill.pdf Total line"})
     return add_fixes(errs)
 

@@ -29,11 +29,14 @@ UNITS = re.compile(r"^\s*(?:₹|rs\.?|inr)?\s*([\d,]*\.?\d+)\s*(lakhs?|lacs?|cro
 
 def parse_money(s) -> float | None:
     if isinstance(s, (int, float)) and not isinstance(s, bool):
-        return float(s) if math.isfinite(s) else None
+        try:
+            return float(s) if math.isfinite(s) else None
+        except OverflowError:
+            return None
     m = UNITS.match(str(s or ""))
     if m:  # "1.25 lakh" = 1,25,000; "2 crore" = 2,00,00,000
         v = float(m.group(1).replace(",", "")) * (1e7 if m.group(2).lower().startswith("cr") else 1e5)
-        return round(v, 2)
+        return round(v, 2) if math.isfinite(v) else None
     t = re.sub(r"[₹,\s]|INR|Rs\.?|/-$", "", str(s or "").strip(), flags=re.I)
     try:
         v = float(t)
@@ -113,6 +116,7 @@ def _load_claim(path: Path, errors: list) -> dict:
     for f in CLAIM_FIELDS:
         v = raw.get(f)
         if v is None or v == "":
+            claim[f] = None
             errors.append(_err("MISSING_FIELD", f"claim.json field '{f}' missing", f"claim.json:{f}"))
             continue
         if f in CLAIM_MONEY or f in CLAIM_NUMS:
@@ -130,7 +134,8 @@ def _load_claim(path: Path, errors: list) -> dict:
         elif f == "documents_submitted":
             claim[f] = [doc_id(x) for x in v] if isinstance(v, list) else None
         if claim[f] is None:
-            errors.append(_err("MISSING_FIELD", f"claim.json field '{f}' invalid: {v!r}", f"claim.json:{f}"))
+            flag = "SETTLEMENT_TOTAL_MISMATCH" if f == "insurer_settled_amount" else "MISSING_FIELD"
+            errors.append(_err(flag, f"claim.json field '{f}' invalid: {v!r}", f"claim.json:{f}"))
     diag = re.sub(r"[\s-]+", "_", str(raw.get("diagnosis") or "other").strip().lower())
     from claimaudit.rights import conditions
     if diag not in conditions():
@@ -152,8 +157,8 @@ def _load_claim(path: Path, errors: list) -> dict:
         else:
             claim["hospital_uniform_tariff"] = u
     facts = load_facts(path.parent)
-    if facts.get("is_accident") is True and claim["is_accident"] is not False:
-        claim["is_accident"], claim["accident_source"] = True, f"set by human ({FACTS})"
+    if isinstance(facts.get("is_accident"), bool) and claim["is_accident"] is None:
+        claim["is_accident"], claim["accident_source"] = facts["is_accident"], f"set by human ({FACTS})"
     adm, dis = claim.get("admission_date"), claim.get("discharge_date")
     if isinstance(adm, date) and isinstance(dis, date) and dis < adm:
         errors.append(_err("MISSING_FIELD", f"discharge_date {dis} is before admission_date {adm}", "claim.json:discharge_date"))
@@ -177,7 +182,9 @@ def qty_rate(qty, rate, amount) -> dict:
         if q is None and not str(qty or "").strip():
             q = 1.0
         if r is None and not str(rate or "").strip() and q:
-            r = round(a / q, 2)
+            # Premature rounding can invent a mismatch for large quantities.
+            inferred = a / q
+            r = inferred if math.isfinite(inferred) else None
     return {"qty": q, "rate": r, "amount": a}
 
 
