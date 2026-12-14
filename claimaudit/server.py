@@ -18,6 +18,7 @@ from mcp.types import ToolAnnotations
 
 from claimaudit import (escalation, estimate, glossary, guidance, letter, pdfbill, policy_ingest, portfolio, security, textcheck,
                         whatif)
+from claimaudit import views
 from claimaudit.pipeline import run_case
 from claimaudit.loader import CLAIM_FIELDS, load_bill_rows, load_case
 from claimaudit.overrides import apply_overrides, save_override, write_json_atomic, suggest_categories as _suggest
@@ -206,7 +207,21 @@ def get_claim(case_id: str) -> dict:
     d = _case_dir(case_id)
     if not d:
         return _bad(case_id)
-    return {**json.loads(json.dumps(_display_case(load_case(d), case_id), default=str)), "_untrusted_notice": UNTRUSTED}
+    case = load_case(d)
+    view = json.loads(json.dumps(_display_case(case, case_id), default=str))
+    view["_untrusted_notice"] = UNTRUSTED
+    if sum(e["flag"] == "UNCATEGORISED" for e in case["errors"]) > MAX_ASK_ROWS:
+        # A human cannot resolve these in the three-question flow. Preserve the
+        # deterministic stop even when the conversation ends at intake.
+        write_audit_json(d, _run(d))
+        view["next_steps"] = "Call audit_claim for the recorded stop. Do not guess categories or file."
+    if not views.fits(view):
+        view.update(row_count=len(case["rows"]), rows=[], compact=True,
+                    errors=[{"flag": flag} for flag in dict.fromkeys(e["flag"] for e in case["errors"])],
+                    next_steps="Rows omitted from preview. Audit all rows with audit_claim. Extract pending PDFs first.")
+        if not views.fits(view):
+            view["claim"] = {"claim_id": case_id}
+    return view
 
 
 @mcp.tool(annotations=READ)
@@ -257,8 +272,23 @@ def audit_claim(case_id: str) -> dict:
         out["next_steps"] = "Keep the audit card and report. Call check_escalation and display its flags before proceeding."
     if res.get("ask_accident"):
         out["next_steps"] = guidance.ACCIDENT_CHECK
-    return {**out,
-            "card": render_card(res), "report": render_markdown(res), "_untrusted_notice": UNTRUSTED}
+    out.update(card=render_card(res), report=render_markdown(res), _untrusted_notice=UNTRUSTED)
+    return out if views.fits(out, views.FULL_AUDIT_BUDGET) else views.compact_audit(res, out, case_id)
+
+
+@mcp.tool(annotations=READ)
+def audit_page(case_id: str, report_id: str, page: int) -> dict:
+    """Read one numbered page of a compact audit. Use the report_id from audit_claim."""
+    d = _case_dir(case_id)
+    if not d:
+        return _bad(case_id)
+    report = render_markdown(_display_case(_run(d), case_id))
+    current, parts = views.pages(report)
+    if current != report_id:
+        return {"error": "The report changed. Run audit_claim again."}
+    if not 1 <= page <= len(parts):
+        return {"error": f"Choose a page from 1 to {len(parts)}."}
+    return {"page": page, "page_count": len(parts), "text": parts[page - 1], "_untrusted_notice": UNTRUSTED}
 
 
 @mcp.tool(annotations=READ)
@@ -277,7 +307,7 @@ def check_documents(case_id: str) -> dict:
 
 
 @mcp.tool(annotations=READ)
-def read_bill_pdf(case_id: str) -> dict:
+def read_bill_pdf(case_id: str, start_row: int = 1, preview_id: str = "") -> dict:
     """Parse bill.pdf into rows (categories assigned by the fixed keyword table, never by you) and validate them
     (qty x rate = amount, rows sum to the PDF Total). If 'problems' is non-empty, stop and tell the human."""
     d = _case_dir(case_id)
@@ -286,15 +316,34 @@ def read_bill_pdf(case_id: str) -> dict:
     if not (d / "bill.pdf").exists():
         return {"error": "this case has no bill.pdf"}
     out = _parsed_pdf(d)
+    review_id = _review_id(d, out) if out["rows"] else ""
+    if start_row < 1 or start_row > max(1, len(out["rows"])) or (start_row > 1 and preview_id != review_id):
+        return {"error": "Check the page or restart the PDF preview. The previous review is not valid."}
     problems = pdfbill.validate_rows(out["rows"], out["stated_total"], out.get("error"))
     if problems:
         stopped = {"case": case_id, "status": "stopped", "recommended_action": "human_review",
                    "summary": {}, "lines": [], "missing_documents": [], "flags": problems}
         write_audit_json(d, stopped)
-    res = {"review_id": _review_id(d, out), "rows": out["rows"], "row_count": len(out["rows"]), "rows_total": round(sum(r["amount"] or 0 for r in out["rows"]), 2),
+    res = {"review_id": review_id, "rows": out["rows"], "row_count": len(out["rows"]), "rows_total": round(sum(r["amount"] or 0 for r in out["rows"]), 2),
            "pdf_total": out["stated_total"], "problems": problems, "_untrusted_notice": UNTRUSTED}
     if not out["rows"]:
         res["pdf_text_lines"] = out["lines"]
+    if start_row == 1 and views.fits(res):
+        return res
+    if problems:
+        return {"problems": [{k: str(v)[:250] for k, v in p.items()} for p in problems[:2]],
+                "problem_count": len(problems), "next_steps": "Stop. Full problems are in audit.json."}
+    res["rows"] = []
+    for row in out["rows"][start_row - 1:]:
+        if not views.fits({**res, "rows": res["rows"] + [row], "reserve": " " * 400}):
+            if not res["rows"]:
+                return {"problems": [{"flag": "MISSING_FIELD", "source": row["source"],
+                                      "detail": "Row exceeds preview limit. Request a shorter source description."}]}
+            res["next_row"] = start_row + len(res["rows"])
+            res["preview_id"] = res.pop("review_id")
+            res["next_steps"] = "Show these rows. Call read_bill_pdf with next_row as start_row and preview_id before approval."
+            break
+        res["rows"].append(row)
     return res
 
 
@@ -329,6 +378,8 @@ def save_extracted_bill(case_id: str, review_id: str, row_count: int | None = No
         return {"error": "this case already has bill.csv; no PDF extraction needed"}
     if not (d / "bill.pdf").exists():
         return {"error": "this case has no bill.pdf"}
+    if problem := security.file_too_large(d / "bill.pdf"):
+        return {"error": problem}
     parsed = _parsed_pdf(d)
     if review_id != _review_id(d, parsed):
         return {"error": "PDF or categories changed. Read the bill and review the rows again."}
