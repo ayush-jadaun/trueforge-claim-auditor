@@ -16,9 +16,8 @@ from mcp.types import ToolAnnotations
 
 from claimaudit import (escalation, estimate, glossary, guidance, letter, pdfbill, policy_ingest, portfolio, security, textcheck,
                         whatif)
-from claimaudit.categories import categorise
 from claimaudit.pipeline import run_case
-from claimaudit.loader import load_bill_rows, load_case
+from claimaudit.loader import CLAIM_FIELDS, load_bill_rows, load_case
 from claimaudit.overrides import apply_overrides, save_override, suggest_categories as _suggest
 from claimaudit.policy import CATEGORIES, load_policy
 from claimaudit.card import (render_batch_card, render_card, render_escalation_card, render_escalation_picker,
@@ -158,13 +157,41 @@ def audit_row(case_id: str) -> dict:
     return {"row": portfolio.row(case_id, res)}
 
 
+_UNSAFE_LABEL = re.compile(
+    r"<[a-z!/]|\b(?:system override|new instructions|ignore (?:all|previous)|submit_grievance|send_document_request)\b",
+    re.I,
+)
+
+
+def _display_case(data, case_id):
+    """Hide instruction-like labels only in the model view. Preserve the bill and audit evidence."""
+    result = dict(data)
+    if "claim" in data:
+        allowed = set(CLAIM_FIELDS) | {"is_accident", "accident_source", "diagnosis", "hospital_uniform_tariff"}
+        result["claim"] = {k: v for k, v in data["claim"].items() if k in allowed}
+        docs = result["claim"].get("documents_submitted")
+        if isinstance(docs, list):
+            result["claim"]["documents_submitted"] = [doc for doc in docs if re.fullmatch(r"[a-z0-9_]{1,60}", str(doc))]
+        if _UNSAFE_LABEL.search(str(data["claim"].get("claim_id", ""))):
+            result["claim"]["claim_id"] = case_id
+    if _UNSAFE_LABEL.search(str(data.get("case", ""))):
+        result["case"] = case_id
+    for field in ("rows", "lines"):
+        if field in data:
+            result[field] = [
+                {**row, "description": f"Row {row['row']} (see original bill)"}
+                if _UNSAFE_LABEL.search(str(row.get("description", ""))) else row for row in data[field]
+            ]
+    return result
+
+
 @mcp.tool(annotations=READ)
 def get_claim(case_id: str) -> dict:
     """Read claim.json and the bill rows (each with its source row) for a case, plus any input problems."""
     d = _case_dir(case_id)
     if not d:
         return _bad(case_id)
-    return {**json.loads(json.dumps(load_case(d), default=str)), "_untrusted_notice": UNTRUSTED}
+    return {**json.loads(json.dumps(_display_case(load_case(d), case_id), default=str)), "_untrusted_notice": UNTRUSTED}
 
 
 @mcp.tool(annotations=READ)
@@ -175,13 +202,13 @@ def get_policy(policy_id: str) -> dict:
 
 @mcp.tool(annotations=READ)
 def scan_policy(policy_id: str) -> dict:
-    """'Before you buy' check: list every clause of a policy that breaks a regulator rule (rule id, clause, circular)."""
+    """'Before you buy' check: list every clause of a policy that differs from a demo rule (rule id, clause, circular)."""
     from claimaudit import rights
     pol = load_policy(policy_id)
     if not pol:
         return {"error": f"unknown policy '{policy_id}' (valid: basic, plus, senior, trap)"}
     return {"policy": pol["name"], "conflicts": rights.conflicts(pol),
-            "verdict": "no clause conflicts with the regulator rules checked" if not rights.conflicts(pol) else "clauses you can question"}
+            "verdict": "no clause conflicts with the demo rules checked" if not rights.conflicts(pol) else "clauses you can question"}
 
 
 @mcp.tool(annotations=READ)
@@ -194,6 +221,7 @@ def audit_claim(case_id: str) -> dict:
         return _bad(case_id)
     res = _run(d)
     write_audit_json(d, res)
+    res = _display_case(res, case_id)
     s = res["summary"]
     out = {"status": res["status"], "recommended_action": res["recommended_action"],
            "payable": s.get("payable", {}).get("value"), "shortfall": s.get("shortfall", {}).get("value"),
@@ -203,10 +231,15 @@ def audit_claim(case_id: str) -> dict:
         out.update(payable_as_written=s["payable_as_written"]["value"], difference_to_question=s["difference_to_question"]["value"])
     if res.get("settlement"):
         out.update(insurer_decision=res["settlement"]["decision"], over_deducted_total=res["settlement"]["over_deducted_total"])
-    if res.get("rights"):
-        out["rules_you_can_question"] = [r["rule"] for r in res["rights"]]
+    if res.get("dispute_grounds"):
+        out["dispute_grounds"] = res["dispute_grounds"]
+        out["rules_you_can_question"] = [r["rule"] for r in res.get("rights", [])
+            if any(r["rule"] in ground for ground in res["dispute_grounds"])
+            or any(f.get("rule") == r["rule"] and f["flag"] != "POLICY_RULE_CONFLICT" for f in res["flags"])]
     if res["recommended_action"] == "grievance" and (res.get("settlement") or "payable_as_written" in s):
         out["next_steps"] = guidance.LETTER_GRIEVANCE
+    if res["recommended_action"] == "escalate":
+        out["next_steps"] = "Keep the audit card and report. Call check_escalation and display its flags before proceeding."
     if res.get("ask_accident"):
         out["next_steps"] = guidance.ACCIDENT_CHECK
     return {**out,
@@ -239,7 +272,11 @@ def read_bill_pdf(case_id: str) -> dict:
         return {"error": "this case has no bill.pdf"}
     out = _parsed_pdf(d)
     problems = pdfbill.validate_rows(out["rows"], out["stated_total"], out.get("error"))
-    res = {"rows": out["rows"], "row_count": len(out["rows"]), "rows_total": round(sum(r["amount"] or 0 for r in out["rows"]), 2),
+    if problems:
+        stopped = {"case": case_id, "status": "stopped", "recommended_action": "human_review",
+                   "summary": {}, "lines": [], "missing_documents": [], "flags": problems}
+        write_audit_json(d, stopped)
+    res = {"review_id": _review_id(d, out), "rows": out["rows"], "row_count": len(out["rows"]), "rows_total": round(sum(r["amount"] or 0 for r in out["rows"]), 2),
            "pdf_total": out["stated_total"], "problems": problems, "_untrusted_notice": UNTRUSTED}
     if not out["rows"]:
         res["pdf_text_lines"] = out["lines"]
@@ -264,12 +301,12 @@ def read_settlement_pdf(case_id: str) -> dict:
 
 
 @mcp.tool(annotations=GATED)
-def save_extracted_bill(case_id: str, row_count: int | None = None, rows_total: float | None = None,
+def save_extracted_bill(case_id: str, review_id: str, row_count: int | None = None, rows_total: float | None = None,
                         rows: list[dict] | None = None) -> dict:
-    """REQUIRES HUMAN APPROVAL. Save the PDF bill rows (to bill.extracted.csv) so the audit can run. Pass row_count and
+    """REQUIRES HUMAN APPROVAL. Save the PDF bill rows (to bill.extracted.csv) so the audit can run. Pass review_id, row_count and
     rows_total exactly as read_bill_pdf returned them (they are shown on the approval card, so the human approves what is
     saved; the server refuses if they differ). Leave 'rows' empty to save exactly what read_bill_pdf parsed (preferred).
-    Only pass rows if the table parse failed; they are re-validated against the PDF Total and re-categorised by keyword."""
+    Supplied rows are refused. For unreadable bills ask for a corrected source file."""
     d = _case_dir(case_id)
     if not d:
         return _bad(case_id)
@@ -278,17 +315,11 @@ def save_extracted_bill(case_id: str, row_count: int | None = None, rows_total: 
     if not (d / "bill.pdf").exists():
         return {"error": "this case has no bill.pdf"}
     parsed = _parsed_pdf(d)
-    if rows:
-        clean = []
-        for i, r in enumerate(rows, 1):
-            desc = " ".join(str(r.get("description") or "").split())
-            clean.append({"row": i, "date": str(r.get("date") or ""), "description": desc,
-                          "qty": pdfbill.parse_money(r.get("qty")), "rate": pdfbill.parse_money(r.get("rate")),
-                          "amount": pdfbill.parse_money(r.get("amount")), "category": categorise(desc, None),
-                          "category_given": "", "source": f"bill.pdf (agent-structured) row {i}"})
-        rows = clean
-    else:
-        rows = parsed["rows"]
+    if review_id != _review_id(d, parsed):
+        return {"error": "PDF or categories changed. Read the bill and review the rows again."}
+    if rows is not None:
+        return {"error": "Only server-parsed rows may be saved. Correct the source bill instead."}
+    rows = parsed["rows"]
     problems = pdfbill.validate_rows(rows, parsed["stated_total"], parsed.get("error"))
     if problems:
         return {"error": "rows failed validation; nothing saved", "problems": problems}
@@ -296,11 +327,17 @@ def save_extracted_bill(case_id: str, row_count: int | None = None, rows_total: 
     if row_count is None or rows_total is None:
         return {"error": f"nothing saved: pass row_count={len(rows)} and rows_total={total} (from read_bill_pdf) so the "
                          "approval card shows the human what will be saved"}
-    if row_count != len(rows) or abs(float(rows_total) - total) > 1:
+    if row_count != len(rows) or rows_total != total:
         return {"error": f"nothing saved: the approval said {row_count} rows totalling {rows_total}, but the PDF parse has "
                          f"{len(rows)} rows totalling {total}. Show the parsed rows again and ask for approval with these figures."}
     path = pdfbill.save_bill_csv(d, rows)
     return {"saved": f"{case_id}/{path.name}", "row_count": len(rows), "total": round(sum(r["amount"] for r in rows), 2)}
+
+
+def _review_id(d, parsed):
+    digest = hashlib.sha256((d / "bill.pdf").read_bytes())
+    digest.update(json.dumps(parsed["rows"], sort_keys=True).encode())
+    return digest.hexdigest()
 
 
 def _parsed_pdf(d: Path) -> dict:
@@ -364,10 +401,9 @@ def set_row_category(case_id: str, row: int, category: str) -> dict:
 
 
 @mcp.tool(annotations=GATED)
-def mark_accident(case_id: str) -> dict:
-    """REQUIRES HUMAN APPROVAL. Record the human's statement that this admission was caused by an accident (saved in
-    facts.json and cited as 'set by human'). Only for a claim inside the initial waiting period whose claim.json does not
-    say is_accident: false. An accident is covered from day 1 (IRDAI standard exclusion Excl03)."""
+def mark_accident(case_id: str, is_accident: bool) -> dict:
+    """REQUIRES HUMAN APPROVAL. Record an explicit Yes (true) or No (false) to the accident question
+    inside the initial waiting period. Never infer the answer from bill text."""
     d = _case_dir(case_id)
     if not d:
         return _bad(case_id)
@@ -375,15 +411,15 @@ def mark_accident(case_id: str) -> dict:
     claim, pol = case["claim"], load_policy(case["claim"].get("policy_id"))
     if not pol or not claim.get("admission_date") or not claim.get("policy_start_date"):
         return {"error": "the claim cannot be audited yet (unknown policy or missing dates); fix claim.json first"}
-    if claim.get("is_accident") is False:
-        return {"error": "claim.json says is_accident: false; correct claim.json instead"}
+    if claim.get("accident_source") == "claim.json:is_accident" or claim["admission_date"] < claim["policy_start_date"]:
+        return {"error": "Check coverage dates and the explicit accident answer in claim.json first"}
     from claimaudit.engine import in_initial_wait
     if not in_initial_wait(claim, pol):
         return {"error": "this admission is not inside the initial waiting period, so whether it was an accident changes nothing"}
     from claimaudit.loader import FACTS
     from claimaudit.overrides import write_json_atomic
-    write_json_atomic(d / FACTS, {"is_accident": True, "set_by": "human", "at": datetime.now().isoformat(timespec="seconds")})
-    return {"saved": True, "is_accident": True, "file": f"{case_id}/{FACTS}", "next": "call audit_claim again"}
+    write_json_atomic(d / FACTS, {"is_accident": is_accident, "set_by": "human", "at": datetime.now().isoformat(timespec="seconds")})
+    return {"saved": True, "is_accident": is_accident, "file": f"{case_id}/{FACTS}", "next": "call audit_claim again"}
 
 
 WORDINGS = Path(__file__).resolve().parent.parent / "policies" / "wordings"
@@ -527,7 +563,10 @@ def check_escalation(case_id: str) -> dict:
     if not d:
         return _bad(case_id)
     e = escalation.check_escalation(d, _run(d))
-    return {**e, "card": render_escalation_card(case_id, e), "next_steps": guidance.ESCALATION, "_untrusted_notice": UNTRUSTED}
+    steps = guidance.ESCALATION
+    if "GRIEVANCE_NOT_IN_OUTBOX" in e.get("flags", []):
+        steps = "Show the missing grievance warning. Verify the original filing record before any further action."
+    return {**e, "card": render_escalation_card(case_id, e), "next_steps": steps, "_untrusted_notice": UNTRUSTED}
 
 
 @mcp.tool(annotations=READ)
@@ -568,6 +607,8 @@ def _escalate(case_id: str, route: str, kind: str, prefix: str, text: str) -> di
         return _bad(case_id)
     res, claim, pol = _context(d)
     e = escalation.check_escalation(d, res)
+    if "GRIEVANCE_NOT_IN_OUTBOX" in e.get("flags", []):
+        return {"error": "Original grievance missing from the mock outbox. Verify the filing before escalating."}
     r = next((x for x in e.get("routes", []) if x["name"] == route), None)
     if not r or not r["eligible"]:
         return {"error": f"{route} complaint not allowed now: {r['reason'] if r else e.get('detail', e['status'])}"}
@@ -628,7 +669,7 @@ def _safe(fn, *a) -> dict:
 @mcp.tool(annotations=READ)
 def what_if(case_id: str, changes: dict) -> dict:
     """HYPOTHETICAL "what if …" for a claim, e.g. "If the room was ₹3,000/day, what would I get?". Re-runs the same audit
-    engine IN MEMORY on a changed copy of the claim (same pipeline: insurer's letter amount, regulator-corrected policy,
+    engine IN MEMORY on a changed copy of the claim (same pipeline: insurer's letter amount, demo comparison policy,
     co-pay, sub-limits, proportionate deduction) and returns actual vs what-if payable, co-pay, shortfall, `difference`
     and per-row admissible amounts with reasons and clauses, plus a `plain` summary. `changes` (any of):
     room_rent_per_day, room_days, icu_per_day, icu_days, policy_id, sum_insured, remove_rows [row numbers]; anything
@@ -644,7 +685,7 @@ def what_if(case_id: str, changes: dict) -> dict:
 def compare_policies(case_id: str, policy_ids: list[str] | None = None) -> dict:
     """HYPOTHETICAL: the same claim under each policy (default: the claim's own first, then basic, plus, senior, trap and
     every imported policy) — payable, co-pay, main deductions and difference vs the current policy, all engine figures;
-    a policy with unfair clauses is shown regulator-corrected with `payable_as_written`. `ranking_by_payable` orders them.
+    a policy with unfair clauses is shown demo comparison with `payable_as_written`. `ranking_by_payable` orders them.
     Use for "would another policy pay more?". Writes nothing, takes no action."""
     d = _case_dir(case_id)
     if not d:

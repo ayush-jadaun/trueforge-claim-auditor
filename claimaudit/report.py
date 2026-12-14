@@ -32,7 +32,7 @@ def _verdict(res: dict) -> str:
 
 
 def render_markdown(res: dict) -> str:
-    out = [f"## Claim audit — {res.get('case')}", "", _verdict(res), "", "| Item | Amount | Source |", "|---|---|---|"]
+    out = [f"## Claim audit — {_cell(str(res.get('case') or ''))}", "", _verdict(res), "", "| Item | Amount | Source |", "|---|---|---|"]
     for k, v in res["summary"].items():
         amt = f"{v['value']}%" if k == "copay_pct" else inr(v["value"])
         out.append(f"| {LABELS.get(k, k)} | {amt} | {v['source']} |")
@@ -76,7 +76,7 @@ def render_markdown(res: dict) -> str:
         out += ["", "### Your policy vs the regulator's rules", res["policy_challenge"]]
     if res.get("rights"):
         out += ["", "### Rules you can question (possible grounds, not legal advice)"]
-        out += [f"- **{r['rule']}** — {r['summary']} ({r['circular']}). Here: {r['why']}" for r in res["rights"]]
+        out += [f"- **{r['rule']}** — {r['summary']} ([{r['circular']}]({r['source_url']})). Here: {r['why']}" for r in res["rights"]]
     if res["missing_documents"]:
         out += ["", "### Missing documents"] + [f"- {d}" for d in res["missing_documents"]]
     out += ["", f"Proposed action: {res['recommended_action']}"]

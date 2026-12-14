@@ -16,7 +16,7 @@ GATED = ["save_extracted_bill", "set_row_category", "mark_accident", "save_polic
          "file_bima_bharosa_complaint", "file_ombudsman_complaint"]
 # Loaded upfront while every other tool stays deferred: each claim needs these, and a preloaded gated tool appears on the
 # approval card under its own name (submit_grievance), not as the generic deferred call_tool.
-CORE_TOOLS = ["get_claim", "audit_claim", "verify_text", "read_bill_pdf"]
+CORE_TOOLS = ["check_escalation", "get_claim", "audit_claim", "verify_text", "read_bill_pdf"]
 GATE_SELECTORS = ["@write", "@destructive"]  # belt and braces: any future tool that is not read-only is gated too
 # One tool call per model step: the human answers and approves one row / one letter at a time, and nothing writes the
 # same case file twice at once. PARALLEL_TOOL_CALLS=1 drops the setting (for a provider that rejects the parameter).

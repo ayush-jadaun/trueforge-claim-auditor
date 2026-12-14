@@ -4,12 +4,12 @@ A money figure is a number written next to a currency marker: `₹44,100`, `Rs. 
 `44,100 rupees`, `₹4.41 lakh`, and also - since a figure can be slipped in without a marker (judge 5) - a comma-grouped
 number (`1,00,000`), a bare number of 4+ digits that appears nowhere in the case (`99999`; years, dates, ids and numbers
 written in the case files are not money) and an amount in words (`twelve thousand`, `Rupees Forty Three Thousand ...`).
-A figure is valid if it equals a figure in the audit result (or the claim inputs) within ₹1.
+A figure must match a structured audit or claim amount to the paisa.
 A percentage is valid only if that percentage appears in the audit result or the policy.
 """
 import re
 
-TOL = 1.0
+TOL = 0.005
 _NUM = r"(\d[\d,]*(?:\.\d+)?)"
 _UNIT = r"(?:\s*(lakhs?|lacs?|crores?|cr)\b)?"
 MONEY = [
@@ -128,18 +128,23 @@ def _walk(x, nums: set, strs: list):
 
 
 def allowed_figures(res: dict, claim: dict | None = None, policy: dict | None = None) -> tuple[set, set]:
-    """(money figures, percentages) a text may quote: every number in the audit result (summary, lines, letter
-    comparison, both policy results) and in the claim inputs, plus every ₹ amount written inside the result's text."""
-    nums, strs = set(), []
-    _walk(res, nums, strs)
-    if claim:
-        _walk({k: v for k, v in claim.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}, nums, strs)
-    money = {abs(n) for n in nums}
-    pcts = set()
-    for s in strs:
-        money |= {abs(f["value"]) for f in extract_money(s)}
-        money |= {abs(_num(m)) for m in re.findall(r"\d[\d,]*\.\d{2}\b", s) if _num(m) is not None}  # "3,000.00/day"
-        pcts |= {p["value"] for p in extract_pcts(s)}
+    """Only structured values may authorize figures. Descriptions and rendered text are untrusted."""
+    money, pcts = set(), set()
+    def collect(obj):
+        if isinstance(obj, list):
+            for item in obj:
+                collect(item)
+        elif isinstance(obj, dict):
+            for key, value in obj.items():
+                if key in {"row", "bill_row", "copay_pct", "room_ratio", "icu_ratio"}:
+                    continue
+                if type(value) in (float, int):
+                    money.add(abs(round(value, 2)))
+                else:
+                    collect(value)
+    for section in ("summary", "lines", "settlement", "rebuttal", "as_written", "daily_rates", "escalation"):
+        collect(res.get(section))
+    collect({k: (claim or {}).get(k) for k in ("sum_insured", "sum_insured_remaining", "bill_total_stated", "insurer_settled_amount")})
     pv = (res.get("summary") or {}).get("copay_pct", {}).get("value")
     if pv is not None:
         pcts.add(float(pv))
@@ -156,13 +161,14 @@ DEADLINE = re.compile(r"\b(?:within|in|by|after)\s+(\d+)\s*(?:working\s+|busines
 
 
 def _known_numbers(res: dict, claim: dict | None, policy: dict | None) -> tuple[set, set]:
-    """(digit strings written anywhere in the case: ids, dates, policy and bill text; day counts the tools or the policy
-    state, e.g. '14 days'). A letter may repeat these; any other deadline was invented."""
-    nums, strs = set(), []
-    _walk(res, nums, strs)
-    _walk(claim or {}, nums, strs)
+    """Only identifiers, dates and policy or escalation rules supply exceptions."""
+    nums = set()
+    known = {d for field in ("claim_id", "admission_date", "discharge_date", "policy_start_date")
+             for d in re.findall(r"\d+", str((claim or {}).get(field, "")))}
+    # Bill text cannot establish a deadline.
+    strs = []
     _walk(policy or {}, nums, strs)
-    known = {d for s in strs for d in re.findall(r"\d+", s)}
+    _walk(res.get("escalation", {}).get("routes", []), nums, strs)
     days = {int(m) for s in strs for m in re.findall(r"(\d+)[\s-]*(?:working\s+|calendar\s+)?days?\b", s, re.I)}
     return known, days
 
@@ -175,15 +181,42 @@ def check_text(text: str, res: dict, kind: str = "explanation", claim: dict | No
     """kind: grievance | document_request | explanation | complaint.
     Returns {ok, bad_figures, bad_percentages, missing, promises, warnings}."""
     money, pcts = allowed_figures(res, claim, policy)
+    if kind == "explanation":
+        _walk(res.get("chat_values", []), money, [])
     known, days = _known_numbers(res, claim, policy)
     figs = extract_money(text)
     unmarked = [f for f in extract_unmarked(text, known) if not any(abs(f["value"] - a) <= TOL for a in money)]
     bad = [f["text"] for f in figs if not any(abs(f["value"] - a) <= TOL for a in money)] + [f["text"] for f in unmarked]
+    bad.extend(m.group() for m in re.finditer(
+        r"\b(?:\d+(?:\.\d+)?\s*[km]|(?:half a|one|two|three|four|five|six|seven|eight|nine)\s+(?:hundred|thousand|million|billion))\b",
+        text or "", re.I))
     bad_deadlines = [m.group(0) for m in DEADLINE.finditer(text or "") if int(m.group(1)) not in days]
     bad_pct = [p["text"] for p in extract_pcts(text) if not any(abs(p["value"] - a) < 0.005 for a in pcts)]
     missing, warnings = [], []
     s = res.get("summary") or {}
     if kind == "grievance":
+        if re.search(r"\b(?:I|we)\s+(?:accept|concede|agree to|do not dispute|understand and accept)\b|"
+                     r"\b(?:not disputed|undisputed|correct and)\b", text or "", re.I):
+            missing.append("remove concessions about deductions")
+        if not re.search(r"\b(?:itemi[sz]ed|breakdown|over[- ]?deduct\w*|wrong\w*|disallow\w*|unjustifi\w*|rejection|denial)\b",
+                         text or "", re.I):
+            missing.append("explain the disputed deduction or request an itemised breakdown")
+        if s.get("difference_to_question", {}).get("value", 0) > 0:
+            if "as written" not in text.lower() or not _has(figs, s["payable_as_written"]["value"]):
+                missing.append("include the amount as written, including zero")
+            if not re.search(r"illustrative|hypothetical|subject to review", text, re.I):
+                missing.append("label the comparison as illustrative and subject to review")
+            if re.search(r"under the policy[,]? the payable amount is", text, re.I):
+                missing.append("do not describe the disputed comparison as an unconditional entitlement")
+        settlement = res.get("settlement") or {}
+        for line in settlement.get("lines", []):
+            if line["verdict"] == "over_deducted" and not re.search(
+                    rf"\brow\s*#?\s*{line['bill_row']}\b", text or "", re.I):
+                missing.append(f"explain over-deduction on row {line['bill_row']}")
+        if settlement.get("rejection_reason") == "WAITING_PERIOD" and claim:
+            for field in ("policy_start_date", "admission_date"):
+                if str(claim.get(field)) not in (text or ""):
+                    missing.append(f"include {field} as {claim.get(field)}")
         cid = str((claim or {}).get("claim_id") or res.get("case") or "")
         if cid and cid.lower() not in (text or "").lower():
             missing.append(f"claim id {cid}")

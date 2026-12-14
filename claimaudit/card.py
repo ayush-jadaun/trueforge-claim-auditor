@@ -144,12 +144,17 @@ def render_card(res: dict) -> str:
     st = res.get("settlement")
     if st and not rb:
         tabs.append("t2")
-        p["t2"] = "TabItem(\"letter\", \"Insurer letter\", [stsum, sttbl])"
+        parts = "[stsum, stcuts, sttbl]" if st.get("claim_level") else "[stsum, sttbl]"
+        p["t2"] = f'TabItem("letter", "Insurer letter", {parts})'
         if st["decision"] == "rejected":
             p["stsum"] = f"TextContent({q('Insurer rejected the claim (' + (st['rejection_reason'] or 'no reason') + '). Policy allows ' + inr(s['payable']['value']) + '.')}, \"large-heavy\")"
             p["sttbl"] = "TextContent(\"A rejection lists no bill rows; see the flags and the rules you can question.\")"
         else:
             p["stsum"] = f"TextContent({q('Over-deducted by the insurer: ' + inr(st['over_deducted_total']))}, \"large-heavy\")"
+            if st.get("claim_level"):
+                details = " | ".join(f"{cut['reason_code']}: {cut['verdict'].replace('_', ' ')} "
+                                     f"{inr(abs(cut['difference']))}" for cut in st["claim_level"])
+                p["stcuts"] = f"TextContent({q(details)})"
             ls = st["lines"][:MAX_ROWS]
             col = {"agreed": "success", "over_deducted": "danger", "under_deducted": "info"}
             vt = lambda l: "agreed" if l["verdict"] == "agreed" else (f"over-deducted {inr(l['over_deducted'])}" if l["verdict"] == "over_deducted" else "insurer paid more")
@@ -162,7 +167,7 @@ def render_card(res: dict) -> str:
                 f"Col(\"Insurer's code\", {arr(q(l['reason_code'] or '—') for l in ls)})"]) + "])")
     if res.get("policy_challenge"):
         top.insert(2, "chal")
-        p["chal"] = f"Callout(\"warning\", \"Your policy has clauses the regulator does not allow\", {q(res['policy_challenge'])})"
+        p["chal"] = f"Callout(\"warning\", \"Review these clauses against the cited guidance\", {q(res['policy_challenge'])})"
     if res.get("rights"):
         tabs.append("t5")
         rr = res["rights"]
@@ -294,6 +299,9 @@ def render_escalation_card(case_id: str, e: dict) -> str:
     p["hdr"] = f"CardHeader({q('Escalation — ' + case_id)}, {q('as of ' + str(e.get('as_of', '')))})"
     remaining = e.get("remaining")
     p["call"] = f"Callout({q(kind)}, {q(title)}, {q((f'Still in dispute: {inr(remaining)}. ' if remaining else '') + e.get('detail', ''))})"
+    if "GRIEVANCE_NOT_IN_OUTBOX" in e.get("flags", []):
+        top.append("history")
+        p["history"] = 'Callout("warning", "Grievance missing from outbox", "Verify the original filing before escalation.")'
     if e.get("timeline"):
         top.append("steps")
         p["steps"] = "Steps(" + arr(f"StepsItem({q(t['title'])}, {q(t['details'])})" for t in e["timeline"]) + ")"

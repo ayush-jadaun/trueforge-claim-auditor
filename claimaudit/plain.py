@@ -31,7 +31,7 @@ GROUPS = (
     ("excluded by the policy", "excluded", "Condition excluded by the policy", "EXCLUDED_CONDITION",
      "The policy excludes this condition, so it pays nothing for it."),
     ("non-payable", "non_payable", "Items the policy never pays for", "NON_PAYABLE",
-     "Items such as admission kits and toiletries are on the regulator's non-payable list."),
+     "The synthetic policy excludes listed items such as admission kits and toiletries."),
     ("icu", "icu_cap", "ICU above your daily limit", "ICU_CAP", None),
     ("room rent", "room_rent_cap", "Room above your daily limit", "ROOM_RENT_CAP", None),
     ("proportionate", "proportionate", "Charges cut in proportion to the room", "PROPORTIONATE", None),
