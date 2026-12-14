@@ -163,6 +163,14 @@ def check_chat(text, audit, case_dir):
             total = sum(r["amount"] for r in rows)
             figures.extend([total, parsed["stated_total"], abs(total - parsed["stated_total"])])
     summary = audit.get("summary", {})
+    policy = load_policy(case["claim"].get("policy_id"))
+    # Only explanation checks may use a non-binding cap or a rejected letter's arithmetic.
+    if policy and "sublimit_applied" in summary:
+        sub = policy["sub_limits"].get(case["claim"].get("procedure"))
+        if sub:
+            figures.append(float(sub["amount"]))
+    figures.extend(f["calculated_net"] for f in audit.get("flags", [])
+                   if f["flag"] == "SETTLEMENT_TOTAL_MISMATCH" and "calculated_net" in f)
     if "copay_amount" in summary and "sublimit_applied" in summary:
         figures.append(summary["sublimit_applied"]["value"] - summary["copay_amount"]["value"])
     for row in rows:
@@ -182,7 +190,7 @@ def check_chat(text, audit, case_dir):
     evidence["chat_values"] = figures
     # The report uses this literal to describe the reconciliation tolerance.
     text = text.replace("Settlement matches the policy (within \u20b91)", "")
-    return textcheck.check_text(text, evidence, "explanation", case["claim"], load_policy(case["claim"].get("policy_id")))
+    return textcheck.check_text(text, evidence, "explanation", case["claim"], policy)
 
 
 def e2e(case_ids: list[str], cases_dir: Path) -> int:

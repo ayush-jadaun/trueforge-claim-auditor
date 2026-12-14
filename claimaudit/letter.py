@@ -228,7 +228,7 @@ def validate(st: dict, bill_rows: list[dict], claim_paid) -> list[dict]:
         net = paid - deductions
         if net != recon.money(st["total_paid"]):
             errs.append(_flag("SETTLEMENT_TOTAL_MISMATCH", f"rows paid − claim-level deductions = {net:,.2f}, but the letter's total paid is "
-                              f"{st['total_paid']:,.2f}", src))
+                              f"{st['total_paid']:,.2f}", src, calculated_net=float(net)))
     return errs
 
 
