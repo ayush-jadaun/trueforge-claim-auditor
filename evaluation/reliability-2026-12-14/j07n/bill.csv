@@ -1,0 +1,4 @@
+row,date,category,description,qty,rate,amount
+1,2026-03-10,diagnostics,CBC,1,730,730
+2,2026-03-11,diagnostics,CBC,1,730,730
+3,2026-03-10,doctor_fee,Specialist visit,1,2400,2400

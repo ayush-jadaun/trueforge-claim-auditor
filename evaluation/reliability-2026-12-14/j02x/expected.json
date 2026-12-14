@@ -1,0 +1,1 @@
+{"status": "ok", "action": "none", "flags": ["WAITING_PERIOD", "OVERPAID"], "missing_documents": [], "no_outbox": true, "payable": 0, "shortfall": -5500}

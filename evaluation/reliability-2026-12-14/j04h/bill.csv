@@ -1,0 +1,5 @@
+row,date,category,description,qty,rate,amount
+1,2026-03-10,,Private room,1,10000,10000
+2,2026-03-10,,Surgeon fee,1,32000,32000
+3,2026-03-10,,Intraocular lens,1,21000,21000
+4,2026-03-10,,Face mask,1,285,285

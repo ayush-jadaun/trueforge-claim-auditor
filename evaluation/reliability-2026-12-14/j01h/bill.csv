@@ -1,0 +1,8 @@
+row,date,category,description,qty,rate,amount
+1,2026-03-10,,General ward,1,4000,4000
+2,2026-03-10,,Private room,1,11000,11000
+3,2026-03-10,,Private room,1,11000,11000
+4,2026-03-10,,ICU bed charges,1,12500,12500
+5,2026-03-10,,Operating surgeon,1,9000,9000
+6,2026-03-10,,ICU nursing,1,2100,2100
+7,2026-03-10,,MRI,1,3200,3200

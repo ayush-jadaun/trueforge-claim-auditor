@@ -1,0 +1,3 @@
+row,date,category,description,qty,rate,amount
+1,2026-03-10,diagnostics,EEG,1,4300,4300
+2,2026-03-10,doctor_fee,Consultation,1,1250,1250

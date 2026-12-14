@@ -17,6 +17,8 @@ def main():
     checks = [
         ["scripts.sync_rubric", "--check"],
         ["claimaudit.score"],
+        ["claimaudit.score", "--cases", "evaluation/holdout-2026-12-13"],
+        ["claimaudit.score", "--cases", "evaluation/reliability-2026-12-14"],
         ["pytest", "-q", "--tb=short"],
         ["scripts.redteam", "--n", str(args.count), "--seed", str(args.seed)],
     ]

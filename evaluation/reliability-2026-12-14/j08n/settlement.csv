@@ -1,0 +1,4 @@
+bill_row,description,claimed,deducted,paid,reason_code,insurer_clause
+1,Biopsy,8100,0,8100,,
+2,Saline,1900,0,1900,,
+CLAIM,Co-pay,,1000,,COPAY,B-1

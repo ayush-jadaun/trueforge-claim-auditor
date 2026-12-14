@@ -1,0 +1,3 @@
+row,date,category,description,qty,rate,amount
+1,2026-03-10,pharmacy,Antibiotic,3,333.37,1001.12
+2,2026-03-10,diagnostics,CBC,3,333.37,999.1

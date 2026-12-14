@@ -1,0 +1,5 @@
+row,date,category,description,qty,rate,amount
+1,2026-03-10,room_rent,Suite,1,10000,10000
+2,2026-03-10,Medicines,Anaesthesia drugs,1,3100,3100
+3,2026-03-10,,Anaesthetist fee,1,5000,5000
+4,2026-03-10,consumables,Surgical gloves,1,600,600

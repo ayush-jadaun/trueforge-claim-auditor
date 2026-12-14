@@ -1,0 +1,4 @@
+row,date,category,description,qty,rate,amount
+1,2026-03-10,room_rent,Private room,1,8000,8000
+2,2026-03-10,doctor_fee,Consultation,1,2400,2400
+3,2026-03-10,pharmacy,Antibiotic,1,970,970
