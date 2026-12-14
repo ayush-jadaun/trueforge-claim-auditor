@@ -24,6 +24,14 @@ All maths is done by a deterministic rules engine exposed as MCP tools. The mode
 | **Pre-admission estimate with room what-if** | **Batch agent (one sub-agent per claim)** |
 | ![estimate](docs/img/estimate.png) | ![batch](docs/img/batch.png) |
 
+## Reliability checks
+
+The [system design walkthrough](docs/audit-system-design.md) shows how the 300-row audit went from an incomplete report in 111.3 seconds to a complete summary in 7.8 seconds, with every row available for review.
+
+Run `python -m scripts.verify --count 750 --seed 142613` for the published fixtures, holdouts, [30 replay cases](evaluation/reliability-2026-12-14), unit tests and randomized comparison. This command runs offline. See the [reliability report](docs/reliability-2026-12-14.md) for live results and limitations.
+
+Large bills return a compact audit with numbered detail pages. Ask for a page from the same report to inspect the evidence. The full result remains in the case folder as `audit.json`. For a paged PDF preview, review all rows before approving the save.
+
 ## Input card
 
 The agent takes one claim folder `cases/<case_id>/` containing:

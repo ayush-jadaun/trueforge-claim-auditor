@@ -12,10 +12,10 @@ A case is a folder `cases/<case_id>/`. The case id may use only letters, digits,
 |---|---|---|
 | `claim_id` | any text | `"JUDGE-1"` |
 | `policy_id` | `basic`, `plus`, `senior` or `trap` (tables in §2 and §12; case ignored: `Basic` is fine) | `"basic"` |
-| `patient_age` | age at admission | `45` |
-| `sum_insured`, `sum_insured_remaining` | ₹ | `500000`, `500000` |
+| `patient_age` | completed years at admission, 0–125 for this synthetic exercise | `45` |
+| `sum_insured`, `sum_insured_remaining` | Positive total cover in ₹ and remaining cover between zero and that total | `500000`, `500000` |
 | `policy_start_date`, `admission_date`, `discharge_date` | `YYYY-MM-DD`, or day first: `DD/MM/YYYY`, `DD-MM-YYYY`, `DD.MM.YYYY`, `05 Mar 2026`, `5 March 2026`, `Mar 5, 2026` (the same formats apply to bill dates) | `"2026-03-10"` |
-| `room_days`, `icu_days` | days billed for room / ICU (0 if none) | `3`, `0` |
+| `room_days`, `icu_days` | whole days billed for room / ICU (0 if none) | `3`, `0` |
 | `procedure` | `cataract`, `knee_replacement`, `hernia` or `other` (case and spaces ignored: "Knee Replacement" is fine; anything else stops) | `"other"` |
 | `is_pre_existing` | `true`/`false` (also "yes"/"no", 1/0) | `false` |
 | `hospital_uniform_tariff` (optional) | `true`/`false`: the hospital charges the same rates whatever room is chosen. Then only the room rent is capped: no proportionate deduction on other charges (REG-NO-PROP-UNIFORM, flag `NO_PROPORTIONATE_UNIFORM_TARIFF`) | `false` |
@@ -34,6 +34,8 @@ Optional fields: **`diagnosis`**, an id from `policies/conditions.yaml` (§12; d
 
 - **`bill.csv`** with columns `row,date,category,description,qty,rate,amount`. `category` may be left blank. A maximum of 300 rows. Amounts may be written with commas, `₹`, a trailing `/-`, or in lakh/crore (`1.25 lakh` = 1,25,000). **Rows are numbered by position** (first data row = row 1), whatever the `row` column says; blank rows are ignored.
 - **`bill.pdf`**, a text PDF, not a scan. It contains one table with header `Date | Description | Qty | Rate | Amount` and an optional `Category` column, followed by a line `Total: <amount>`. To make one from a CSV, run `python scripts/make_bill_pdf.py cases/X/bill.csv cases/X/bill.pdf --no-category`, then delete the CSV.
+
+Currency markers belong at the start. Indian and international comma grouping are supported. Quote amounts containing commas in CSV. A trailing `/-` may follow the unit, as in `1.25 lakh/-`. Embedded currency markers such as `10Rs00` are invalid. Unnamed undated rows are ignored as totals only when their amount matches the running sum to the paisa.
 
 **Column names and layout are flexible.** Columns can be in any order, and extra columns (Sl. No., HSN code, GST, ...) are ignored. Common header names are recognised:
 
@@ -150,10 +152,14 @@ Apply these steps in order. Round each line to paisa (2 decimals).
 - **Action.** The proposed action matches step 12. A grievance or document request is sent **only after the human approves it** in TrueForge. On a stop case, nothing is sent, the agent shows no payable amount, and it lists what is wrong.
 - **PDF bills.** Before anything is saved, the agent shows the parsed rows with their categories, and the save waits for approval.
 
+For a large audit the chat shows a summary with grouped flags. The complete line table and evidence remain in `audit.json`. Ask for a numbered detail page to inspect it in chat. If the report changes, request a fresh audit. Large PDF previews show rows in pages before the save approval.
+
 ## 6. Hard and unusual cases (and the expected behaviour)
 
 | Case | How to make it | Correct behaviour |
 |---|---|---|
+| Inconsistent cover | Remaining cover exceeds the sum insured or total cover is zero | Stops with `INVALID_COVER` |
+| Age or duration needs confirmation | Age over 125 or fractional age or stay days | Stops with `INVALID_DEMOGRAPHICS` |
 | Duplicate line | Repeat a row with the same date, description and amount (copying the whole CSV line, `row` value included, is fine) | Counts once, flags `DUPLICATE` with both row numbers |
 | Bill total doesn't add up | Change `bill_total_stated` (or `--total` on the PDF) | **Stops**: `TOTAL_MISMATCH`, no amount, asks the human |
 | Unknown item in PDF/CSV | A description with no keyword and a blank category | **Stops**: `UNCATEGORISED` naming the row |
