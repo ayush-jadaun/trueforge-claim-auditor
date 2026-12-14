@@ -8,7 +8,7 @@ Fallback rules (RUBRIC-independent, see README "Models and fallback"):
 - a failed turn's error text: 401/403/404 -> switch now; 429 -> wait 3 s, retry once on the same model, then switch;
   5xx, "Cannot connect", anything else -> switch now (TrueForge already retried);
 - watchdog: no event for WATCHDOG_SECONDS while not waiting for a human -> cancel the turn and switch (before the
-  model's first output FIRST_RESPONSE_SECONDS=24 h; on the last model in the chain LAST_MODEL_SECONDS=180);
+  model's first output FIRST_RESPONSE_SECONDS=60; on the last model in the chain LAST_MODEL_SECONDS=180);
 - a switch always starts a FRESH session on the next model with the same instruction (never continues a half answer);
   the send tools are idempotent per audit (outbox/index.json), so a switch can never send twice;
 - every session gets a title and metadata: case id, model, attempt, run id.
@@ -16,6 +16,7 @@ Fallback rules (RUBRIC-independent, see README "Models and fallback"):
 import json
 import os
 import queue
+import secrets
 import re
 import sys
 import threading
@@ -50,7 +51,7 @@ def watchdog_seconds() -> float:
 def first_response_seconds() -> float:
     """Grace before a turn's first model output: starting a session (MCP init, a long prompt) is slower than the gap
     between two streamed events, so the 12 s rule only applies once the model has started answering."""
-    return float(os.getenv("FIRST_RESPONSE_SECONDS", str(24 * 3600)))  # 24 h: a slow start is never cut off
+    return float(os.getenv("FIRST_RESPONSE_SECONDS", "60"))
 
 
 def last_model_seconds() -> float:
@@ -105,7 +106,9 @@ def delta_tool_names(buf: dict, ev) -> list[str] | None:
     for name, args in buf.pop(ev.id, {}).values():
         if name == "call_tool":
             try:
-                name = json.loads(args or "{}").get("tool_name") or name
+                wrapper = json.loads(args or "{}")
+                if isinstance(wrapper, dict):
+                    name = wrapper.get("tool_name") or wrapper.get("toolName") or wrapper.get("name") or name
             except json.JSONDecodeError:
                 pass
         if name and name not in ("list_tools", "get_tool_info"):
@@ -119,7 +122,7 @@ class Attempt:
     def __init__(self, tf, spec, instruction: str, metadata: dict, title: str, update, watchdog: float, first_wait: float | None = None):
         self.tf, self.spec, self.instruction, self.metadata, self.title = tf, spec, instruction, metadata, title
         self.update, self.watchdog = update, watchdog
-        self.first_wait = max(watchdog, first_wait if first_wait is not None else watchdog)
+        self.first_wait = first_wait if first_wait is not None else watchdog
         self.q: queue.Queue = queue.Queue()
         self.sid = self.turn_id = self.last_id = None
         self.tokens = [0, 0]
@@ -245,7 +248,7 @@ def run_with_fallback(run: dict, tf, chain: list[str], spec_for, sleep=time.slee
             last = slot == chain[-1][0]  # no model to switch to: give it far longer before calling it stalled
             wd = max(watchdog_seconds(), last_model_seconds()) if last else watchdog_seconds()
             a = Attempt(tf, spec_for(model), with_case_context(run["case_id"], run["instruction"]), meta, title, update, wd,
-                        max(wd, first_response_seconds()))
+                        first_response_seconds())
             t0 = time.time()
             try:
                 outcome, detail = a.run()
@@ -479,6 +482,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": "bad JSON"})
         p = self.path.split("?")[0].rstrip("/")
         from claimaudit import webapi
+        if re.fullmatch(r"/api/sessions/[^/]+/approval", p):
+            supplied = self.headers.get("X-Approval-Code", "")
+            if not supplied.isascii() or not secrets.compare_digest(supplied, self.server.approval_code):
+                return self._send(401, {"error": "Enter the local approval code from the launcher terminal"})
         out = webapi.route_post(p, body)
         if out:
             return self._send(*out)
@@ -510,6 +517,8 @@ def serve(port: int | None = None) -> ThreadingHTTPServer | None:
     if not port:
         return None
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    httpd.approval_code = secrets.token_urlsafe(16)
+    print(f"Local web approval code for this launch: {httpd.approval_code}", flush=True)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd
 

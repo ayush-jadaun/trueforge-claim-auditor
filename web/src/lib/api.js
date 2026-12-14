@@ -28,15 +28,24 @@ export const forcedTf = () => flag("tf", ["launcher", "sdk"]);
 
 import { mockApi } from "../dev/fixtures.js";
 
+let approvalCode = "";
+
 async function request(method, path, body) {
   if (isMock()) {
     return mockApi(method, path, body);
+  }
+  const headers = body !== undefined ? { "Content-Type": "application/json" } : {};
+  const approving = method === "POST" && /^\/api\/sessions\/[^/]+\/approval$/.test(path);
+  if (approving) {
+    approvalCode ||= window.prompt("Enter the local web approval code shown in the launcher terminal")?.trim() || "";
+    if (!approvalCode) throw new ApiError("Approval cancelled", 401, null);
+    headers["X-Approval-Code"] = approvalCode;
   }
   let res;
   try {
     res = await fetch(path, {
       method,
-      headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch (e) {
@@ -49,6 +58,7 @@ async function request(method, path, body) {
   } catch {
     data = null;
   }
+  if (approving && res.status === 401) approvalCode = "";
   if (!res.ok) {
     // Vite answers 500/502/504 itself when the launcher is down.
     const down = res.status >= 500 && !data;

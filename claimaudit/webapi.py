@@ -406,7 +406,7 @@ def _tool(tc) -> tuple[str, dict]:
     except (ValueError, TypeError):
         args = {"_raw": str(raw)[:2000]}
     if name == "call_tool" and isinstance(args, dict):
-        name = args.get("tool_name") or name
+        name = args.get("tool_name") or args.get("toolName") or args.get("name") or name
         inner = args.get("arguments", args.get("args", {}))
         if isinstance(inner, str):
             try:
