@@ -32,12 +32,21 @@ export default function Overview() {
   return (
     <div className="page">
       <StatusBanners />
-      <main className="main" style={{ maxWidth: 1360, width: "100%", margin: "0 auto", gap: 24 }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <h1 className="h-title" style={{ fontSize: 26 }}>Overview</h1>
-          <p className="muted" style={{ margin: 0, fontSize: 14 }}>Everything the agent did, and everything waiting for you — without leaving this page.</p>
+      <header className="topbar">
+        <div className="topbar-in narrow">
+          <div className="topbar-title">
+            <h1 className="h-title">Overview</h1>
+            <span className="h-sub">What the agent did, and what is waiting for you</span>
+          </div>
+          <div className="topbar-actions">
+            <Link to="/" className="btn btn-primary btn-md">
+              <Icon name="plus" size={15} width={2.2} />
+              New audit
+            </Link>
+          </div>
         </div>
-
+      </header>
+      <main className="main" style={{ maxWidth: 1360, width: "100%", margin: "0 auto" }}>
         <div className="stats">
           <div className="stat">
             <span className="k">Claims audited</span>
@@ -63,7 +72,7 @@ export default function Overview() {
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", gap: 20, alignItems: "start" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", gap: 20, alignItems: "start" }}>
           <Decisions approvals={approvals} />
           <LiveAgent />
         </div>
@@ -79,31 +88,33 @@ function Decisions({ approvals }) {
     <section className="card" style={{ overflow: "hidden" }}>
       <div className="card-head">
         <h2>Needs your decision</h2>
-        <Link to="/approvals" style={{ fontSize: 13, fontWeight: 600 }}>
+        <Link to="/approvals" className="link">
           Open approvals
         </Link>
       </div>
-      <div style={{ display: "flex", flexDirection: "column" }}>
+      <div className="stack">
         {approvals.length ? (
-          approvals.slice(0, 4).map((a) => (
-            <div key={a.id} className="row" style={{ gap: 14, padding: "14px 18px", borderBottom: "1px solid var(--line)" }}>
-              <span style={{ width: 36, height: 36, borderRadius: 10, background: "var(--warn-bg)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
-                <Icon name={a.tool_name === "send_document_request" ? "mail" : "doc"} size={17} stroke="var(--warn)" />
+          approvals.slice(0, 4).map((a, i, shown) => (
+            <div key={a.id} className="row" style={{ gap: 12, padding: "12px var(--inset)", borderBottom: i === shown.length - 1 ? 0 : "1px solid var(--line)" }}>
+              <span className="ico-tile sm warn">
+                <Icon name={a.kind === "question" ? "q" : a.tool_name === "send_document_request" ? "mail" : "doc"} size={17} width={1.9} />
               </span>
-              <div className="grow" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                <span style={{ fontWeight: 600, fontSize: 14 }}>
+              <div className="grow stack" style={{ gap: 1 }}>
+                <span className="ellipsis" style={{ fontWeight: 600 }} title={`${a.kind_label}${a.case_id ? ` · ${a.case_id}` : ""}`}>
                   {a.kind_label}
-                  {a.case_id ? ` — ${a.case_id}` : ""}
+                  {a.case_id ? <span className="muted" style={{ fontWeight: 400 }}> · {a.case_id}</span> : null}
                 </span>
-                <span className="muted" style={{ fontSize: 13 }}>{a.kind === "question" ? `"${String(a.question || "").slice(0, 80)}"` : a.source === "watcher" ? "Drafted by the escalation watcher" : "Paused until you approve or decline"}</span>
+                <span className="muted ellipsis" style={{ fontSize: 13 }} title={a.kind === "question" ? String(a.question || "") : undefined}>
+                  {a.kind === "question" ? `“${String(a.question || "")}”` : a.source === "watcher" ? "Drafted by the escalation watcher" : "Paused until you approve or decline"}
+                </span>
               </div>
-              <Link to={`/approvals/${encodeURIComponent(a.id)}`} className="btn btn-outline btn-xs">
+              <Link to={`/approvals/${encodeURIComponent(a.id)}`} className="btn btn-outline btn-sm">
                 Review
               </Link>
             </div>
           ))
         ) : (
-          <div style={{ padding: 16 }}>
+          <div style={{ padding: "var(--inset)" }}>
             <Empty title="Nothing waiting">Letters and emails the agent drafts pause here until you say yes.</Empty>
           </div>
         )}
@@ -126,43 +137,49 @@ function LiveAgent() {
         <h2>Agent, live</h2>
         {pill ? <Pill tone={pill.tone}>{pill.label}</Pill> : null}
       </div>
-      <div style={{ padding: "10px 18px 14px" }}>
+      <div style={{ padding: "14px var(--inset) 16px" }}>
         {runs.loading && !runs.data ? (
           <Skeleton h={120} r={10} />
         ) : !run ? (
           <Empty title="No runs yet">Start an audit from a new chat and its steps show up here.</Empty>
         ) : (
-          <ol className="steplist" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+          <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 10 }}>
             {steps.slice(-6).map((s) => (
-              <li key={s.id} className="row" style={{ gap: 10, fontSize: 14 }}>
-                <Check size={16} />
-                <span className="grow">{stepLabel(s.tool)}</span>
+              <li key={s.id} className="row" style={{ gap: 10 }}>
+                <span className="row" style={{ width: 16, justifyContent: "center", flex: "none" }}>
+                  <Check size={15} />
+                </span>
+                <span className="grow break">{stepLabel(s.tool)}</span>
               </li>
             ))}
             {waiting ? (
-              <li className="row" style={{ gap: 10, fontSize: 14, fontWeight: 600 }}>
-                <span className="dot" style={{ background: "var(--warn-dot)", width: 10, height: 10 }} />
-                <span className="grow">{run.state === "waiting_answer" ? "Question for you" : "Waiting for your approval"}</span>
-                <Link to={`/chat/${run.run_id}`}>Review</Link>
+              <li className="row" style={{ gap: 10, fontWeight: 600 }}>
+                <span className="row" style={{ width: 16, justifyContent: "center", flex: "none" }}>
+                  <span className="dot" style={{ background: "var(--warn-dot)", width: 9, height: 9 }} />
+                </span>
+                <span className="grow break">{run.state === "waiting_answer" ? "Question for you" : "Waiting for your approval"}</span>
+                <Link to={`/chat/${run.run_id}`} className="link">
+                  Review
+                </Link>
               </li>
             ) : run.state === "running" || run.state === "queued" ? (
-              <li className="row muted" style={{ gap: 10, fontSize: 14 }}>
-                <span className="spin" />
-                <span className="grow">{run.step || "Working…"}</span>
+              <li className="row muted" style={{ gap: 10 }}>
+                <span className="spin" style={{ margin: "0 1px" }} />
+                <span className="grow break">{run.step || "Working…"}</span>
               </li>
             ) : null}
-            {!steps.length && !waiting && run.state !== "running" ? <li className="muted" style={{ fontSize: 14 }}>{run.step || run.result_line || "Finished"}</li> : null}
+            {!steps.length && !waiting && run.state !== "running" ? <li className="muted">{run.step || run.result_line || "Finished"}</li> : null}
           </ol>
         )}
       </div>
       {run ? (
-        <div className="card-foot" style={{ color: "var(--muted)" }}>
-          <span>
+        <div className="card-foot" style={{ color: "var(--muted)", flexWrap: "nowrap" }}>
+          <span className="ellipsis" title={`${run.case_id} · ${run.model_label || run.model || "model"}`}>
             {run.case_id} · {run.model_label || run.model || "model"}
             {run.attempt ? ` · try ${run.attempt}` : ""}
             {run.elapsed ? ` · ${seconds(run.elapsed)}` : ""}
           </span>
-          <Link to={`/chat/${run.run_id}`} style={{ fontWeight: 600 }}>
+          <Link to={`/chat/${run.run_id}`} className="link">
             Open chat
           </Link>
         </div>
@@ -197,13 +214,13 @@ function ClaimsTable({ rows, loaded, offline }) {
           <table className="t" style={{ minWidth: 820 }}>
             <thead>
               <tr>
-                <th scope="col">Claim</th>
-                <th scope="col" style={{ textAlign: "right" }}>Billed</th>
-                <th scope="col" style={{ textAlign: "right" }}>Policy allows</th>
-                <th scope="col" style={{ textAlign: "right" }}>Insurer paid</th>
-                <th scope="col" style={{ textAlign: "right" }}>You're owed</th>
-                <th scope="col">Status</th>
-                <th scope="col">
+                <th scope="col" style={{ width: "27%" }}>Claim</th>
+                <th scope="col" className="r" style={{ width: "12%" }}>Billed</th>
+                <th scope="col" className="r" style={{ width: "12%" }}>Policy allows</th>
+                <th scope="col" className="r" style={{ width: "12%" }}>Insurer paid</th>
+                <th scope="col" className="r" style={{ width: "12%" }}>You're owed</th>
+                <th scope="col" style={{ width: "17%" }}>Status</th>
+                <th scope="col" className="r" style={{ width: "8%" }}>
                   <span className="sr">Open</span>
                 </th>
               </tr>
@@ -212,25 +229,25 @@ function ClaimsTable({ rows, loaded, offline }) {
               {shown.map((r) => (
                 <tr key={r.case_id} className="hoverable">
                   <th scope="row">
-                    <Link to={`/claims/${encodeURIComponent(r.case_id)}`} style={{ display: "flex", flexDirection: "column", gap: 2, color: "var(--ink)" }}>
-                      <span style={{ fontWeight: 600 }}>{r.claim_id || r.case_id}</span>
-                      <span className="muted" style={{ fontSize: 12 }}>{claimSub(r)}</span>
+                    <Link to={`/claims/${encodeURIComponent(r.case_id)}`} className="claim-cell" title={r.claim_id || r.case_id}>
+                      <span>{r.claim_id || r.case_id}</span>
+                      <span>{claimSub(r)}</span>
                     </Link>
                   </th>
                   {[r.billed, r.allows, r.paid].map((v, i) => (
-                    <td key={i} className="mono" style={{ textAlign: "right", color: v === null || v === undefined ? "var(--muted)" : undefined }}>
+                    <td key={i} className="money r" style={{ color: v === null || v === undefined ? "var(--muted-2)" : undefined }}>
                       {v === null || v === undefined ? "—" : inr(v)}
                     </td>
                   ))}
-                  <td className="mono" style={{ textAlign: "right", color: Number(r.owed) > 0 ? "var(--teal-ink)" : "var(--muted)", fontWeight: Number(r.owed) > 0 ? 600 : 400 }}>
+                  <td className="money r" style={{ color: Number(r.owed) > 0 ? "var(--teal-ink)" : "var(--muted-2)", fontWeight: Number(r.owed) > 0 ? 600 : 400 }}>
                     {r.owed === null || r.owed === undefined ? "—" : inr(r.owed)}
                   </td>
                   <td>
                     <Pill tone={r.stage === "with_insurer" || r.stage === "resolved" ? "ok" : toneFromStatusLabel(r.status_label)}>{r.status_label || "Not audited"}</Pill>
                   </td>
-                  <td>
+                  <td className="r">
                     {r.audited ? (
-                      <Link to={`/claims/${encodeURIComponent(r.case_id)}`} style={{ fontWeight: 600, fontSize: 13 }}>
+                      <Link to={`/claims/${encodeURIComponent(r.case_id)}`} className="link">
                         Open
                       </Link>
                     ) : (
