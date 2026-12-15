@@ -78,12 +78,12 @@ export default function Policy() {
       <StatusBanners />
       <header className="topbar">
         <div className="topbar-in">
-          <nav aria-label="Breadcrumb" className="row" style={{ gap: 8, fontSize: 14 }}>
-            <span className="muted">Policies</span>
-            <span aria-hidden="true" className="muted">/</span>
-            <span style={{ fontWeight: 600 }}>{p ? p.name : policyId}</span>
+          <nav aria-label="Breadcrumb" className="crumbs">
+            <span>Policies</span>
+            <span aria-hidden="true">/</span>
+            <b title={p ? p.name : policyId}>{p ? p.name : policyId}</b>
           </nav>
-          <div className="row" style={{ gap: 10 }}>
+          <div className="topbar-actions">
             <div className="seg" role="radiogroup" aria-label="View as">
               <button role="radio" aria-checked={mode === "reader"} onClick={() => setMode("reader")}>
                 Reader
@@ -121,10 +121,15 @@ export default function Policy() {
       ) : (
         <div className="pol-wrap">
           <nav className="toc" aria-label="Policy sections">
-            <label className="search-box" style={{ marginBottom: 8 }}>
+            <label className="search-box" style={{ marginBottom: 10 }}>
               <Icon name="search" size={15} stroke="var(--muted)" />
               <span className="sr">Search policy</span>
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the wording" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQ("")} placeholder="Search the wording" />
+              {q ? (
+                <button type="button" className="search-clear" aria-label="Clear search" onClick={() => setQ("")}>
+                  <Icon name="x" size={11} width={2.6} />
+                </button>
+              ) : null}
             </label>
             {sections.map((s) => {
               const used = s.clauses.filter((c) => usedBy[c.number]).length;
@@ -137,17 +142,17 @@ export default function Policy() {
                 </a>
               );
             })}
-            <div style={{ marginTop: 14, padding: 12, borderRadius: 10, background: reg.length ? "var(--cut-bg)" : "var(--sel)", display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
-              <span style={{ fontWeight: 600 }}>Regulator check</span>
+            <div className={`toc-note${reg.length ? " bad" : ""}`}>
+              <b>Regulator check</b>
               {reg.length ? (
                 reg.map((t, i) => (
-                  <span key={i} style={{ color: "var(--cut)" }}>
+                  <span key={i} className="break" style={{ color: "var(--cut)" }}>
                     {t}
                   </span>
                 ))
               ) : (
-                <span className="row" style={{ gap: 6, color: "var(--teal-ink)" }}>
-                  <Icon name="check" size={14} width={2.4} />
+                <span className="row" style={{ gap: 6, color: "var(--teal-ink)", alignItems: "flex-start" }}>
+                  <Icon name="check" size={14} width={2.4} style={{ flex: "none", marginTop: 2 }} />
                   No clause breaks an IRDAI rule we check.
                 </span>
               )}
@@ -204,21 +209,21 @@ export default function Policy() {
           </main>
 
           {cuts.length ? (
-            <aside style={{ flex: "1 1 280px", minWidth: 0, display: "flex", flexDirection: "column", gap: 16, position: "sticky", top: 84 }}>
-              <section className="card" style={{ padding: 18, display: "flex", flexDirection: "column", gap: 12 }}>
+            <aside style={{ flex: "1 1 280px", minWidth: 0, display: "flex", flexDirection: "column", gap: 16, position: "sticky", top: 88 }}>
+              <section className="card card-pad" style={{ gap: 14 }}>
                 <h2>In your claim</h2>
                 {cuts
                   .filter((c) => clauseNumber(c.clause))
                   .map((c) => (
-                    <a key={c.key} href={`#c-${clauseNumber(c.clause)}`} style={{ display: "flex", flexDirection: "column", gap: 4, color: "var(--ink)", fontSize: 14 }}>
-                      <span className="row" style={{ justifyContent: "space-between", gap: 8 }}>
-                        <span style={{ fontWeight: 600 }}>§{clauseNumber(c.clause)} · {c.label}</span>
-                        <span className="mono" style={{ color: c.verdict === "too_much" ? "var(--cut)" : "var(--muted)" }}>{inr(c.amount)}</span>
+                    <a key={c.key} href={`#c-${clauseNumber(c.clause)}`} className="stack" style={{ gap: 2, color: "var(--ink)" }}>
+                      <span className="row" style={{ justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
+                        <span className="break" style={{ fontWeight: 600 }}>§{clauseNumber(c.clause)} · {c.label}</span>
+                        <span className="money" style={{ flex: "none", color: c.verdict === "too_much" ? "var(--cut)" : "var(--muted)" }}>{inr(c.amount)}</span>
                       </span>
                       {c.why ? <span className="muted" style={{ fontSize: 13, lineHeight: 1.5 }}>{c.why}</span> : null}
                     </a>
                   ))}
-                <Link to={`/claims/${encodeURIComponent(caseId)}`} style={{ fontSize: 13, fontWeight: 600 }}>
+                <Link to={`/claims/${encodeURIComponent(caseId)}`} className="link" style={{ whiteSpace: "normal" }}>
                   Back to claim {claimName}
                 </Link>
               </section>
