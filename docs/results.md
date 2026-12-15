@@ -1,5 +1,9 @@
 # Live and offline verification, 13 December 2026
 
+**Latest offline run, 16 December:** `python -m scripts.verify --count 1000 --seed 161226` passed 21/21 scenarios, 6/6 holdouts, 30/30 replay cases, 353 Python tests and 1,000/1,000 generated claims. The web client passed 70 tests.
+
+**Models:** every live result on this page used DeepSeek V4.1 Flash on Azure as the main model. The demo setup now uses Grok 4.7 first, DeepSeek as the backup and Claude Haiku 4.5 for simple read-only requests. These timings, tokens and costs have not been measured again on that setup.
+
 [Per-case metrics](../evaluation/live-2026-12-13.csv) record two complete TrueForge 0.188.0 runs on Azure with a local database, temporary folders and mock destinations. The harness answered scripted questions and auto-approved tool requests. These runs did not exercise Chrome, manual approval refusal, scheduled agents or the venue network.
 
 | Final live run | Passed | Median | Slowest | Approvals | Mock filings | Estimated cost per claim |
