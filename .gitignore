@@ -19,6 +19,9 @@ cases/edge-*/
 outbox-test/
 cases/*/settlement.extracted.*
 
+# saved answers to repeat policy questions (claimaudit/answer_cache.py)
+.cache/
+
 # local tooling and build output
 claimaudit.egg-info/
 .claude/
