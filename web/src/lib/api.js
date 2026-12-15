@@ -96,7 +96,8 @@ export const api = {
   run: (id) => request("GET", `/api/runs/${enc(id)}`),
   startRun: (case_id, instruction) => request("POST", "/api/runs", { case_id, instruction }),
   routeTask: (instruction, policy_id) => request("POST", "/api/runs/route", { instruction, policy_id }),
-  startPolicyRun: (policy_id, instruction) => request("POST", "/api/runs", { policy_id, instruction }),
+  // fresh: skip a saved answer to the same question and ask the model again
+  startPolicyRun: (policy_id, instruction, { fresh = false } = {}) => request("POST", "/api/runs", fresh ? { policy_id, instruction, fresh: true } : { policy_id, instruction }),
   policies: () => request("GET", "/api/policies"),
   retryRun: (id) => request("POST", `/api/runs/${enc(id)}/retry`, {}),
   result: (caseId) => request("GET", `/api/result/${enc(caseId)}`),

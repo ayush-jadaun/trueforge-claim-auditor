@@ -1,19 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, MAX_MESSAGE } from "../lib/api.js";
 import { useAppData, useClaimRows } from "../lib/appdata.jsx";
 import { useAutosize, useDocumentTitle, useLoad } from "../lib/hooks.js";
 import { claimToAudit } from "../lib/cases.js";
-import { billLabel, claimSub } from "../lib/runs.js";
-import { inr, plural, seconds, clauseNumber, stripCaseContext } from "../lib/format.js";
+import { followUps } from "../lib/prompts.js";
+import { isEstimate } from "../lib/runs.js";
+import { ago, count, dropEmptyResultLine, inr, plural, seconds, clauseNumber, stripCaseContext } from "../lib/format.js";
 import { CUT, RUN_PILL, VERDICT, kindLabel, stepLabel } from "../lib/labels.js";
 import { tf } from "../tf/index.js";
 import { BotAvatar, Check, Icon } from "../components/Icons.jsx";
 import { ErrorNote, FileBadge, MoneyText, Pill, RichText, Skeleton, Spinner } from "../components/ui.jsx";
 import LetterCard, { letterText } from "../components/LetterCard.jsx";
 import QuestionCard from "../components/QuestionCard.jsx";
-import Select from "../components/Select.jsx";
 import { StatusBanners } from "../App.jsx";
+import { ClaimBrief, HowItWorks, PolicyBrief, PolicyRail, StartPage, estimateInstruction, policyTitle } from "./NewChat.jsx";
 
 const ACTIVE = new Set(["queued", "running", "waiting_approval", "waiting_answer"]);
 const NOTICE_MS = 10_000;
@@ -34,20 +35,8 @@ function NoticeBanner({ text }) {
     </div>
   );
 }
-const FOLLOW_UPS = ["What if they refuse?", "Which room should I pick next time?"];
-
-// Policy chats: a tile per policy, a greeting when one is picked, and starter questions. Each starter is worded so the
-// launcher's policy context steers the agent to one tool (search_policy / room_limits / explain / get_policy / scan_policy).
-const POLICY_EMOJI = { basic: "🛡️", plus: "✨", senior: "👵", trap: "⚠️" };
-const POLICY_PROMPTS = [
-  { emoji: "📋", text: "Give me a short summary of this policy" },
-  { emoji: "🛏️", text: "Which hospital room can I pick without a deduction?" },
-  { emoji: "👁️", text: "Is cataract surgery covered, and is there a waiting period?" },
-  { emoji: "💸", text: "Is there a co-pay, and what does co-pay mean?" },
-  { emoji: "📄", text: "Which documents do I need to file a claim?" },
-  { emoji: "⚖️", text: "Are any clauses unfair or against IRDAI rules?" },
-];
-const POLICY_FOLLOW_UPS = ["What is not covered?", "Explain proportionate deduction", "Are any clauses against IRDAI rules?"];
+const START_TAB = "bimaaudit.start";
+const DEFAULT_POLICY_QUESTION = "Give me a short summary of this policy";
 
 // The label of a choice button, shown in place of its longer instruction once sent.
 function labelStore(sid) {
@@ -87,9 +76,11 @@ function caseFromView(view) {
 export default function Assistant() {
   const { runId, sessionId } = useParams();
   const [sp] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
-  const { tfOk, launcherOk, reloadApprovals, reloadSessions } = useAppData();
+  const { tfOk, launcherOk, approvals, claims, cases, reloadApprovals, reloadSessions } = useAppData();
   const rows = useClaimRows();
+  const rowsLoaded = Array.isArray(claims) || cases.length > 0;
 
   // ---- the launcher run (first message + model fallback)
   const [run, setRun] = useState(null);
@@ -130,30 +121,45 @@ export default function Assistant() {
     return tf.followSession(sid, (v) => (setView(v), setViewError(null)), { onError: setViewError });
   }, [sid]);
 
-  // ---- which policy (a policy chat has no claim)
+  // ---- what the chat is about: one claim or one policy
+  // Before a chat exists the person picks it on the start page (or arrives with /?case=… or /?policy=…). Nothing is
+  // selected for them: an untouched start page shows the lists, not somebody else's claim.
+  const chatMode = !!(runId || sid);
   const policiesLoad = useLoad(() => api.policies(), []);
   const policies = policiesLoad.data || [];
-  // The start page opens on the policy cards; a link from a claim (/?case=…) opens on the claim list instead.
-  const [homeMode, setHomeMode] = useState(sp.get("case") ? "claims" : "policies");
-  const [pickedPolicy, setPickedPolicy] = useState(""); // set only after "Yes" in the confirm pop-up
-  const [confirming, setConfirming] = useState(null); // the policy whose card was clicked
-  useEffect(() => {
-    if (runId || sessionId) {
-      setPickedPolicy("");
-      setConfirming(null);
-    } else setHomeMode(sp.get("case") ? "claims" : "policies");
-  }, [runId, sessionId, sp.get("case")]); // eslint-disable-line react-hooks/exhaustive-deps
-  const policyId = (run && run.policy_id) || sp.get("policy") || (!runId && !sid ? pickedPolicy : "") || "";
-  const policyMeta = policies.find((p) => p.id === policyId) || null;
-  const policyName = (policyMeta && policyMeta.name.replace(/^Synthetic /, "")) || policyId;
-  const onCards = !runId && !sid && homeMode === "policies" && !pickedPolicy;
-
-  // ---- which claim
+  const [tab, setTabState] = useState(() => {
+    if (sp.get("policy")) return "policies";
+    if (sp.get("case")) return "claims";
+    try {
+      return localStorage.getItem(START_TAB) === "policies" ? "policies" : "claims";
+    } catch {
+      return "claims";
+    }
+  });
+  const setTab = (t) => {
+    setTabState(t);
+    try {
+      localStorage.setItem(START_TAB, t);
+    } catch {
+      /* private mode */
+    }
+  };
   const [picked, setPicked] = useState(sp.get("case") || "");
-  const caseId = policyId || (!runId && !sid && homeMode === "policies") ? "" : (run && run.case_id) || sp.get("case") || caseFromView(view) || (!runId && !sid ? picked : "") || "";
+  const [pickedPolicy, setPickedPolicy] = useState(sp.get("policy") || "");
+  // every navigation to the start page (New chat, "Check another claim") begins again from the address
   useEffect(() => {
-    if (!runId && !sid && !picked && rows.length) setPicked((rows.find((r) => r.stage !== "resolved") || rows[0]).case_id);
-  }, [rows, runId, sid, picked]);
+    const inChat = !!(runId || sessionId);
+    setPicked(inChat ? "" : sp.get("case") || "");
+    setPickedPolicy(inChat ? "" : sp.get("policy") || "");
+    setDraft("");
+    setSendError(null);
+  }, [location.key, runId, sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const policyId = (run && run.policy_id) || (chatMode ? sp.get("policy") : pickedPolicy) || "";
+  const policyMeta = policies.find((p) => p.id === policyId) || null;
+  const policyName = policyTitle(policyMeta, policyId);
+  const caseId = policyId ? "" : (run && run.case_id) || (chatMode ? sp.get("case") || caseFromView(view) : picked) || "";
+  const onStart = !chatMode && !picked && !pickedPolicy;
+  const approvalFor = (cid) => approvals.find((a) => a.case_id === cid) || null;
 
   // ---- the audit result: refreshed whenever a tool finishes or the run changes state
   const doneSteps = view && view.turns ? view.turns.reduce((n, t) => n + t.steps.filter((s) => s.done).length, 0) : 0;
@@ -169,8 +175,8 @@ export default function Assistant() {
     reloadSessions();
   }, [pending.length, questions.length, run && run.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const chatMode = !!(runId || sid);
-  const title = chatMode ? (policyId ? `Policy · ${policyName}` : `Audit ${(row && row.claim_id) || caseId || "chat"}`) : pickedPolicy ? `Chat · ${policyName}` : onCards ? "Your policies" : "New chat";
+  const claimName = (row && row.claim_id) || caseId;
+  const title = chatMode ? (policyId ? `Policy · ${policyName}` : `Audit ${claimName || "chat"}`) : pickedPolicy ? policyName : picked ? claimName : "New chat";
   useDocumentTitle(title);
 
   // ---- sending
@@ -187,30 +193,43 @@ export default function Assistant() {
   const working = (run && (run.state === "queued" || run.state === "running")) || (lastTurn && lastTurn.status === "running") || !!optimistic;
   const readOnly = chatMode && tfOk === false;
   const asking = questions.length > 0;
-  const canSend = !sending && !working && !pending.length && !asking && !readOnly && (chatMode ? !!sid : homeMode === "policies" ? !!pickedPolicy : !!picked);
+  // a saved answer has no session behind it: the next message starts a new chat on the same policy
+  const noSession = !!(run && run.cached && !sid);
+  const canSend = !sending && !working && !pending.length && !asking && !readOnly && (chatMode ? !!sid || noSession : !!(picked || pickedPolicy));
+
+  /** Start a chat and go to it. If that claim or policy already has a chat running, go to that one. */
+  async function begin(start, busyKey = true) {
+    setSendError(null);
+    setSending(busyKey);
+    try {
+      const r = await start();
+      setDraft("");
+      navigate(`/chat/${r.run_id}`);
+    } catch (e) {
+      if (e.status === 409 && e.body && e.body.run) navigate(`/chat/${e.body.run.run_id}`);
+      else setSendError(e);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  /** The Audit / Estimate button on a claim: one click from the list or the brief, no message needed. */
+  const auditClaim = (r) => begin(() => api.startRun(r.case_id, isEstimate(r) ? estimateInstruction(r.case_id) : `Audit claim ${r.case_id}`), r.case_id);
 
   async function send(text, label) {
     const msg = String(text || "").replace(/\s+/g, " ").trim();
     setSendError(null);
     if (!chatMode) {
-      if (homeMode === "policies" ? !pickedPolicy : !picked) return;
+      if (!picked && !pickedPolicy) return;
       if (msg.length > MAX_MESSAGE) {
         setSendError(new Error(`Keep it under ${MAX_MESSAGE} characters`));
         return;
       }
-      setSending(true);
-      try {
-        const r = homeMode === "policies"
-          ? await api.startPolicyRun(pickedPolicy, msg || POLICY_PROMPTS[0].text)
-          : await api.startRun(picked, msg || `Audit claim ${picked}`);
-        setDraft("");
-        navigate(`/chat/${r.run_id}`);
-      } catch (e) {
-        if (e.status === 409 && e.body && e.body.run) navigate(`/chat/${e.body.run.run_id}`);
-        else setSendError(e);
-      } finally {
-        setSending(false);
-      }
+      await begin(() => (pickedPolicy ? api.startPolicyRun(pickedPolicy, msg || DEFAULT_POLICY_QUESTION) : api.startRun(picked, msg || `Audit claim ${picked}`)));
+      return;
+    }
+    if (noSession && msg) {
+      await begin(() => (policyId ? api.startPolicyRun(policyId, msg) : api.startRun(caseId, msg)));
       return;
     }
     // The run failed (all models stalled or errored): its session is dead, and a message sent there would reach the
@@ -272,6 +291,13 @@ export default function Assistant() {
     }
   }
 
+  /** "Ask again" on a saved answer: the same question, sent to the model this time. */
+  const askAgain = () => begin(() => api.startPolicyRun(policyId, run.instruction, { fresh: true }));
+
+  // ---- suggested questions: worked out from this chat's claim or policy, minus what was already asked here
+  const asked = [run && stripCaseContext(run.instruction), ...((view && view.turns) || []).map((t) => stripCaseContext(t.userText)), optimistic].filter(Boolean);
+  const chips = chatMode ? followUps({ policyId, policy: policyMeta, row, plain, res, pending, asking, asked }) : [];
+
   const pill = asking || (!view && run && run.state === "waiting_answer")
     ? RUN_PILL.waiting_answer
     : pending.length
@@ -306,8 +332,8 @@ export default function Assistant() {
                 </Link>
               ) : null}
             </div>
-          ) : chatMode && policyId ? (
-            <Link className="btn btn-outline btn-sm" style={{ height: 34, borderRadius: 9 }} to={`/policy/${policyId}`}>
+          ) : policyId ? (
+            <Link className="btn btn-outline btn-md" to={`/policy/${policyId}`}>
               Read the policy
             </Link>
           ) : null}
@@ -322,17 +348,39 @@ export default function Assistant() {
         ) : null}
 
         <div className="chat-scroll">
-          <div className={`chat-col${onCards ? " wide" : ""}`}>
-            {!chatMode ? (
-              homeMode === "policies" ? (
-                pickedPolicy ? (
-                  <PolicyGreeting policy={policyMeta} onPrompt={(q) => send(q)} canSend={canSend} />
-                ) : (
-                  <PolicyCards policies={policies} loading={policiesLoad.loading} error={policiesLoad.error} offline={launcherOk === false} onPick={setConfirming} onClaims={() => setHomeMode("claims")} />
-                )
-              ) : (
-                <Welcome rows={rows} picked={picked} setPicked={setPicked} offline={launcherOk === false} onPolicies={() => setHomeMode("policies")} />
-              )
+          <div className={`chat-col${onStart && tab === "policies" ? " wide" : ""}`}>
+            {onStart ? (
+              <StartPage
+                tab={tab}
+                setTab={setTab}
+                rows={rows}
+                rowsLoaded={rowsLoaded}
+                policies={policies}
+                policiesLoading={policiesLoad.loading}
+                policiesError={policiesLoad.error}
+                offline={launcherOk === false}
+                approvalFor={approvalFor}
+                busy={sending}
+                onAudit={auditClaim}
+                onPickClaim={setPicked}
+                onPickPolicy={setPickedPolicy}
+              />
+            ) : !chatMode && pickedPolicy ? (
+              <PolicyBrief policy={policyMeta} policyId={pickedPolicy} canSend={canSend} onBack={() => (setPickedPolicy(""), setTab("policies"))} onAsk={(q) => send(q)} />
+            ) : !chatMode ? (
+              <ClaimBrief
+                row={row}
+                caseId={picked}
+                plain={plain}
+                res={res}
+                loading={result.loading}
+                approval={approvalFor(picked)}
+                starting={!!sending}
+                canSend={canSend}
+                onBack={() => (setPicked(""), setTab("claims"))}
+                onAudit={() => auditClaim(row || { case_id: picked })}
+                onAsk={(q, label) => send(q, label)}
+              />
             ) : runError && runError.status === 404 && !sid ? (
               <div className="empty">
                 <b>This chat isn't on the launcher any more</b>
@@ -342,35 +390,24 @@ export default function Assistant() {
                 </Link>
               </div>
             ) : (
-              <Transcript run={run} view={view} viewError={viewError} res={res} plain={plain} resultLoading={result.loading} labels={labels.get()} optimistic={optimistic} onChoice={(n) => send(n.instruction, n.label)} canChoose={canSend} onRetry={retry} readOnly={readOnly} />
+              <Transcript run={run} view={view} viewError={viewError} res={res} plain={plain} resultLoading={result.loading} labels={labels.get()} optimistic={optimistic} onChoice={(n) => send(n.instruction, n.label)} canChoose={canSend} onRetry={retry} onFresh={askAgain} readOnly={readOnly} />
             )}
+            {onStart ? <ErrorNote error={sendError} prefix="Couldn't start the audit" /> : null}
           </div>
         </div>
 
-        {confirming ? (
-          <ConfirmChat
-            policy={confirming}
-            onNo={() => setConfirming(null)}
-            onYes={() => {
-              setPickedPolicy(confirming.id);
-              setConfirming(null);
-              setDraft("");
-              setSendError(null);
-            }}
-          />
-        ) : null}
-
-        <div className="composer-wrap" hidden={onCards}>
+        <div className="composer-wrap" hidden={onStart}>
           <div className="composer-col">
             {chatMode ? (
               <div className="chips">
-                {(policyId ? POLICY_FOLLOW_UPS : FOLLOW_UPS).map((q) => (
-                  <button key={q} className="chip-btn" disabled={!canSend} onClick={() => send(q)}>
+                {chips.map((q) => (
+                  <button key={q} className="chip-btn" disabled={!canSend} onClick={() => send(q)} title={q}>
                     {q}
                   </button>
                 ))}
-                <button className="chip-btn" onClick={() => navigate("/")}>
-                  {policyId ? "Ask about another policy" : "Check another claim"}
+                <button className="chip-btn quiet" onClick={() => navigate("/")}>
+                  <Icon name="plus" size={13} width={2.2} />
+                  {policyId ? "Another policy" : "Another claim"}
                 </button>
               </div>
             ) : null}
@@ -378,7 +415,7 @@ export default function Assistant() {
               className="composer"
               onSubmit={(e) => {
                 e.preventDefault();
-                send(draft);
+                if (canSend && draft.trim()) send(draft);
               }}
             >
               <label htmlFor="ask" className="sr">
@@ -391,53 +428,38 @@ export default function Assistant() {
                 value={draft}
                 maxLength={MAX_MESSAGE}
                 placeholder={
-                  chatMode
-                    ? asking
-                      ? "Answer the question above"
-                      : pending.length
-                        ? "Decide on the letter above first…"
-                        : policyId
-                          ? "Ask anything about your policy…"
-                          : "Ask anything about your claim…"
-                    : pickedPolicy
-                      ? "Ask about this policy, or pick a suggestion above…"
-                      : "Tell me what's wrong with this claim, or just press send…"
+                  asking
+                    ? "Answer the question above"
+                    : pending.length
+                      ? "Decide on the letter above first…"
+                      : policyId
+                        ? "Ask anything about this policy…"
+                        : chatMode
+                          ? "Ask anything about this claim…"
+                          : "Ask about this claim, or tell me what looks wrong…"
                 }
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
-                    if (canSend) send(draft);
+                    if (canSend && draft.trim()) send(draft);
                   }
                 }}
                 disabled={readOnly || asking}
               />
               <div className="composer-bar">
                 <div className="row" style={{ gap: 8 }}>
-                  {chatMode ? (
-                    policyId ? (
-                      <span className="claim-chip">Policy · {policyName}</span>
-                    ) : caseId ? (
-                      <span className="claim-chip" title={(row && row.claim_id) || caseId}>
-                        <span>Claim · {(row && row.claim_id) || caseId}</span>
+                  {policyId || caseId ? (
+                    <span className="claim-chip" title={policyId ? policyName : claimName}>
+                      <span>
+                        {policyId ? "Policy" : "Claim"} · {policyId ? policyName : claimName}
                       </span>
-                    ) : null
-                  ) : pickedPolicy ? (
-                    <span className="claim-chip">
-                      Policy · {policyName}
-                      <button type="button" aria-label="Back to policies" onClick={() => setPickedPolicy("")} style={{ border: 0, background: "transparent", cursor: "pointer", color: "var(--muted)", padding: 0 }}>
-                        ✕
-                      </button>
+                      {chatMode ? null : (
+                        <button type="button" className="chip-x" aria-label={policyId ? "Choose another policy" : "Choose another claim"} onClick={() => (policyId ? setPickedPolicy("") : setPicked(""))}>
+                          <Icon name="x" size={11} width={2.6} />
+                        </button>
+                      )}
                     </span>
-                  ) : rows.length ? (
-                    <Select
-                      variant="chip"
-                      label="Claim to check"
-                      prefix="Claim"
-                      value={picked}
-                      onChange={setPicked}
-                      options={rows.map((r) => ({ value: r.case_id, label: r.claim_id || r.case_id, sub: [claimSub(r), r.status_label || (r.audited ? "Audited" : "Not audited")].filter(Boolean).join(" · ") }))}
-                    />
                   ) : null}
                   {draft.length > MAX_MESSAGE * 0.66 ? (
                     <span className={`count-note${draft.length >= MAX_MESSAGE ? " over" : ""}`}>
@@ -445,7 +467,7 @@ export default function Assistant() {
                     </span>
                   ) : null}
                 </div>
-                <button type="submit" className="send-btn" aria-label="Send" disabled={!canSend || (chatMode && !draft.trim())}>
+                <button type="submit" className="send-btn" aria-label="Send" disabled={!canSend || !draft.trim()}>
                   {sending ? <span className="spin" /> : <Icon name="up" size={16} width={2.4} />}
                 </button>
               </div>
@@ -460,294 +482,13 @@ export default function Assistant() {
           </div>
         </div>
       </section>
-      {policyId ? <PolicyRail policy={policyMeta} policyId={policyId} /> : onCards ? <HowItWorks /> : <Tracker caseId={caseId} res={res} loading={result.loading && !!caseId} row={row} pending={pending} />}
+      {policyId ? <PolicyRail policy={policyMeta} policyId={policyId} /> : onStart ? <HowItWorks /> : <Tracker caseId={caseId} res={res} loading={result.loading && !!caseId} row={row} pending={pending} />}
     </>
   );
 }
 
-// ------------------------------------------------------------------ new chat
-function PolicyGreeting({ policy, onPrompt, canSend }) {
-  const name = policy ? policy.name.replace(/^Synthetic /, "") : "";
-  return (
-    <div className="bot fade-in" key={policy ? policy.id : "none"}>
-      <BotAvatar />
-      <div className="bot-body">
-        <p className="prose">
-          Hello, Policyholder 👋
-          <br />
-          Thank you for choosing <b>{name}</b>{policy && policy.insurer ? ` from ${policy.insurer}` : ""}. I have your policy wording ready 📘. What would you like to know about your cover today? I'll answer from the policy's own clauses and cite each one, so you can check every answer yourself ✅.
-        </p>
-        <div className="opts" aria-label="Suggested questions">
-          <span style={{ fontSize: 14, fontWeight: 600 }}>You may begin with one of these:</span>
-          {POLICY_PROMPTS.map((p) => (
-            <button key={p.text} type="button" className="opt" disabled={!canSend} onClick={() => onPrompt(p.text)}>
-              <span style={{ fontSize: 18, width: 22, textAlign: "center", flex: "none" }}>{p.emoji}</span>
-              <span className="grow t1" style={{ fontWeight: 500 }}>
-                {p.text}
-              </span>
-              <Icon name="up" size={14} width={2.2} style={{ transform: "rotate(90deg)", flex: "none", color: "var(--muted)" }} />
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PolicyRail({ policy, policyId }) {
-  return (
-    <aside className="rail" aria-label="Policy">
-      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-        <span className="lbl">This policy</span>
-        <span style={{ fontSize: 17, fontWeight: 650 }}>
-          {POLICY_EMOJI[policyId] || "📘"} {policy ? policy.name.replace(/^Synthetic /, "") : policyId}
-        </span>
-        <span style={{ fontSize: 13, color: "var(--muted)" }}>{(policy && policy.insurer) || policyId}</span>
-      </div>
-      <section>
-        <h2>What I can check</h2>
-        <span>🔎 Whether something is covered, any exclusion or waiting period</span>
-        <span>🛏️ Room and ICU rent limits, and which room to pick</span>
-        <span>💸 Co-pay, sub-limits and the documents you need</span>
-        <span>⚖️ Clauses you can question under IRDAI rules</span>
-        <span>📖 What an insurance term means</span>
-      </section>
-      <section>
-        <h2>Good to know</h2>
-        <span className="muted">Every answer comes from the policy's own clauses, with the clause number. This chat only reads your policy; nothing is sent anywhere.</span>
-        <Link to={`/policy/${policyId}`} style={{ fontWeight: 600 }}>
-          Read the full policy wording
-        </Link>
-      </section>
-    </aside>
-  );
-}
-
-const ACCENTS = ["#31877c", "#4f63c9", "#b7791f", "#9b4dca", "#c2553a", "#2f7fb5"];
-
-function ShieldMark({ size = 20 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z" />
-      <path d="M9 12l2 2 4-4" />
-    </svg>
-  );
-}
-
-function TickMark() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M5 12l5 5L20 7" />
-    </svg>
-  );
-}
-
-function PolicyStatus({ p }) {
-  if (p.to_question === undefined) return null;
-  return p.to_question ? (
-    <span className="pill pill-warn pcard-pill">{plural(p.to_question, "clause")} to question</span>
-  ) : (
-    <span className="pill pill-ok pcard-pill">No flagged clauses</span>
-  );
-}
-
-function PolicyFacts({ p }) {
-  if (!p.room && !p.copay) return null;
-  return (
-    <dl className="pcard-facts">
-      <div>
-        <dt>Room rent</dt>
-        <dd>{p.room}</dd>
-      </div>
-      <div>
-        <dt>Co-pay</dt>
-        <dd>{p.copay}</dd>
-      </div>
-      <div>
-        <dt>Sub-limits</dt>
-        <dd>{p.sub_limits ? p.sub_limits : "None"}</dd>
-      </div>
-    </dl>
-  );
-}
-
-function PolicyCards({ policies, loading, error, offline, onPick, onClaims }) {
-  return (
-    <div className="fade-in pc-page">
-      <header className="pc-hero">
-        <span className="lbl">Policy assistant</span>
-        <h2>Which policy would you like to talk about?</h2>
-        <p>Choose a policy to start a conversation. Every answer is drawn from the policy's own clauses, with the clause number, so you can check it yourself.</p>
-        <div className="pc-trust">
-          <span>
-            <TickMark /> Clause-cited answers
-          </span>
-          <span>
-            <TickMark /> Checked against IRDAI rules
-          </span>
-          <span>
-            <TickMark /> Read-only: nothing is sent
-          </span>
-        </div>
-      </header>
-      <div className="policy-grid" aria-label="Your policies">
-        {policies.length ? (
-          policies.map((p, i) => (
-            <button key={p.id} type="button" className="pcard" style={{ "--acc": ACCENTS[i % ACCENTS.length] }} onClick={() => onPick({ ...p, accent: ACCENTS[i % ACCENTS.length] })}>
-              <span className="pcard-top">
-                <span className="pcard-badge">
-                  <ShieldMark />
-                </span>
-                <PolicyStatus p={p} />
-              </span>
-              <span className="pcard-name">
-                <span className="t1">{p.name.replace(/^Synthetic /, "")}</span>
-                <span className="t2">{p.insurer || "Imported policy"}</span>
-              </span>
-              <PolicyFacts p={p} />
-              <span className="pcard-foot">
-                <span className="muted">{p.wording_pdf ? "Full wording available" : "Rule summary"}</span>
-                <span className="go">Start chat →</span>
-              </span>
-            </button>
-          ))
-        ) : loading ? (
-          <>
-            <Skeleton h={250} r={16} />
-            <Skeleton h={250} r={16} />
-            <Skeleton h={250} r={16} />
-          </>
-        ) : (
-          <p className="muted" style={{ fontSize: 13, margin: 0 }}>{offline
-            ? "Your policies will show here once the launcher is running."
-            : error
-              ? "Couldn't load the policies. Restart the launcher (python -m claimaudit.server) and refresh this page."
-              : "No policies found."}</p>
-        )}
-      </div>
-      <div className="pc-alt">
-        <span className="grow" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <span style={{ fontWeight: 600, fontSize: 14 }}>Already have a settled claim?</span>
-          <span className="muted" style={{ fontSize: 13 }}>Audit it line by line against your policy and see if the insurer paid too little.</span>
-        </span>
-        <button type="button" className="btn btn-outline btn-sm" onClick={onClaims}>
-          Audit a claim →
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function ConfirmChat({ policy, onYes, onNo }) {
-  const yes = useRef(null);
-  useEffect(() => {
-    if (yes.current) yes.current.focus();
-  }, []);
-  useEffect(() => {
-    const esc = (e) => e.key === "Escape" && onNo();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onNo]);
-  const name = policy.name.replace(/^Synthetic /, "");
-  return (
-    <div className="modal-backdrop" onClick={onNo}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-chat-title" style={{ "--acc": policy.accent || "var(--teal)" }} onClick={(e) => e.stopPropagation()}>
-        <div className="row" style={{ gap: 12 }}>
-          <span className="pcard-badge">
-            <ShieldMark />
-          </span>
-          <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <span className="lbl">Start a conversation</span>
-            <h2 id="confirm-chat-title">Chat about {name}?</h2>
-          </span>
-        </div>
-        <p className="muted">I'll answer your questions from this policy's own clauses (cover, limits, waiting periods, co-pay and more) and cite each one. This chat only reads the policy; nothing is sent anywhere.</p>
-        <PolicyFacts p={policy} />
-        <div className="row" style={{ gap: 10, justifyContent: "flex-end", marginTop: 4 }}>
-          <button type="button" className="btn btn-outline" onClick={onNo}>
-            Not now
-          </button>
-          <button type="button" className="btn btn-primary" ref={yes} onClick={onYes}>
-            Yes, start chat
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function HowItWorks() {
-  return (
-    <aside className="rail" aria-label="How it works">
-      <section>
-        <h2>How it works</h2>
-        <ol className="pc-steps">
-          <li>
-            <b>Choose a policy</b>
-            <span className="muted">Pick the policy you want to ask about.</span>
-          </li>
-          <li>
-            <b>Confirm</b>
-            <span className="muted">Start a chat about that policy.</span>
-          </li>
-          <li>
-            <b>Ask your question</b>
-            <span className="muted">Type it, or start with a suggestion.</span>
-          </li>
-        </ol>
-      </section>
-      <section>
-        <h2>Good to know</h2>
-        <span className="muted">Every answer cites the policy clause it comes from. Every ₹ figure comes from the rules engine, not the AI.</span>
-      </section>
-    </aside>
-  );
-}
-
-function Welcome({ rows, picked, setPicked, offline, onPolicies }) {
-  const list = rows.slice(0, 7);
-  return (
-    <div className="bot fade-in">
-      <BotAvatar />
-      <div className="bot-body">
-        <p className="prose">
-          Hi. I check health-insurance settlements line by line against your policy and IRDAI's rules, and tell you in plain words if the insurer paid too little. <b>Pick a claim</b>, then tell me what's wrong — or just press send.
-        </p>
-        <div className="opts" role="radiogroup" aria-label="Claim to check">
-          {list.length ? (
-            list.map((r) => (
-              <button key={r.case_id} type="button" className="opt" role="radio" aria-checked={picked === r.case_id} onClick={() => setPicked(r.case_id)}>
-                <span className="radio" />
-                <span className="grow" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                  <span className="t1">{r.claim_id || r.case_id}</span>
-                  <span className="t2">
-                    {r.case_id}
-                    {r.policy_name ? ` · ${r.policy_name}` : ""}
-                    {r.bill ? ` · ${billLabel(r.bill)}` : ""}
-                  </span>
-                </span>
-                <Pill tone={r.stage === "waiting_for_you" ? "warn" : r.audited ? "ok" : "neutral"}>{r.status_label || (r.audited ? "Audited" : "Not audited")}</Pill>
-              </button>
-            ))
-          ) : offline ? (
-            <p className="muted" style={{ fontSize: 13, margin: 0 }}>Your claims will show here once the launcher is running.</p>
-          ) : (
-            <>
-              <Skeleton h={56} r={12} />
-              <Skeleton h={56} r={12} />
-            </>
-          )}
-        </div>
-        <button type="button" className="btn btn-ghost" style={{ alignSelf: "flex-start", padding: 0, height: 28, fontSize: 14, color: "var(--teal-ink)" }} onClick={onPolicies}>
-          ← Back to policies
-        </button>
-      </div>
-    </div>
-  );
-}
-
 // ------------------------------------------------------------------ transcript
-function Transcript({ run, view, viewError, res, plain, resultLoading, labels, optimistic, onChoice, canChoose, onRetry, readOnly }) {
+function Transcript({ run, view, viewError, res, plain, resultLoading, labels, optimistic, onChoice, canChoose, onRetry, onFresh, readOnly }) {
   let turns;
   if (view && view.turns && view.turns.length) {
     turns = view.turns;
@@ -760,7 +501,8 @@ function Transcript({ run, view, viewError, res, plain, resultLoading, labels, o
             status: run.state === "done" ? "done" : run.state === "failed" ? "error" : run.state.startsWith("waiting") ? "paused" : "running",
             userText: stripCaseContext(run.instruction),
             steps: stepsFromRunEvents(run.events),
-            text: run.result_line || "",
+            text: run.answer || run.result_line || "", // a saved answer has no session: its text travels on the run
+
             error: run.error,
             startedAt: null,
             endedAt: null,
@@ -803,6 +545,7 @@ function Transcript({ run, view, viewError, res, plain, resultLoading, labels, o
           />
         );
       })}
+      {run && turns.length === 1 ? <RunMeta run={run} onFresh={onFresh} /> : null}
       {optimistic ? (
         <div className="bubble-wrap fade-in">
           <div className="bubble">{optimistic}</div>
@@ -818,6 +561,44 @@ function Transcript({ run, view, viewError, res, plain, resultLoading, labels, o
       ) : null}
     </>
   );
+}
+
+/**
+ * What the first answer cost, under it. For a saved answer: that no model was called, when it was first given, and a
+ * way to ask the model again. For a model answer: the tokens, and how many the provider served from its prompt cache.
+ */
+export function usageLine(run) {
+  const tin = Number(run.tokens_in) || 0;
+  if (!tin) return "";
+  const cached = Math.min(tin, Number(run.tokens_cached) || 0);
+  const share = Math.round((cached / tin) * 100);
+  const parts = [run.model_label, `${count(tin)} tokens in`];
+  if (cached) parts.push(`${share}% read from the provider's cache`);
+  parts.push(`${count(Number(run.tokens_out) || 0)} out`);
+  return parts.filter(Boolean).join(" · ");
+}
+
+function RunMeta({ run, onFresh }) {
+  if (run.cached) {
+    const saved = run.saved || {};
+    const tokens = (Number(saved.tokens_in) || 0) + (Number(saved.tokens_out) || 0);
+    return (
+      <div className="run-meta" role="note">
+        <Icon name="check" size={14} width={2.6} stroke="var(--teal)" />
+        <span className="grow">
+          Saved answer{run.model_label ? `, first given by ${run.model_label}` : ""}
+          {saved.at ? ` ${ago(saved.at)}` : ""}. The question and the policy files are unchanged, so no model was called
+          {tokens ? ` (about ${count(tokens)} tokens saved)` : ""}.
+        </span>
+        <button type="button" className="link-btn" onClick={onFresh}>
+          <Icon name="refresh" size={13} width={2.2} />
+          Ask again
+        </button>
+      </div>
+    );
+  }
+  const line = run.state === "done" ? usageLine(run) : "";
+  return line ? <div className="run-meta quiet">{line}</div> : null;
 }
 
 function TranscriptSkeleton() {
@@ -925,7 +706,7 @@ function TurnView({ turn, user, files, plain, plainLoading, res, last, run, onCh
             {showFull ? <RichText text={turn.text} /> : null}
           </div>
         ) : (
-          <RichText text={turn.text} />
+          <RichText text={dropEmptyResultLine(turn.text)} />
         )
       ) : null}
       {approvals.map((a, i) => {
