@@ -64,7 +64,8 @@ def manifest(model: str, connector: str, batch: bool = False, sub_agents: bool =
         model=T.FixedModel(type="fixed", name=model, params=dict(MODEL_PARAMS)),
         instructions=(ROOT / "agent" / ("batch_instructions.md" if batch else "instructions.md")).read_text(encoding="utf-8"),
         mcp_servers=[server],
-        config=T.RuntimeConfig(iteration_limit=80 if batch else ITERATION_LIMIT,
+        # memory off: a chat knows only its own session. Nothing learned in one chat can surface in another.
+        config=T.RuntimeConfig(iteration_limit=80 if batch else ITERATION_LIMIT, memory=T.MemoryConfig(enabled=False),
                                **({} if sub_agents or not batch else {"dynamic_sub_agents": T.DynamicSubAgentsConfig(enabled=False)})),
     )
 
@@ -78,7 +79,7 @@ def watcher_manifest(model: str, connector: str) -> T.AgentSpec:
         model=T.FixedModel(type="fixed", name=model, params=dict(MODEL_PARAMS)),
         instructions=(ROOT / "agent" / "escalation_instructions.md").read_text(encoding="utf-8"),
         mcp_servers=[server],
-        config=T.RuntimeConfig(iteration_limit=ITERATION_LIMIT),
+        config=T.RuntimeConfig(iteration_limit=ITERATION_LIMIT, memory=T.MemoryConfig(enabled=False)),
     )
 
 
