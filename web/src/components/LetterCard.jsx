@@ -6,7 +6,7 @@ import { LETTER_TOOLS, ONE_BY_ONE_NOTE, TRUST_MINUTES, VERIFY_KIND, kindLabel, r
 import { clockTime, count, inr } from "../lib/format.js";
 import { tf } from "../tf/index.js";
 import { Check, Icon } from "./Icons.jsx";
-import { MoneyText } from "./ui.jsx";
+import { AutoTextarea, MoneyText } from "./ui.jsx";
 
 const cache = new Map();
 
@@ -162,16 +162,14 @@ export default function LetterCard({ approval, policy, state = "pending", refere
           <span className="dot" style={{ background: "currentColor" }} />
           {head}
         </span>
-        <span style={{ fontSize: 12, color: "var(--muted)" }}>
-          {isLetter ? `To ${rc.to} · ${rc.role}` : kindLabel(approval)}
-        </span>
+        <span className="to">{isLetter ? `To ${rc.to} · ${rc.role}` : kindLabel(approval)}</span>
       </div>
       <div className="letter-body">
         {isLetter ? (
           <>
             <Paragraphs text={text} bad={bad} max={compact ? 3 : 0} />
             {compact && paras > 3 ? (
-              <Link to={`/approvals/${encodeURIComponent(approvalId(approval))}`} style={{ fontSize: 13, fontWeight: 600 }}>
+              <Link to={`/approvals/${encodeURIComponent(approvalId(approval))}`} className="link" style={{ alignSelf: "flex-start" }}>
                 Read the full letter
               </Link>
             ) : null}
@@ -213,7 +211,9 @@ export default function LetterCard({ approval, policy, state = "pending", refere
           {mode === "deny" ? (
             <div className="reason-box">
               <label className="field">
-                Why not? The agent will redraft (optional)
+                <span>
+                  Why not? The agent will redraft <span className="hint">(optional)</span>
+                </span>
                 <textarea className="textarea" rows={2} maxLength={MAX_REASON} value={denyText} onChange={(e) => setDenyText(e.target.value)} placeholder="e.g. mention I was in ICU for one night" autoFocus />
               </label>
               <div className="row" style={{ gap: 8, justifyContent: "flex-end" }}>
@@ -238,7 +238,7 @@ export default function LetterCard({ approval, policy, state = "pending", refere
               {editReason(edited).startsWith("Use exactly") ? null : (
                 <label className="field">
                   Long edits can't be passed on word for word, so the agent will redraft. Say what should change:
-                  <input className="input" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. add that I was in the ICU for one night" />
+                  <AutoTextarea maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. add that I was in the ICU for one night" />
                 </label>
               )}
               <div className="row" style={{ gap: 8, justifyContent: "flex-end" }}>
@@ -334,24 +334,26 @@ function BillPreview({ caseId, reviewId }) {
       {reviewId && bill.review_id !== reviewId ? (
         <span role="alert" style={{ color: "var(--cut)" }}>The bill changed after the agent read it. Don't approve; ask it to read the bill again.</span>
       ) : null}
-      <div style={{ maxHeight: 260, overflow: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+      <div className="bill-preview">
+        <table className="t tight">
           <thead>
             <tr>
               {["Row", "Item", "Date", "Qty", "Rate", "Amount"].map((h, i) => (
-                <th key={h} style={{ textAlign: i > 2 ? "right" : "left", padding: "4px 6px", position: "sticky", top: 0, background: "var(--surface)" }}>{h}</th>
+                <th key={h} scope="col" className={i > 2 ? "r" : undefined}>
+                  {h}
+                </th>
               ))}
             </tr>
           </thead>
           <tbody>
             {bill.rows.map((r) => (
               <tr key={r.row}>
-                <td style={{ padding: "3px 6px" }}>{r.row}</td>
-                <td style={{ padding: "3px 6px" }}>{r.description}</td>
-                <td style={{ padding: "3px 6px", whiteSpace: "nowrap" }}>{r.date}</td>
-                <td style={{ padding: "3px 6px", textAlign: "right" }}>{r.qty}</td>
-                <td style={{ padding: "3px 6px", textAlign: "right" }}>{inr(r.rate)}</td>
-                <td style={{ padding: "3px 6px", textAlign: "right" }}>{inr(r.amount)}</td>
+                <td className="money dim">{r.row}</td>
+                <td className="break">{r.description}</td>
+                <td className="money" style={{ whiteSpace: "nowrap" }}>{r.date}</td>
+                <td className="money r">{r.qty}</td>
+                <td className="money r">{inr(r.rate)}</td>
+                <td className="money r">{inr(r.amount)}</td>
               </tr>
             ))}
           </tbody>
