@@ -70,26 +70,26 @@ export default function Claim() {
     <div className="page">
       <StatusBanners />
       <header className="topbar">
-        <div className="topbar-in narrow" style={{ maxWidth: 1280 }}>
+        <div className="topbar-in narrow">
           <nav aria-label="Breadcrumb" className="crumbs">
             <Link to="/claims">Claims</Link>
             <span aria-hidden="true">/</span>
-            <b>{name}</b>
+            <b title={name}>{name}</b>
           </nav>
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <div className="topbar-actions">
             {plain && plain.policy ? (
-              <Link to={`/policy/${plain.policy.id}?case=${caseId}`} className="btn btn-outline btn-sm" style={{ height: 36 }}>
+              <Link to={`/policy/${plain.policy.id}?case=${caseId}`} className="btn btn-outline btn-md">
                 <Icon name="shield" size={15} />
                 View policy
               </Link>
             ) : null}
             {pending.length ? (
-              <Link to={`/approvals/${encodeURIComponent(pending[0].id)}`} className="btn btn-primary btn-sm" style={{ height: 36, padding: "0 14px" }}>
+              <Link to={`/approvals/${encodeURIComponent(pending[0].id)}`} className="btn btn-primary btn-md">
                 Review {pending[0].kind_label.toLowerCase()}
               </Link>
             ) : grievanceNext && !(data.actions || []).some((x) => x.kind === "insurer") ? (
-              <button className="btn btn-primary btn-sm" style={{ height: 36, padding: "0 14px" }} disabled={starting} onClick={() => startAudit(grievanceNext.instruction)}>
-                Draft grievance
+              <button className="btn btn-primary btn-md" disabled={starting} onClick={() => startAudit(grievanceNext.instruction)}>
+                {starting ? "Starting…" : "Draft grievance"}
               </button>
             ) : null}
           </div>
@@ -112,10 +112,10 @@ export default function Claim() {
               <span>{caseId}</span>
             </div>
             <h1>Not audited yet</h1>
-            <p className="muted" style={{ fontSize: 16 }}>
+            <p className="hero-lead">
               Ask the assistant to audit it. It reads the bill and the insurer's letter, and the rules engine works out every rupee.
             </p>
-            <div className="row" style={{ gap: 8 }}>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <button className="btn btn-primary" onClick={() => startAudit()} disabled={starting}>
                 {starting ? "Starting…" : "Audit this claim"}
               </button>
@@ -148,8 +148,8 @@ function ClaimBody({ caseId, data, audit, plain, row, pending, tab, setTab }) {
   return (
     <>
       <section className="hero">
-        <div className="row" style={{ justifyContent: "space-between", gap: 20, flexWrap: "wrap", alignItems: "flex-start" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 720 }}>
+        <div className="row" style={{ justifyContent: "space-between", gap: "12px 20px", flexWrap: "wrap", alignItems: "flex-start" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 760, minWidth: 0, flex: "1 1 420px" }}>
             <div className="metas">
               <span>{plain && plain.policy ? `${plain.policy.name} · ${plain.policy.insurer}` : audit.policy}</span>
               {plain && plain.facts && plain.facts.days ? (
@@ -166,7 +166,7 @@ function ClaimBody({ caseId, data, audit, plain, row, pending, tab, setTab }) {
               ) : null}
             </div>
             <h1>{plain ? <MoneyText text={plain.headline} /> : audit.status === "ok" ? "Audit finished" : "The audit stopped"}</h1>
-            {plain ? <p style={{ fontSize: 16, lineHeight: 1.55, color: "var(--muted)" }}>{plain.summary}</p> : null}
+            {plain ? <p className="hero-lead">{plain.summary}</p> : null}
           </div>
           {statusLabel ? (
             <Pill tone={pending.length ? "warn" : toneFromStatusLabel(statusLabel)} size="lg" dot={pending.length ? "var(--warn-dot)" : undefined}>
@@ -238,8 +238,9 @@ function ClaimBody({ caseId, data, audit, plain, row, pending, tab, setTab }) {
               {n ? <span className="n">{n}</span> : null}
             </button>
           ))}
-        <Link to="/escalations" role="tab" aria-selected="false" className="row" style={{ height: 42, padding: "0 14px", color: "var(--muted)", fontSize: 14, fontWeight: 500 }}>
+        <Link to="/escalations">
           Escalation
+          <Icon name="ext" size={13} width={2} />
         </Link>
       </div>
 
@@ -275,9 +276,11 @@ function WhereItWent({ money, cuts }) {
   const pct = (a) => `${Math.max(0, Math.min(100, (Number(a) / billed) * 100))}%`;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <div className="row" style={{ justifyContent: "space-between", fontSize: 12, color: "var(--muted)" }}>
-        <span>Where the {inr(money.billed)} went</span>
-        <span className="mono">₹0 → {inr(money.billed)}</span>
+      <div className="row" style={{ justifyContent: "space-between", gap: 12, fontSize: 12.5, lineHeight: "18px", color: "var(--muted)" }}>
+        <span>
+          Where the <span className="money">{inr(money.billed)}</span> went
+        </span>
+        <span className="money" style={{ flex: "none" }}>₹0 → {inr(money.billed)}</span>
       </div>
       <div className="bar" role="img" aria-label={segs.map((s) => `${s.label} ${inr(s.amount)}`).join("; ")}>
         {segs.map((s, i) => (
@@ -288,7 +291,7 @@ function WhereItWent({ money, cuts }) {
         {segs.map((s, i) => (
           <span key={i}>
             <i style={{ background: s.color }} />
-            {s.label} <span className="mono">{inr(s.amount)}</span>
+            {s.label} <span className="money">{inr(s.amount)}</span>
           </span>
         ))}
       </div>
@@ -330,7 +333,7 @@ function CutCard({ c, audit, plain, caseId }) {
                   <div className="track">
                     <div style={{ width: `${l.billed ? Math.max(0, Math.min(100, (l.admissible / l.billed) * 100)) : 0}%` }} />
                   </div>
-                  <span className="mono" style={{ color: "var(--cut)" }}>
+                  <span className="money" style={{ color: "var(--cut)" }}>
                     {inr(-l.deduction)}
                   </span>
                 </div>
@@ -361,13 +364,13 @@ function CutCard({ c, audit, plain, caseId }) {
       ) : null}
       {bad && c.clause ? (
         <div className="quote">
-          <div className="row" style={{ justifyContent: "space-between", gap: 12, flexWrap: "wrap", fontSize: 12, color: "var(--muted)" }}>
-            <span style={{ fontWeight: 600, letterSpacing: ".04em", textTransform: "uppercase" }}>
+          <div className="row" style={{ justifyContent: "space-between", gap: "4px 12px", flexWrap: "wrap" }}>
+            <span className="quote-k">
               From your policy{policyName ? ` · ${policyName}` : ""}
               {sec ? ` §${sec}` : ""}
             </span>
             {policyId ? (
-              <Link to={`/policy/${policyId}?case=${caseId}${sec ? `#c-${sec}` : ""}`} className="row" style={{ fontWeight: 600, gap: 4 }}>
+              <Link to={`/policy/${policyId}?case=${caseId}${sec ? `#c-${sec}` : ""}`} className="link row" style={{ gap: 4 }}>
                 Open in policy
                 <Icon name="ext" size={13} width={2.2} />
               </Link>
@@ -381,7 +384,7 @@ function CutCard({ c, audit, plain, caseId }) {
           {[c.rows && c.rows.length ? `Bill row${c.rows.length > 1 ? "s" : ""} ${c.rows.join(", ")}` : null, single && single.reason_code ? `Settlement letter row ${single.bill_row} · reason "${single.reason_code}"` : null, sec ? `${policyName} §${sec}` : null, c.rule ? `Rule ${c.rule}` : null].filter(Boolean).join(" · ")}
         </span>
         {!bad && sec && policyId ? (
-          <Link to={`/policy/${policyId}?case=${caseId}#c-${sec}`} style={{ fontWeight: 600, fontFamily: "var(--font)" }}>
+          <Link to={`/policy/${policyId}?case=${caseId}#c-${sec}`} className="link" style={{ fontFamily: "var(--font)" }}>
             View clause §{sec}
           </Link>
         ) : null}
@@ -438,14 +441,14 @@ function SideNext({ caseId, plain, data, row, pending }) {
                   </>
                 ) : Number(owed) > 0 ? (
                   <>
-                    Asks {plain.policy ? plain.policy.insurer.replace(/ Insurance Co\.?$/, "") : "the insurer"} for <span className="mono">{inr(owed)}</span>
+                    Asks {plain.policy ? plain.policy.insurer.replace(/ Insurance Co\.?$/, "") : "the insurer"} for <span className="money">{inr(owed)}</span>
                   </>
                 ) : (
                   "Only if the audit finds an underpayment"
                 )}
               </span>
               {pending.length ? (
-                <Link to={`/approvals/${encodeURIComponent(pending[0].id)}`} className="btn btn-primary btn-sm" style={{ alignSelf: "flex-start", height: 34, borderRadius: 8 }}>
+                <Link to={`/approvals/${encodeURIComponent(pending[0].id)}`} className="btn btn-primary btn-sm" style={{ alignSelf: "flex-start", marginTop: 2 }}>
                   Read &amp; approve
                 </Link>
               ) : null}
@@ -473,20 +476,21 @@ function SideNext({ caseId, plain, data, row, pending }) {
         <h2>Documents</h2>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {files.map((f) => (
-            <div key={f} className="doclink">
-              <span className="row" style={{ gap: 10 }}>
+            <div key={f} className="doclink" title={f}>
+              <span className="row">
                 <span className={`filebadge${/\.pdf$/i.test(f) ? " pdf" : ""}`}>{f.split(".").pop().toUpperCase()}</span>
-                {/settlement/i.test(f) ? "Settlement letter" : /bill/i.test(f) ? "Hospital bill" : f}
+                <span className="break">{/settlement/i.test(f) ? "Settlement letter" : /bill/i.test(f) ? "Hospital bill" : f}</span>
               </span>
-              <span style={{ fontSize: 12, color: "var(--muted)" }}>{/bill/i.test(f) && plain.facts.rows ? plural(plain.facts.rows, "row") : f}</span>
+              <span className="meta">{/bill/i.test(f) && plain.facts.rows ? plural(plain.facts.rows, "row") : f}</span>
             </div>
           ))}
           {plain && plain.policy ? (
-            <Link to={`/policy/${plain.policy.id}?case=${caseId}`} className="doclink">
-              <span className="row" style={{ gap: 10 }}>
-                <span className="filebadge pdf">PDF</span>Policy wording · {plain.policy.name.replace(/^Synthetic /, "")}
+            <Link to={`/policy/${plain.policy.id}?case=${caseId}`} className="doclink" title={`Policy wording · ${plain.policy.name}`}>
+              <span className="row">
+                <span className="filebadge pdf">PDF</span>
+                <span className="break">Policy wording · {plain.policy.name.replace(/^Synthetic /, "")}</span>
               </span>
-              <span style={{ fontSize: 12, fontWeight: 600, color: "var(--teal-ink)" }}>View</span>
+              <span className="meta go">View</span>
             </Link>
           ) : null}
         </div>
@@ -514,9 +518,9 @@ function LineTable({ audit }) {
   const v = (k) => (S[k] ? S[k].value : undefined);
   return (
     <section className="card card-16" style={{ overflow: "hidden" }}>
-      <div className="card-head" style={{ padding: "16px 20px" }}>
+      <div className="card-head">
         <h2>Line by line — your bill{settle ? " vs the insurer's letter" : ""}</h2>
-        <span style={{ fontSize: 13, color: "var(--muted)" }}>Hover any amount to see how it was computed</span>
+        <span className="h-sub">Hover any amount to see how it was computed</span>
       </div>
       <div style={{ overflowX: "auto" }}>
         <table className="t tight" style={{ minWidth: 900 }}>
@@ -537,7 +541,7 @@ function LineTable({ audit }) {
               const under = s && s.verdict === "under_deducted";
               return (
                 <tr key={l.row} className={over ? "bad" : ""}>
-                  <td className="mono dim">{l.row}</td>
+                  <td className="money dim">{l.row}</td>
                   <td style={over ? { fontWeight: 600 } : undefined}>
                     {l.description}
                     <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 400 }}>{String(l.category || "").replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase())}</div>
@@ -550,16 +554,18 @@ function LineTable({ audit }) {
                     {s ? inr(s.insurer_paid) : "—"}
                   </td>
                   <td>
-                    {over ? (
-                      <Pill tone="cut">Cut too much by {inr(s.over_deducted)}</Pill>
-                    ) : under ? (
-                      <Pill tone="neutral">Insurer cut less</Pill>
-                    ) : Number(l.deduction) > 0 ? (
-                      <Pill tone="ok">{s ? "Agreed" : "Cut per policy"}</Pill>
-                    ) : (
-                      <Pill tone="ok">Paid in full</Pill>
-                    )}{" "}
-                    <span style={{ fontSize: 13, color: "var(--muted)" }}>{Number(l.deduction) > 0 || over ? shortReason(l, s) : ""}</span>
+                    <div className="row" style={{ gap: "4px 8px", flexWrap: "wrap" }}>
+                      {over ? (
+                        <Pill tone="cut">Cut too much by {inr(s.over_deducted)}</Pill>
+                      ) : under ? (
+                        <Pill tone="neutral">Insurer cut less</Pill>
+                      ) : Number(l.deduction) > 0 ? (
+                        <Pill tone="ok">{s ? "Agreed" : "Cut per policy"}</Pill>
+                      ) : (
+                        <Pill tone="ok">Paid in full</Pill>
+                      )}
+                      {Number(l.deduction) > 0 || over ? <span style={{ fontSize: 13, color: "var(--muted)" }}>{shortReason(l, s)}</span> : null}
+                    </div>
                   </td>
                 </tr>
               );
@@ -586,10 +592,10 @@ function LineTable({ audit }) {
 function InsurerLetter({ settle }) {
   return (
     <section className="card card-16" style={{ overflow: "hidden" }}>
-      <div className="card-head" style={{ padding: "16px 20px" }}>
+      <div className="card-head">
         <h2>What the insurer's letter says</h2>
-        <span className="muted" style={{ fontSize: 13 }}>
-          Decision: {String(settle.decision || "").replace(/_/g, " ")} · paid <span className="mono">{inr(settle.total_paid)}</span>
+        <span className="h-sub">
+          Decision: {String(settle.decision || "").replace(/_/g, " ")} · paid <span className="money">{inr(settle.total_paid)}</span>
         </span>
       </div>
       <div style={{ overflowX: "auto" }}>
@@ -606,7 +612,7 @@ function InsurerLetter({ settle }) {
           <tbody>
             {(settle.lines || []).map((l) => (
               <tr key={l.bill_row} className={l.verdict === "over_deducted" ? "bad" : ""}>
-                <td className="mono dim">{l.bill_row}</td>
+                <td className="money dim">{l.bill_row}</td>
                 <td>{l.description}</td>
                 <td className="num">{inr(l.insurer_deducted)}</td>
                 <td className="mono" style={{ fontSize: 12 }}>
@@ -617,7 +623,7 @@ function InsurerLetter({ settle }) {
             ))}
             {(settle.claim_level || []).map((l, i) => (
               <tr key={`c${i}`}>
-                <td className="mono dim">—</td>
+                <td className="money dim">—</td>
                 <td>{l.description}</td>
                 <td className="num">{inr(l.insurer_deducted)}</td>
                 <td className="mono" style={{ fontSize: 12 }}>
@@ -668,12 +674,12 @@ function Activity({ actions }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {actions.map((a, i) => (
         <article key={i} className="card card-16" style={{ overflow: "hidden" }}>
-          <div className="card-head" style={{ padding: "14px 20px" }}>
+          <div className="card-head">
             <span className="row" style={{ gap: 10 }}>
               <h2>{ACTION[a.kind] || a.kind}</h2>
               <Pill tone="ok">Sent</Pill>
             </span>
-            <span className="muted" style={{ fontSize: 13 }}>
+            <span className="h-sub break">
               <span className="mono">{a.reference}</span> · {shortDate(a.at)}
             </span>
           </div>
