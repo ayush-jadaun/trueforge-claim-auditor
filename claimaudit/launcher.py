@@ -6,7 +6,7 @@ pass a human's Approve / Don't send from the page to TrueForge as a user.tool_ap
 
 Fallback rules (RUBRIC-independent, see README "Models and fallback"):
 - a failed turn's error text: 401/403/404 -> switch now; 429 -> wait 3 s, retry once on the same model, then switch;
-  5xx, "Cannot connect", anything else -> switch now (TrueForge already retried);
+  switch on other failures. On the last model retry one initial provider connection timeout before any output.
 - watchdog: no event for WATCHDOG_SECONDS while not waiting for a human -> cancel the turn and switch (before the
   model's first output FIRST_RESPONSE_SECONDS=60; on the last model in the chain LAST_MODEL_SECONDS=180);
 - a switch always starts a FRESH session on the next model with the same instruction (never continues a half answer);
@@ -69,6 +69,17 @@ def classify(error: str) -> str:
     return "retry" if code == 429 else "switch"
 
 
+def initial_connect_timeout(error: str, started: bool, tokens: int) -> bool:
+    """Only replay a failed provider connection before the model or tools did any work."""
+    return (not started and not tokens
+            and "cannot connect to api" in error.lower() and "connect timeout" in error.lower())
+
+
+def starts_work(event_type: str) -> bool:
+    # TrueForge initializes the connector even when the provider never connects.
+    return event_type != "mcp.initialize" and event_type.startswith(OUTPUT_PREFIXES)
+
+
 def short_model(name: str) -> str:
     n = name.split("/")[-1]
     return {"deepseek-v4-1-flash-2": "DeepSeek V4.1 Flash", "claude-sonnet-5-5": "Claude Sonnet", "claude-haiku-5-5": "Claude Haiku"}.get(n, n)
@@ -126,6 +137,7 @@ class Attempt:
         self.q: queue.Queue = queue.Queue()
         self.sid = self.turn_id = self.last_id = None
         self.tokens = [0, 0]
+        self.started = False
         self.deltas: dict = {}
 
     def _reader(self):
@@ -162,9 +174,9 @@ class Attempt:
         self._title()
         self.update(session_id=self.sid, step="session started")
         threading.Thread(target=self._reader, daemon=True).start()
-        waiting, error, started = False, "", False
+        waiting, error = False, ""
         while True:
-            limit = 3600 if waiting else self.watchdog if started else self.first_wait
+            limit = 3600 if waiting else self.watchdog if self.started else self.first_wait
             try:
                 kind, x = self.q.get(timeout=limit)
             except queue.Empty:
@@ -175,7 +187,7 @@ class Attempt:
             if kind == "end":
                 return ("done", "") if x == "done" else ("error", error or f"turn ended with status {x}")
             ev = x
-            started = started or str(ev.type).startswith(OUTPUT_PREFIXES)
+            self.started = self.started or starts_work(str(ev.type))
             if ev.type == "tool.approval_required":
                 waiting = "approval"
                 self.update(state="waiting_approval", step="waiting for your approval in TrueForge")
@@ -243,12 +255,17 @@ def run_with_fallback(run: dict, tf, chain: list[str], spec_for, sleep=time.slee
             attempt_no = len(run["attempts"]) + 1
             update(state="running", model=model, model_label=short_model(model), slot=slot, attempt=attempt_no,
                    step=f"starting Model {slot} ({short_model(model)})")
-            meta = {"case_id": run["case_id"], "model": model, "attempt": str(attempt_no), "run_id": run["run_id"], "launcher": "claim-auditor"}
-            title = session_title(run["case_id"], model, attempt_no)
+            pid = run.get("policy_id") or ""
+            meta = {"model": model, "attempt": str(attempt_no), "run_id": run["run_id"], "launcher": "claim-auditor"}
+            if run["case_id"]:
+                meta["case_id"] = run["case_id"]
+            if pid:
+                meta["policy_id"] = pid
+            title = session_title(run["case_id"], model, attempt_no) if run["case_id"] else policy_session_title(pid, model, attempt_no)
             last = slot == chain[-1][0]  # no model to switch to: give it far longer before calling it stalled
             wd = max(watchdog_seconds(), last_model_seconds()) if last else watchdog_seconds()
-            a = Attempt(tf, spec_for(model), with_case_context(run["case_id"], run["instruction"]), meta, title, update, wd,
-                        first_response_seconds())
+            text = with_case_context(run["case_id"], run["instruction"]) if run["case_id"] else with_policy_context(pid, run["instruction"])
+            a = Attempt(tf, spec_for(model), text, meta, title, update, wd, first_response_seconds())
             t0 = time.time()
             try:
                 outcome, detail = a.run()
@@ -263,9 +280,12 @@ def run_with_fallback(run: dict, tf, chain: list[str], spec_for, sleep=time.slee
             if outcome == "done":
                 update(state="done", step="finished", session_id=a.sid, result_line=_final_line(tf, a.sid))
                 return
-            if outcome == "error" and classify(detail) == "retry" and not retried:
+            rate_limited = classify(detail) == "retry"
+            early_timeout = last and initial_connect_timeout(detail, a.started, sum(a.tokens))
+            if outcome == "error" and not retried and (rate_limited or early_timeout):
                 retried = True
-                update(notice=f"Model {slot} rate-limited (429): retrying once in 3 s", step="rate-limited, retrying once")
+                reason = "rate-limited (429)" if rate_limited else "connection timed out before output"
+                update(notice=f"Model {slot} {reason}. Retrying once in 3 s", step=f"{reason}, retrying once")
                 run["notices"].append(run["notice"])
                 sleep(3)
                 continue
@@ -292,6 +312,32 @@ def with_case_context(case_id: str, instruction: str) -> str:
     if not case_id or case_id.lower() in instruction.lower():
         return instruction
     return f"{instruction}\n\n{CASE_CONTEXT.format(case_id=case_id)}"
+
+
+POLICY_CONTEXT = ("[Selected policy in the app: {policy_id} ({name}). A policyholder is asking about this policy, not about a "
+                  "claim: never ask for a case id, call no claim tool and take no action. Choose the tool by the question: "
+                  "what a term means or how a rule works -> explain(topic, policy_id=\"{policy_id}\"); whether something is "
+                  "covered, a waiting period, an exclusion or any clause -> search_policy(\"{policy_id}\", keywords); room or "
+                  "ICU rent limits, which room to pick -> room_limits(policy_id=\"{policy_id}\", sum_insured if the person gave "
+                  "one, else ask for it when the limit is a % of sum insured); a summary of limits, co-pay, sub-limits or "
+                  "documents needed -> get_policy(\"{policy_id}\"); clauses that are unfair or against the rules -> "
+                  "scan_policy(\"{policy_id}\"). Answer in plain words only from the tool result, cite clause numbers, and "
+                  "state no rupee figure the tool did not return.]")
+
+
+def policy_session_title(policy_id: str, model: str, attempt: int) -> str:
+    for t in (f"Policy {policy_id} · {short_model(model)} · try {attempt}", f"Policy {policy_id} · try {attempt}"):
+        if len(t) <= TITLE_MAX:
+            return t
+    return t[:TITLE_MAX]
+
+
+def with_policy_context(policy_id: str, instruction: str) -> str:
+    """What the model receives for a policy question: the person's words, then the selected policy and which tool fits
+    which kind of question. policy_id is validated against the loaded rule packs before any run starts."""
+    from claimaudit import plain
+    meta = plain._policy(policy_id) or {"name": policy_id}
+    return f"{instruction}\n\n{POLICY_CONTEXT.format(policy_id=policy_id, name=meta['name'])}"
 
 
 AUDIT_UNKNOWN = re.compile(r"^\s*(?:please\s+)?(?:audit|check)\s+(?:claim|case)\s+([A-Za-z0-9]+[-_][A-Za-z0-9_-]*[A-Za-z0-9])", re.I)
@@ -331,9 +377,9 @@ def resolve_case(selected: str, instruction: str, names: dict[str, set[str]]) ->
     return selected, ""
 
 
-def new_run(case_id: str, instruction: str) -> dict:
+def new_run(case_id: str, instruction: str, policy_id: str = "") -> dict:
     rid = uuid.uuid4().hex[:10]
-    run = {"run_id": rid, "case_id": case_id, "instruction": instruction, "state": "queued", "step": "queued",
+    run = {"run_id": rid, "case_id": case_id, "policy_id": policy_id, "instruction": instruction, "state": "queued", "step": "queued",
            "started": time.time(), "elapsed": 0.0, "events": [], "notices": [], "attempts": [], "model": None, "slot": None,
            "attempt": 0, "session_id": None, "tokens_in": 0, "tokens_out": 0, "result_line": "", "error": ""}
     with LOCK:
@@ -385,11 +431,11 @@ def agent_chooser(tf, connector: str, build):
     return spec_for
 
 
-def start_run(case_id: str, instruction: str) -> dict:
+def start_run(case_id: str, instruction: str, policy_id: str = "") -> dict:
     _env()
     from scripts.setup_agent import manifest
     from trueforge_sdk import TrueForge
-    run = new_run(case_id, instruction)
+    run = new_run(case_id, instruction, policy_id)
     tf = TrueForge(base_url=os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790"), token=os.getenv("TRUEFORGE_TOKEN") or None, timeout=120)
     connector = os.getenv("MCP_CONNECTOR_NAME", "claim-auditor-tools")
     threading.Thread(target=run_with_fallback, args=(run, tf, model_chain(), agent_chooser(tf, connector, manifest)), daemon=True).start()
@@ -533,9 +579,23 @@ class Handler(BaseHTTPRequestHandler):
             old = RUNS.get(m.group(1))
             if not old:
                 return self._send(404, {"error": "unknown run"})
-            return self._send(200, _public(start_run(old["case_id"], old["instruction"])))
+            return self._send(200, _public(start_run(old["case_id"], old["instruction"], old.get("policy_id") or "")))
         if p != "/api/runs":
             return self._send(404, {"error": "not found"})
+        pid = str(body.get("policy_id") or "")
+        if pid and not body.get("case_id"):
+            from claimaudit.policy import load_policy
+            if not webapi.POLICY.fullmatch(pid) or not load_policy(pid):
+                return self._send(400, {"error": f"unknown policy '{pid}'"})
+            instruction = " ".join(str(body.get("instruction") or "Give me a short overview of this policy").split())
+            if not instruction or len(instruction) > MAX_INSTRUCTION:
+                return self._send(400, {"error": f"instruction must be 1-{MAX_INSTRUCTION} characters"})
+            with LOCK:
+                busy = [r for r in RUNS.values() if not r["case_id"] and r.get("policy_id") == pid
+                        and r["state"] in ("queued", "running", "waiting_approval", "waiting_answer")]
+            if busy:
+                return self._send(409, {"error": "a question about this policy is already running", "run": _public(busy[0])})
+            return self._send(200, _public(start_run("", instruction, pid)))
         cid = str(body.get("case_id") or "")
         if not server._case_dir(cid):
             return self._send(400, {"error": f"unknown case '{cid}' (put the folder in cases/)"})

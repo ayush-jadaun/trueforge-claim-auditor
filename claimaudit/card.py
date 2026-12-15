@@ -48,6 +48,9 @@ def _verdict(res):
         return "error", "Needs human review", "Input problems found — no amount computed. Fix or confirm the items below."
     s = res["summary"]
     sf, pay, paid = s["shortfall"]["value"], s["payable"]["value"], s["insurer_paid"]["value"]
+    if s.get("difference_to_question", {}).get("value", 0) > 0:
+        return ("warning", "Illustrative comparison subject to review",
+                f"As written {inr(s['payable_as_written']['value'])}. Comparison {inr(pay)}. Insurer paid {inr(paid)}.")
     detail = f"Policy allows {inr(pay)}; insurer paid {inr(paid)}."
     if any(f["flag"] == "WAITING_PERIOD" for f in res["flags"]):
         return "info", "Claim falls in a waiting period", detail
@@ -96,7 +99,7 @@ def render_card(res: dict) -> str:
     top.append("kpis")
     p["kpis"] = "Stack([k1, k2, k3, k4], \"row\", \"m\", \"stretch\", \"start\", true)"
     p["k1"] = _kpi("Billed", inr(s["billed"]["value"]))
-    p["k2"] = _kpi("Payable per policy", inr(s["payable"]["value"]))
+    p["k2"] = _kpi("Illustrative comparison" if "payable_as_written" in s else "Payable per policy", inr(s["payable"]["value"]))
     p["k3"] = _kpi("Insurer paid", inr(s["insurer_paid"]["value"]))
     p["k4"] = _kpi("Shortfall", inr(s["shortfall"]["value"]))
 
@@ -136,7 +139,7 @@ def render_card(res: dict) -> str:
             f"Col(\"Bill row\", {arr(q(l['bill_row'] or 'claim') for l in lines)})",
             f"Col(\"Item\", {arr(q(l['description']) for l in lines)})",
             f"Col(\"Insurer deducted\", {arr(q(inr(l['insurer'])) for l in lines)})",
-            f"Col(\"Policy allows\", {arr(q('—' if l['ours'] is None else inr(l['ours'])) for l in lines)})",
+            f"Col(\"Audit allows\", {arr(q('—' if l['ours'] is None else inr(l['ours'])) for l in lines)})",
             f"Col(\"Verdict\", {arr(tag(vtext(l), colour.get(l['verdict'], 'neutral')) for l in lines)})",
             f"Col(\"Insurer's reason\", {arr(q(l['insurer_reason'][:60]) for l in lines)})",
             f"Col(\"Our basis\", {arr(q(l['our_reason'][:90]) for l in lines)})"]) + "])")
@@ -147,10 +150,12 @@ def render_card(res: dict) -> str:
         parts = "[stsum, stcuts, sttbl]" if st.get("claim_level") else "[stsum, sttbl]"
         p["t2"] = f'TabItem("letter", "Insurer letter", {parts})'
         if st["decision"] == "rejected":
-            p["stsum"] = f"TextContent({q('Insurer rejected the claim (' + (st['rejection_reason'] or 'no reason') + '). Policy allows ' + inr(s['payable']['value']) + '.')}, \"large-heavy\")"
-            p["sttbl"] = "TextContent(\"A rejection lists no bill rows; see the flags and the rules you can question.\")"
+            p["stsum"] = f"TextContent({q('Insurer rejected the claim (' + (st['rejection_reason'] or 'no reason') + '). ' + detail)}, \"large-heavy\")"
         else:
             p["stsum"] = f"TextContent({q('Over-deducted by the insurer: ' + inr(st['over_deducted_total']))}, \"large-heavy\")"
+        if not st["lines"]:
+            p["sttbl"] = 'TextContent("No itemised settlement rows were supplied.")'
+        else:
             if st.get("claim_level"):
                 details = " | ".join(f"{cut['reason_code']}: {cut['verdict'].replace('_', ' ')} "
                                      f"{inr(abs(cut['difference']))}" for cut in st["claim_level"])
@@ -161,7 +166,7 @@ def render_card(res: dict) -> str:
             p["sttbl"] = ("Table([" + ", ".join([
                 f"Col(\"Bill row\", {arr(str(l['bill_row']) for l in ls)}, \"number\")",
                 f"Col(\"Item\", {arr(q(l['description']) for l in ls)})",
-                f"Col(\"Policy allows\", {arr(q(inr(l['ours'])) for l in ls)})",
+                f"Col(\"Audit allows\", {arr(q(inr(l['ours'])) for l in ls)})",
                 f"Col(\"Insurer paid\", {arr(q(inr(l['insurer_paid'])) for l in ls)})",
                 f"Col(\"Verdict\", {arr(tag(vt(l), col[l['verdict']]) for l in ls)})",
                 f"Col(\"Insurer's code\", {arr(q(l['reason_code'] or '—') for l in ls)})"]) + "])")

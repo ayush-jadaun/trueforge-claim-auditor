@@ -34,9 +34,9 @@ export default function CodePromptHost() {
   };
 
   return (
-    <div className="modal-back" onPointerDown={(e) => e.target === e.currentTarget && done("")}>
+    <div className="code-dialog-back" onPointerDown={(e) => e.target === e.currentTarget && done("")}>
       <form
-        className="modal"
+        className="code-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="code-title"
@@ -63,7 +63,7 @@ export default function CodePromptHost() {
           Approval code
           <input ref={input} className="input code-input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} placeholder="Paste the code from the terminal" />
         </label>
-        <div className="modal-actions">
+        <div className="code-dialog-actions">
           <button type="button" className="btn btn-outline btn-md" onClick={() => done("")}>
             Cancel
           </button>

@@ -20,7 +20,7 @@ from fpdf import FPDF
 
 from claimaudit import rights
 from claimaudit import reconciliation as recon
-from claimaudit.loader import _read_text, parse_money
+from claimaudit.loader import _read_text, parse_money, settlement_rows
 
 TOL = 1.0
 DECISIONS = ("settled", "partly_settled", "rejected")
@@ -47,7 +47,9 @@ def _row_ref(v):
     if t.upper() == "CLAIM":
         return None
     m = ROW.fullmatch(t)
-    return int(m.group(1)) if m and int(m.group(1)) > 0 else False
+    if not m or len(m[1]) > 10:
+        return False
+    return int(m[1]) or False
 
 
 def _row(i, raw: dict, source: str) -> dict:
@@ -66,17 +68,16 @@ def _fix_code(code: str) -> str:
 
 
 def is_v2_csv(path: Path) -> bool:
-    head = next(csv.reader(io.StringIO(_read_text(path))), [])
+    try:
+        head = next(csv.reader(io.StringIO(_read_text(path)), strict=True), [])
+    except (csv.Error, OSError, UnicodeError):
+        return True  # the full reader will report a structured error
     return bool(V2_HEADERS & {_norm_key(h) for h in head})
 
 
 def _read_csv(path: Path) -> list[dict]:
-    rows = []
-    for raw in csv.DictReader(io.StringIO(_read_text(path))):
-        raw = {_norm_key(k): v for k, v in raw.items() if k is not None}
-        if any(str(v or "").strip() for v in raw.values()):
-            rows.append(_row(len(rows) + 1, raw, f"settlement.csv line {len(rows) + 1}"))
-    return rows
+    rows = settlement_rows(path, {"bill_row", "claimed", "deducted", "paid"})
+    return [_row(i, raw, f"settlement.csv line {i}") for i, raw in enumerate(rows, 1)]
 
 
 def _read_pdf(path: Path) -> dict:
@@ -104,15 +105,21 @@ def _read_pdf(path: Path) -> dict:
                 for cells in body:
                     if not any(cells):
                         continue
-                    raw = {k: (cells[i] or "") for k, i in cols.items()}
+                    raw = {k: (cells[i] or "") if i < len(cells) else "" for k, i in cols.items()}
                     out["rows"].append(_row(len(out["rows"]) + 1, raw, f"settlement.pdf p.{p_no} row {len(out['rows']) + 1}"))
     t = "\n".join(text)
-    m = re.search(r"total\s+paid\s*:?\s*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d+)?)", t, re.I)
-    out["total_paid"] = parse_money(m.group(1)) if m else None
-    m = re.search(r"decision\s*:\s*([a-z_ ]+)", t, re.I)
-    out["decision"] = re.sub(r"\s+", "_", m.group(1).strip().lower()) if m else None
-    m = re.search(r"rejection\s+reason\s*:\s*([A-Za-z_:]+)", t, re.I)
-    out["rejection_reason"] = m.group(1).strip().upper() if m else ""
+    # Read only labelled lines. A clause inside a table must never set the decision.
+    for key, label, parse in (
+        ("total_paid", r"total[ \t]+paid", parse_money),
+        ("decision", "decision", lambda v: re.sub(r"\s+", "_", v.strip().lower())),
+        ("rejection_reason", r"rejection[ \t]+reason", lambda v: v.strip().upper()),
+    ):
+        values = {parse(v) for v in re.findall(rf"^[ \t]*{label}[ \t]*:[ \t]*(.*)$", t, re.I | re.M)}
+        if len(values) > 1 or None in values:
+            flag = "SETTLEMENT_TOTAL_MISMATCH" if key == "total_paid" else "SETTLEMENT_DECISION_INVALID"
+            out["errors"].append(_flag(flag, f"Invalid or conflicting {key} in settlement.pdf", "settlement.pdf"))
+        elif values:
+            out[key] = values.pop()
     return out
 
 
@@ -126,8 +133,12 @@ def is_v2_pdf(path: Path) -> bool:
 
 def present(case_dir, claim: dict) -> bool:
     d = Path(case_dir)
-    return (isinstance(claim.get("settlement"), dict) or ((d / "settlement.csv").exists() and is_v2_csv(d / "settlement.csv"))
-            or (not (d / "settlement.csv").exists() and (d / "settlement.pdf").exists() and is_v2_pdf(d / "settlement.pdf")))
+    csv_path, pdf_path = d / "settlement.csv", d / "settlement.pdf"
+    if isinstance(claim.get("settlement"), dict):
+        return True
+    if csv_path.exists():
+        return pdf_path.exists() or is_v2_csv(csv_path)
+    return pdf_path.exists() and is_v2_pdf(pdf_path)
 
 
 def load(case_dir, claim: dict) -> dict:
@@ -135,13 +146,26 @@ def load(case_dir, claim: dict) -> dict:
     d, errors = Path(case_dir), []
     block = claim.get("settlement") if isinstance(claim.get("settlement"), dict) else None
     st = {"decision": None, "total_paid": None, "rejection_reason": "", "rows": [], "source": []}
-    if (d / "settlement.csv").exists() and is_v2_csv(d / "settlement.csv"):
-        st["rows"], st["source"] = _read_csv(d / "settlement.csv"), ["settlement.csv"]
-    elif (d / "settlement.pdf").exists() and is_v2_pdf(d / "settlement.pdf"):
-        p = _read_pdf(d / "settlement.pdf")
-        errors += p["errors"]
-        st.update(rows=p["rows"], decision=p["decision"], total_paid=p["total_paid"], rejection_reason=p["rejection_reason"],
-                  source=["settlement.pdf"])
+    if (d / "settlement.csv").exists() and (d / "settlement.pdf").exists():
+        errors.append(_flag("SETTLEMENT_DECISION_INVALID", "Two settlement files supplied.", "settlement.csv and settlement.pdf",
+                            fix="Supply one settlement file so the decision and rows have one source."))
+    elif (d / "settlement.csv").exists():
+        st["source"] = ["settlement.csv"]
+        try:
+            st["rows"] = _read_csv(d / "settlement.csv")
+        except (csv.Error, OSError, UnicodeError) as exc:
+            errors.append(_flag("SETTLEMENT_LINE_MISMATCH", f"Unreadable settlement table: {exc}", "settlement.csv",
+                                fix="Check the settlement headers, row widths and CSV quoting."))
+    elif (d / "settlement.pdf").exists():
+        st["source"] = ["settlement.pdf"]
+        try:
+            p = _read_pdf(d / "settlement.pdf")
+            errors += p["errors"]
+            st.update(rows=p["rows"], decision=p["decision"], total_paid=p["total_paid"], rejection_reason=p["rejection_reason"])
+            if not p["errors"] and (not p["decision"] or p["total_paid"] is None):
+                errors.append(_flag("SETTLEMENT_DECISION_INVALID", "Missing PDF decision or total paid.", "settlement.pdf"))
+        except Exception as exc:
+            errors.append(_flag("SETTLEMENT_DECISION_INVALID", f"Unreadable settlement PDF: {exc}", "settlement.pdf"))
     if block:
         st["source"].append("claim.json:settlement")
         b_dec = re.sub(r"\s+", "_", str(block.get("decision") or "").strip().lower()) or None
@@ -150,6 +174,9 @@ def load(case_dir, claim: dict) -> dict:
             errors.append(_flag("SETTLEMENT_TOTAL_MISMATCH", "Invalid total_paid_stated", "claim.json:settlement"))
         b_rej = str(block.get("rejection_reason") or "").strip().upper()
         if "settlement.pdf" in st["source"]:
+            if b_rej and st["rejection_reason"] and b_rej != st["rejection_reason"]:
+                errors.append(_flag("SETTLEMENT_DECISION_INVALID", "Conflicting rejection reasons.",
+                                    "settlement.pdf vs claim.json:settlement"))
             if (b_dec and st["decision"] and b_dec != st["decision"]) or (
                     b_tot is not None and st["total_paid"] is not None and b_tot != st["total_paid"]):
                 errors.append(_flag("SETTLEMENT_TOTAL_MISMATCH", f"settlement.pdf ({st['decision']}, total paid {st['total_paid']}) and "
@@ -177,7 +204,7 @@ def validate(st: dict, bill_rows: list[dict], claim_paid) -> list[dict]:
         errs.append(_flag("SETTLEMENT_TOTAL_MISMATCH", "Total paid cannot be negative", src))
     if claim_paid is not None and claim_paid != st["total_paid"]:
         errs.append(_flag("SETTLEMENT_TOTAL_MISMATCH", f"claim.json insurer_settled_amount {claim_paid:,.2f} != letter total paid "
-                          f"{st['total_paid']:,.2f}", "claim.json:insurer_settled_amount vs " + src))
+                          f"{st['total_paid']:,.2f}", "claim.json:insurer_settled_amount vs " + src, letter_paid=st["total_paid"]))
     if st["decision"] == "rejected":
         if any(row["paid"] != 0 for row in st["rows"]):
             errs.append(_flag("SETTLEMENT_LINE_MISMATCH", "Rejected rows must show zero paid", src))
@@ -257,15 +284,15 @@ def _reason_flags(code: str, line: dict | None, claim: dict, written: dict, writ
                  or (code == "DUPLICATE" and not line["reason"].startswith("duplicate of row"))):
         return [_flag("WRONG_REASON", f"row {line['row']} does not qualify for {code}", source, row=line["row"])]
     if code == "NON_PAYABLE" and line and line["category"] != "non_payable":
-        return [_flag("WRONG_REASON", f"row {line['row']} ('{line['description']}') is {line['category']}, not a non-payable item", source)]
-    if code == "PROPORTIONATE" and line and line["category"] != "room_rent" and claim.get("hospital_uniform_tariff"):
-        return [_flag("PROPORTIONATE_NOT_ALLOWED", f"row {line['row']} ({line['category']}) may not be cut proportionately: the "
-                      f"hospital does not bill by room category (REG-NO-PROP-UNIFORM: {rights.rule_ref('REG-NO-PROP-UNIFORM')['summary']})",
-                      source, rule="REG-NO-PROP-UNIFORM")]
+        return [_flag("WRONG_REASON", f"row {line['row']} is classified as {line['category']} and requires a different basis", source)]
     if code == "PROPORTIONATE" and line and line["category"] in NO_PROP:
         rule = NO_PROP[line["category"]]
         return [_flag("PROPORTIONATE_NOT_ALLOWED", f"row {line['row']} ({line['category']}) may not be cut proportionately "
                       f"({rule}: {rights.rule_ref(rule)['summary']})", source, rule=rule)]
+    if code == "PROPORTIONATE" and line and line["category"] != "room_rent" and claim.get("hospital_uniform_tariff"):
+        return [_flag("PROPORTIONATE_NOT_ALLOWED", f"row {line['row']} ({line['category']}) may not be cut proportionately: the "
+                      f"hospital does not bill by room category (REG-NO-PROP-UNIFORM: {rights.rule_ref('REG-NO-PROP-UNIFORM')['summary']})",
+                      source, rule="REG-NO-PROP-UNIFORM")]
     if code.startswith("EXCLUSION:"):
         return _exclusion(code.split(":", 1)[1], claim, written_policy, source)
     if code == "OTHER":
@@ -279,10 +306,9 @@ def compare(res: dict, st: dict, claim: dict, written: dict, written_policy: dic
     if st["decision"] == "rejected":
         src = " + ".join(st["source"])
         if s["payable"]["value"] > TOL:
-            flags.append(_flag("WRONG_REJECTION", f"insurer rejected the claim, but the policy allows {s['payable']['value']:,.2f}", src))
+            basis = "illustrative comparison" if "payable_as_written" in s else "policy audit"
+            flags.append(_flag("WRONG_REJECTION", f"insurer rejected the claim, but the {basis} gives {s['payable']['value']:,.2f}", src))
         flags += _reason_flags(st["rejection_reason"], None, claim, written, written_policy, src)
-        return {"decision": "rejected", "total_paid": st["total_paid"], "rejection_reason": st["rejection_reason"],
-                "lines": [], "claim_level": [], "over_deducted_total": 0.0, "flags": flags}
     by_row = {r["bill_row"]: r for r in st["rows"] if r["bill_row"]}
     for l in res["lines"]:
         r = by_row.get(l["row"])
@@ -293,17 +319,16 @@ def compare(res: dict, st: dict, claim: dict, written: dict, written_policy: dic
         lines.append({"bill_row": l["row"], "description": l["description"], "category": l["category"], "billed": l["billed"],
                       "ours": l["admissible"], "insurer_paid": r["paid"], "insurer_deducted": r["deducted"], "over_deducted": max(over, 0.0),
                       "verdict": verdict, "reason_code": r["reason_code"], "insurer_clause": r["insurer_clause"],
-                      "our_reason": l["reason"] or "payable in full under the policy", "our_clause": l["clause"],
+                      "our_reason": l["reason"] or "allowed in full by the audit", "our_clause": l["clause"],
                       "source": f"{r['source']}; {l['source']}"})
         if over > TOL:
-            flags.append(_flag("OVER_DEDUCTED", f"row {l['row']} ('{l['description']}'): insurer paid {r['paid']:,.2f}, policy allows "
+            flags.append(_flag("OVER_DEDUCTED", f"row {l['row']} ('{l['description']}'): insurer paid {r['paid']:,.2f}, audit allows "
                                f"{l['admissible']:,.2f} — over-deducted by {over:,.2f} (insurer: {r['reason_code'] or 'no code'})", r["source"],
                                row=l["row"], amount=over))
-        if r["deducted"] > TOL:
-            flags += _reason_flags(r["reason_code"], l, claim, written, written_policy, r["source"])
-    ours_claim = {"COPAY": s["copay_amount"]["value"],
-                  "SUBLIMIT": round(s["admissible_before_copay"]["value"] - s["sublimit_applied"]["value"], 2),
-                  "SI_CAP": round(s["sublimit_applied"]["value"] - s["copay_amount"]["value"] - s["payable"]["value"], 2)}
+        if r["deducted"] > 0:
+            for flag in _reason_flags(r["reason_code"], l, claim, written, written_policy, r["source"]):
+                flags.append({**flag, "row": l["row"]})
+    ours_claim = recon.claim_cuts(s)
     groups = {}
     for row in st["rows"]:
         if row["bill_row"] is None:
@@ -319,9 +344,12 @@ def compare(res: dict, st: dict, claim: dict, written: dict, written_policy: dic
         if over > TOL:
             flags.append(_flag("OVER_DEDUCTED", f"claim-level '{r['description']}' ({r['reason_code']}): insurer deducted {r['deducted']:,.2f}, "
                                f"policy allows {ours:,.2f} — over by {over:,.2f}", r["source"], amount=over))
-        if r["deducted"] > TOL and r["reason_code"] not in ours_claim:
+        if r["deducted"] > 0 and r["reason_code"] not in ours_claim:
             flags += _reason_flags(r["reason_code"], None, claim, written, written_policy, r["source"])
-    return {"decision": st["decision"], "total_paid": st["total_paid"], "rejection_reason": "", "lines": lines,
+    differences = (recon.money(l["ours"]) - recon.money(l["insurer_paid"]) for l in lines)
+    taken = {code: recon.total(r["deducted"] for r in group) for code, group in groups.items()}
+    return {"decision": st["decision"], "total_paid": st["total_paid"], "rejection_reason": st.get("rejection_reason", ""), "lines": lines,
+            "reconciliation": recon.reconcile(s, differences, taken) if lines else None,
             "claim_level": claim_level, "over_deducted_total": round(sum(f.get("amount", 0) for f in flags if f["flag"] == "OVER_DEDUCTED"), 2),
             "flags": flags}
 

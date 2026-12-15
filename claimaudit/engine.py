@@ -71,6 +71,16 @@ def _validate(case: dict, policy: dict | None) -> list[dict]:
         flags.append(_flag("OUTSIDE_COVERAGE", "Admission predates policy start. Check coverage dates.",
                            "claim.json:policy_start_date"))
     if adm and dis and dis >= adm:
+        if policy:
+            waits = policy["waiting"]
+            months = max(waits["ped_months"] if claim.get("is_pre_existing") else 0,
+                         waits["specific"].get(claim.get("procedure"), 0))
+            if ((adm - date.min).days < policy["window"]["pre_days"]
+                    or (date.max - dis).days < policy["window"]["post_days"]
+                    or (start and ((date.max - start).days < waits["initial_days"]
+                                   or (date.max.year - start.year) * 12 + 12 - start.month < months))):
+                flags.append(_flag("MISSING_FIELD", "claim.json dates place a policy boundary outside the calendar.",
+                                   "claim.json:policy_start_date/admission_date/discharge_date"))
         limit = max(1, (dis - adm).days)
         # One shared calendar date is allowed on transfer between ward and ICU.
         declared = {cat: claim.get(key) or 0 for cat, key in (("room_rent", "room_days"), ("icu_rent", "icu_days"))}
@@ -170,20 +180,20 @@ def audit(case: dict, policy: dict | None) -> dict:
                 "admissible": _r(r["amount"]), "deduction": 0.0, "reason": "", "clause": "", "source": r["source"], "category_source": r.get("category_source", "")}
         key = _duplicate_key(r)
         if key in seen:
-            line.update(admissible=0.0, reason=f"duplicate of row {seen[key]}", clause="Duplicate billing is not payable")
+            line.update(admissible=0.0, reduction_group="duplicates", reason=f"duplicate of row {seen[key]}", clause="Duplicate billing is not payable")
             flags.append(_flag("DUPLICATE", f"row {r['row']} duplicates row {seen[key]} (same date, description, amount)", r["source"]))
         elif not lo <= r["date"] <= hi:
             seen[key] = r["row"]
-            line.update(admissible=0.0, reason=f"dated {r['date']} outside covered window {lo} to {hi}", clause=policy["window"]["clause"])
+            line.update(admissible=0.0, reduction_group="outside coverage window", reason=f"dated {r['date']} outside covered window {lo} to {hi}", clause=policy["window"]["clause"])
             flags.append(_flag("OUT_OF_WINDOW", f"row {r['row']} dated {r['date']} outside {lo}..{hi}", r["source"]))
         elif waiting:
             seen[key] = r["row"]
             excluded = any(f["flag"] == "EXCLUDED_CONDITION" for f in flags)
-            line.update(admissible=0.0, reason="condition excluded by the policy" if excluded else "claim within waiting period",
+            line.update(admissible=0.0, reduction_group="exclusion or waiting period", reason="condition excluded by the policy" if excluded else "claim within waiting period",
                         clause=policy.get("exclusions_clause", "") if excluded else policy["waiting"]["clause"])
         elif r["category"] == "non_payable":
             seen[key] = r["row"]
-            line.update(admissible=0.0, reason="non-payable item under the synthetic policy", clause=policy["non_payable_clause"])
+            line.update(admissible=0.0, reduction_group="non-payable items", reason="non-payable item under the synthetic policy", clause=policy["non_payable_clause"])
         else:
             seen[key] = r["row"]
             counted.append(r)
@@ -203,7 +213,7 @@ def audit(case: dict, policy: dict | None) -> dict:
         l = by_row[r["row"]]
         if r["category"] == "room_rent" and room_ratio < 1:
             l.update(admissible=_r(r["amount"] * room_ratio), clause=policy["room_cap"]["clause"],
-                     reason=f"room rent {room_actual:,.2f}/day capped at {room_cap:,.2f}/day ({claim['room_days']:g} days)")
+                     reduction_group="room and ICU limits", reason=f"room rent {room_actual:,.2f}/day capped at {room_cap:,.2f}/day ({claim['room_days']:g} days)")
         elif r["category"] == "icu_rent" and (icu_ratio < 1 or (policy.get("proportionate_includes_icu") and prop_ratio < 1)):
             why, clause, amt = [], [], r["amount"]
             if icu_ratio < 1:
@@ -214,10 +224,10 @@ def audit(case: dict, policy: dict | None) -> dict:
                 amt *= room_ratio
                 why.append(f"proportionate deduction on ICU: paid at {room_cap:,.2f}/{room_actual:,.2f} = {room_ratio:.4f}")
                 clause.append(policy["proportionate_clause"])
-            l.update(admissible=_r(amt), reason="; ".join(why), clause="; ".join(clause))
+            l.update(admissible=_r(amt), reduction_group="room and ICU limits", reason="; ".join(why), clause="; ".join(clause))
         elif r["category"] in PROPORTIONATE and prop_ratio < 1:
             l.update(admissible=_r(r["amount"] * room_ratio), clause=policy["proportionate_clause"],
-                     reason=f"proportionate deduction: paid at {room_cap:,.2f}/{room_actual:,.2f} = {room_ratio:.4f} of billed")
+                     reduction_group="proportionate deductions", reason=f"proportionate deduction: paid at {room_cap:,.2f}/{room_actual:,.2f} = {room_ratio:.4f} of billed")
     for l in lines:
         l["deduction"] = _r(l["billed"] - l["admissible"])
 
@@ -240,15 +250,17 @@ def audit(case: dict, policy: dict | None) -> dict:
     payable = _r(after_sub - copay_amt)
     payable_src = "after sub-limit minus co-pay"
     if payable > claim["sum_insured_remaining"]:
+        summary["cover_reduction"] = {"value": _r(payable - claim["sum_insured_remaining"]),
+                                      "source": "after co-pay minus claim.json:sum_insured_remaining"}
         payable = _r(claim["sum_insured_remaining"])
         payable_src += ", capped at claim.json:sum_insured_remaining"
     summary["payable"] = {"value": payable, "source": payable_src}
     paid = _r(claim["insurer_settled_amount"])
-    summary["insurer_paid"] = {"value": paid, "source": "claim.json:insurer_settled_amount"}
+    summary["insurer_paid"] = {"value": paid, "source": case.get("paid_source", "claim.json:insurer_settled_amount")}
     shortfall = _r(payable - paid)
     summary["shortfall"] = {"value": shortfall, "source": "payable minus insurer paid"}
     if shortfall < -TOL:
-        flags.append(_flag("OVERPAID", f"insurer paid {paid:,.2f}, policy allows {payable:,.2f}", "claim.json:insurer_settled_amount"))
+        flags.append(_flag("OVERPAID", f"insurer paid {paid:,.2f}, audit allows {payable:,.2f}", summary["insurer_paid"]["source"]))
 
     req = policy["required_documents"]
     missing = [d for d in req["list"] if d not in (claim.get("documents_submitted") or [])]
@@ -265,6 +277,16 @@ def audit(case: dict, policy: dict | None) -> dict:
         action = "none"
     out = {"status": "ok", "case": claim.get("claim_id"), "policy": policy["name"], "flags": flags, "lines": lines,
            "summary": summary, "missing_documents": missing, "recommended_action": action}
+    reductions = {}
+    for line in lines:
+        if line["deduction"] > 0:
+            group = line["reduction_group"]
+            reductions[group] = _r(reductions.get(group, 0) + line["deduction"])
+    cuts = recon.claim_cuts(summary)
+    for code, label in (("SUBLIMIT", "procedure sub-limit"), ("COPAY", "co-pay"), ("SI_CAP", "remaining cover")):
+        if cuts[code] > 0:
+            reductions[label] = cuts[code]
+    out["audit_reductions"] = dict(sorted(reductions.items(), key=lambda item: -item[1]))
     out["daily_rates"] = {k: _r(v) for k, v in {
         "room_cap": room_cap, "room_actual": room_actual, "icu_cap": icu_cap, "icu_actual": icu_actual
     }.items() if v is not None}

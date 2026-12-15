@@ -387,6 +387,35 @@ def policy(policy_id: str):
                  "regulator_check": rights.conflicts(pol)}
 
 
+def policies() -> list[dict]:
+    """GET /api/policies: every loaded rule pack (built-in and imported) with its display name, for the assistant."""
+    from claimaudit import rights
+    from claimaudit.policy import load_policy
+    from claimaudit.whatif import policy_ids
+
+    def cap(cfg) -> str:
+        if not cfg:
+            return "No limit"
+        return f"{plain.rupees(cfg['fixed'])}/day" if "fixed" in cfg else f"{cfg['pct_of_si']:g}% of SI/day"
+
+    def copay(rules) -> str:
+        if not rules:
+            return "None"
+        c = rules[0]
+        return f"{c['pct']:g}% from age {c['min_age']}" if c.get("min_age") else f"{c['pct']:g}% on every claim"
+
+    out = []
+    for pid in policy_ids():
+        meta, pol = plain._policy(pid), load_policy(pid)
+        if meta and pol:
+            subs = pol.get("sub_limits") or []
+            out.append({"id": pid, "name": meta["name"], "insurer": meta["insurer"], "wording_pdf": bool(_wording_path(pid)),
+                        "room": cap(pol.get("room_cap")), "copay": copay(pol.get("copay")),
+                        "sub_limits": len(subs) if isinstance(subs, (list, dict)) else 0,
+                        "to_question": len(rights.conflicts(pol))})
+    return out
+
+
 def policy_pdf(policy_id: str):
     p = _wording_path(policy_id)
     if not p or p.stat().st_size > MAX_PDF:
@@ -668,6 +697,8 @@ def route_get(path: str, query: str = ""):
         m = re.fullmatch(r"/api/bill-preview/([A-Za-z0-9_-]{1,64})", path)
         if m:
             return bill_preview(m.group(1))
+        if path == "/api/policies":
+            return 200, policies()
         m = re.fullmatch(r"/api/policy/([^/]+)/pdf", path)
         if m:
             return policy_pdf(m.group(1)) if POLICY.fullmatch(m.group(1)) else (404, {"error": "unknown policy"})

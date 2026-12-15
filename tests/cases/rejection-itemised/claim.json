@@ -1,0 +1,9 @@
+{
+  "claim_id":"P3-J02-H","policy_id":"trap","patient_age":46,
+  "sum_insured":360000,"sum_insured_remaining":21700,
+  "policy_start_date":"2023-05-31","admission_date":"2026-05-31","discharge_date":"2026-06-03",
+  "room_days":2,"icu_days":1,"procedure":"other","diagnosis":"mental_illness",
+  "is_pre_existing":true,"bill_total_stated":36500,"insurer_settled_amount":0,
+  "settlement":{"decision":"rejected","total_paid_stated":0,"rejection_reason":"EXCLUSION:mental_illness"},
+  "documents_submitted":["claim_form","discharge_summary","final_bill","payment_receipt","investigation_reports","pharmacy_bills","id_proof"]
+}

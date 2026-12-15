@@ -1,0 +1,20 @@
+{
+  "status": "ok",
+  "action": "grievance",
+  "flags": [
+    "POLICY_RULE_CONFLICT", "POLICY_RULE_CONFLICT", "POLICY_RULE_CONFLICT",
+    "WRONG_REJECTION", "BANNED_EXCLUSION",
+    "OVER_DEDUCTED", "BANNED_EXCLUSION",
+    "OVER_DEDUCTED", "BANNED_EXCLUSION",
+    "OVER_DEDUCTED", "BANNED_EXCLUSION",
+    "OVER_DEDUCTED", "BANNED_EXCLUSION",
+    "OVER_DEDUCTED", "BANNED_EXCLUSION",
+    "BANNED_EXCLUSION"
+  ],
+  "lines": {"1": 7200, "2": 7200, "3": 2700, "4": 4700, "5": 5200, "6": 0},
+  "flag_rows": {"OVER_DEDUCTED": [1, 2, 3, 4, 5]},
+  "payable": 21700,
+  "shortfall": 21700,
+  "no_outbox": false,
+  "notes": "Written exclusion yields zero. Comparison rows total 27000. Less 2700 co-pay and 2600 cover reduction gives 21700. Challenge the exclusion for all six rows including the separately non-payable registration fee."
+}

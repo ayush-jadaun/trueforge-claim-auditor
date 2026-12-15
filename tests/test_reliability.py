@@ -35,12 +35,13 @@ def test_large_result_is_complete_across_pages(make_case):
     assert "error" in server.audit_page(d.name, audit["report_id"], 1)
 
 
-def test_unknown_items_persist_stop_on_intake(make_case):
-    d = make_case([dict(description=f"ZZ-{i}", amount=10) for i in range(4)])
-    server.get_claim(d.name)
+@pytest.mark.parametrize("count", [1, 3, 4])
+def test_unknown_items_persist_stop_on_intake(make_case, count):
+    d = make_case([dict(description=f"ZZ-{i}", amount=10) for i in range(count)])
+    assert "audit_claim" in server.get_claim(d.name)["next_steps"]
     saved = json.loads((d / "audit.json").read_text(encoding="utf8"))
     assert saved["status"] == "stopped" and "payable" not in saved["summary"]
-    assert [f["row"] for f in saved["flags"]] == [1, 2, 3, 4]
+    assert [f["row"] for f in saved["flags"]] == list(range(1, count + 1))
     assert "error" in server.submit_grievance(d.name, "file")
 
 

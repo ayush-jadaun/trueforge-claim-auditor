@@ -1,6 +1,60 @@
-# Claim reconciliation and regression checks
+# Claim Auditor improvements and system design
 
-14 December 2026 · Local working tree · Synthetic claims
+14 December 2026 · Synthetic claims · [Compare the eight commits from 7c811f9 to 386fdb1](https://github.com/ayush-jadaun/trueforge-claim-auditor/compare/7c811f9...386fdb1)
+
+## Biggest improvement
+
+**The auditor now stops before recommending a grievance when the insurer's payment totals disagree, even by one paisa.** Previously, the same ₹1 allowance covered both rounding on individual lines and conflicting totals. A claim could pass validation even when the letter contradicted its own rows.
+
+In the J05 stress case, the insurer's rows showed ₹5,700 paid and a ₹100 claim-level deduction. That leaves ₹5,600. The letter stated ₹5,599.
+
+| Decision | Before | After |
+|---|---|---|
+| Reconciliation | Accepted the ₹1 difference | Flagged `SETTLEMENT_TOTAL_MISMATCH` |
+| What the claimant saw | ₹6,800 payable and a ₹1,201 shortfall | A request to check the conflicting totals, with no payable amount shown |
+| Next action | Recommended a grievance | Paused for human review |
+
+The ₹1 allowance still applies to ordinary line rounding. The distinction matters because a rounded unit price can explain a small line difference, while two sources reporting different payments leave the amount paid uncertain.
+
+## What changed in the system design
+
+| Area | Before | What changed | Why it matters |
+|---|---|---|---|
+| Bill intake | The rubric listed MRP as a rate, but the parser ignored it. | [Header mapping](../claimaudit/headers.py) gives charged rates priority and uses MRP only if there is no charged-rate column. | A ₹3,000 MRP against a ₹2,800 charge with no other rate now prompts a check. A separately stated ₹2,800 unit rate explains the charge. |
+| Financial validation | CSV, PDF and settlement checks repeated arithmetic and tolerance decisions. | [Shared reconciliation functions](../claimaudit/reconciliation.py) convert parsed numbers to decimals before arithmetic. The calling rule selects exact equality or a line tolerance. | Billing and settlement checks have an explicit reason for accepting or rejecting a difference. |
+| PDF advances | A ₹1 discount could disappear inside the allowance for matching gross, advances and net. | [PDF intake](../claimaudit/pdfbill.py) checks gross less advances exactly and flags nonzero footer discounts for itemisation. | A payment can reduce the outstanding balance without reducing the billed charges. A discount needs to be assigned to the affected charges. |
+| Approval identity | Row count and total could stay unchanged even when individual rows changed. The save tool also accepted replacement rows. | [The MCP server](../claimaudit/server.py) computes a review ID from the PDF bytes and parsed rows. On save it parses again, checks the ID, revalidates the rows and refuses replacement rows. | A changed document or category requires fresh review even when the total stays the same. |
+| Policy categories | The hand-written table and runtime keywords disagreed on surgical gloves and private nursing. | [The rubric generator](../scripts/sync_rubric.py) builds the table from [the category rules](../policies/categories.yaml). Verification detects a stale table. | Judges and the engine can use the same keyword list. These two cases changed the documentation, not the payout calculation. |
+| Claim dates and occupancy | The engine could proceed without reconciling declared and billed room days against the stay. | [The engine](../claimaudit/engine.py) checks the coverage start, counts distinct accommodation rows and allows a shared ward-to-ICU transfer day. | Inconsistent dates or impossible occupancy pause the calculation before a payout is shown. |
+
+## How review and approval work
+
+For a PDF claim, two decisions occur at different times. Saving the extracted rows confirms what the bill contains. Filing a mock grievance requires a separate approval after the audit.
+
+```mermaid
+flowchart TD
+    A[Read PDF and validate rows and footer] --> B{Consistent?}
+    B -->|No| H[Stop and show the reason]
+    B -->|Yes| C[Show rows and request approval to save]
+    C -->|Approved| D{Same PDF and rows on recheck?}
+    D -->|No| E[Request fresh review]
+    D -->|Yes| F[Save rows and audit the claim and settlement]
+    F -->|Conflicting evidence| H
+    F -->|Supported shortfall| G[Request approval for a mock grievance]
+    G -->|Approved| I[Record the mock filing]
+```
+
+The review ID detects changes to the evidence. TrueForge handles the human decision. The diagram follows the grievance path. Missing documents, waiting periods and claims with no shortfall can lead to other outcomes under the [decision rules](../RUBRIC.md).
+
+## How the test process changed
+
+The original clone passed all 38 supplied scenarios and 1,500 generated checks. Independent reviewers still found five disagreements in 30 new inputs. Three needed changes to validation and two exposed conflicting category documentation. The later test suite uses different fixtures, so its pass count cannot measure an accuracy increase over the earlier suite.
+
+The revised checks cover three different questions.
+
+- **Does the arithmetic match an independent calculation?** [Reconciliation tests](../tests/test_reconciliation.py) calculate expected answers in integer paisa for 500 synthetic claims.
+- **Does the workflow stop safely?** [Workflow tests](../tests/test_workflows.py) cover changed PDF evidence, persisted stop reasons and missing grievance history.
+- **Can the parser handle unfamiliar layouts?** The [generated cases](../scripts/redteam.py) exposed two split-word PDF failures. The same seeds were replayed after correction. Results and reproduction commands appear below.
 
 ## Implementation plan and decisions
 

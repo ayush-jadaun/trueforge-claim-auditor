@@ -5,18 +5,18 @@ Input: settlement.csv  (bill_row,description,amount_deducted,reason)  or
 bill_row blank/0 = claim-level deduction (co-pay / sub-limit / sum insured, matched by keywords in reason).
 """
 import csv
-import io
 import re
 from pathlib import Path
 
 import pdfplumber
 from fpdf import FPDF
 
-from claimaudit.loader import _read_text, parse_money
+from claimaudit import reconciliation as recon
+from claimaudit.loader import parse_money, settlement_rows
 
 TOL = 1.0
 NEVER_REDUCED = {"pharmacy", "consumables", "implants", "diagnostics"}
-PAID_RE = re.compile(r"amount\s+paid[^0-9\n]*([\d,]+(?:\.\d+)?)", re.I)
+PAID_RE = re.compile(r"amount\s+paid\s*:?\s*(?:₹|rs\.?|inr)?\s*([+-]?[\d,]+(?:\.\d+)?)", re.I)
 
 
 CLAIM_LEVEL_ROW = re.compile(r"\s*(?:0|-|—|n/?a|claim)?\s*", re.I)
@@ -29,7 +29,9 @@ def _row_no(v):
     if CLAIM_LEVEL_ROW.fullmatch(t):
         return None
     m = ROW.fullmatch(t)
-    return int(m.group(1)) if m and int(m.group(1)) > 0 else False
+    if not m or len(m[1]) > 10:
+        return False
+    return int(m[1]) or False
 
 
 def _line(i, bill_row, desc, amount, reason, source):
@@ -64,22 +66,30 @@ def _read_pdf(path: Path) -> tuple[list, float | None, list]:
                     lines.append(_line(len(lines) + 1, g("row"), g("desc"), g("amt"), g("reason"),
                                        f"settlement.pdf p.{p_no} row {len(lines) + 1}"))
     paid = PAID_RE.findall("\n".join(text))
-    return lines, parse_money(paid[-1]) if paid else None, errors
+    payments = {parse_money(value) for value in paid}
+    if len(payments) > 1 or None in payments:
+        errors.append({"flag": "SETTLEMENT_INVALID", "detail": "Conflicting or invalid payments", "source": "settlement.pdf"})
+    return lines, payments.pop() if len(payments) == 1 else None, errors
 
 
 def load_settlement(case_dir) -> dict | None:
     d = Path(case_dir)
     if (d / "settlement.csv").exists():
-        reader = csv.DictReader(io.StringIO(_read_text(d / "settlement.csv")))
         lines, paid, errors = [], None, []
-        for r in reader:
-            r = {re.sub(r"\s+", "_", (k or "").strip().lower()): (v if isinstance(v, str) else "").strip() for k, v in r.items()}
-            if not any(r.values()):
-                continue
-            lines.append(_line(len(lines) + 1, r.get("bill_row"), r.get("description"), r.get("amount_deducted"),
-                               r.get("reason"), f"settlement.csv line {len(lines) + 1}"))
+        try:
+            for r in settlement_rows(d / "settlement.csv", {"bill_row", "amount_deducted"}):
+                lines.append(_line(len(lines) + 1, r.get("bill_row"), r.get("description"), r.get("amount_deducted"),
+                                   r.get("reason"), f"settlement.csv line {len(lines) + 1}"))
+        except (csv.Error, OSError, UnicodeError) as exc:
+            errors.append({"flag": "SETTLEMENT_INVALID", "detail": str(exc), "source": "settlement.csv"})
     elif (d / "settlement.pdf").exists():
-        lines, paid, errors = _read_pdf(d / "settlement.pdf")
+        try:
+            lines, paid, errors = _read_pdf(d / "settlement.pdf")
+        except Exception as exc:
+            lines, paid = [], None
+            errors = [{"flag": "SETTLEMENT_INVALID", "detail": str(exc), "source": "settlement.pdf"}]
+        if paid is not None and paid < 0:
+            errors.append({"flag": "SETTLEMENT_INVALID", "detail": "negative payment", "source": "settlement.pdf"})
     else:
         return None
     for l in lines:  # invalid lines are flagged and left out of the rebuttal (amount=None)
@@ -94,22 +104,21 @@ def load_settlement(case_dir) -> dict | None:
     return {"lines": lines, "amount_paid": paid, "errors": errors}
 
 
-def _claim_level_ours(reason: str, res: dict) -> tuple[str | None, float]:
-    s, r = res["summary"], reason.lower()
-    if re.search(r"co-?\s?pay", r):
-        return "co-pay", s["copay_amount"]["value"]
-    if re.search(r"sub-?\s?limit", r):
-        return "sub-limit", round(s["admissible_before_copay"]["value"] - s["sublimit_applied"]["value"], 2)
-    if "sum insured" in r:
-        return "sum insured cap", round(s["sublimit_applied"]["value"] - s["copay_amount"]["value"] - s["payable"]["value"], 2)
-    return None, 0.0
+def _claim_code(reason: str) -> str:
+    if re.search(r"co-?\s?pay", reason, re.I):
+        return "COPAY"
+    if re.search(r"sub-?\s?limit", reason, re.I):
+        return "SUBLIMIT"
+    if "sum insured" in reason.lower():
+        return "SI_CAP"
+    return "OTHER"
 
 
 def _our_reason(line: dict, policy_clause: str) -> tuple[str, str]:
     if line["deduction"] > TOL:
         return line["reason"], line["clause"]
     if line["category"] in NEVER_REDUCED:
-        return (f"{line['category']} is never reduced by proportionate deduction (IRDAI Master Circular 2020) — payable in full",
+        return (f"The audit allows this {line['category']} charge in full. The policy exempts it from proportionate deductions.",
                 policy_clause)
     if line["category"] == "non_payable":
         return line["reason"] or "non-payable item", line["clause"]
@@ -145,10 +154,20 @@ def rebut(res: dict, settlement: dict, claim: dict, policy: dict) -> dict:
         out.append({"bill_row": row, "description": ours_line["description"], "insurer": insurer, "ours": ours,
                     "diff": round(insurer - ours, 2), "verdict": _verdict(insurer - ours), "insurer_reason": reason,
                     "our_reason": why, "clause": clause, "source": f"{src}; {ours_line['source']}"})
+    cuts = recon.claim_cuts(res["summary"])
+    names = {"COPAY": "co-pay", "SUBLIMIT": "sub-limit", "SI_CAP": "sum insured cap"}
+    groups, taken = {}, {}
     for l in settlement["lines"]:
         if l["amount"] is None or l["bill_row"] is not None:
             continue
-        kind, ours = _claim_level_ours(l["reason"] + " " + l["description"], res)
+        code = _claim_code(l["reason"] + " " + l["description"])
+        # Keep unrelated unexplained charges separate. Each policy cut applies only once.
+        groups.setdefault((code, l["source"] if code == "OTHER" else ""), []).append(l)
+        taken[code] = taken.get(code, 0) + recon.money(l["amount"])
+    for (code, _), group in groups.items():
+        kind, ours = names.get(code), cuts.get(code, 0)
+        l = {k: " / ".join(item[k] for item in group) for k in ("description", "reason", "source")}
+        l["amount"] = float(recon.total(item["amount"] for item in group))
         if kind is None:
             flags.append({"flag": "UNMATCHED_CLAIM_LEVEL", "detail": f"claim-level deduction '{l['description']}' ({l['reason']}) has no basis in the policy",
                           "source": l["source"]})
@@ -161,16 +180,24 @@ def rebut(res: dict, settlement: dict, claim: dict, policy: dict) -> dict:
     not_by_insurer = [l["row"] for l in res["lines"] if l["deduction"] > TOL and l["row"] not in matched_rows]
 
     total = claim.get("bill_total_stated") or res["summary"]["billed"]["value"]
-    deducted = sum(l["amount"] for l in settlement["lines"] if l["amount"] is not None)
+    stated_cuts = recon.total(l["amount"] for l in settlement["lines"] if l["amount"] is not None)
+    implied = recon.money(total) - stated_cuts
     paid = claim["insurer_settled_amount"]
-    if abs(total - deducted - paid) > TOL:
-        flags.append({"flag": "LETTER_INCONSISTENT", "detail": f"bill {total:,.2f} − letter deductions {deducted:,.2f} = {total - deducted:,.2f}, "
+    if recon.outside_tolerance(implied, paid):
+        flags.append({"flag": "LETTER_INCONSISTENT", "detail": f"bill {total:,.2f} − letter deductions {stated_cuts:,.2f} = {implied:,.2f}, "
                       f"but insurer paid {paid:,.2f}", "source": "settlement letter totals vs claim.json:insurer_settled_amount"})
-    if settlement["amount_paid"] is not None and abs(settlement["amount_paid"] - paid) > TOL:
+    if settlement["amount_paid"] is not None and recon.outside_tolerance(settlement["amount_paid"], paid):
         flags.append({"flag": "PAID_MISMATCH", "detail": f"letter says Amount Paid {settlement['amount_paid']:,.2f}, claim.json says {paid:,.2f} (claim.json used)",
                       "source": "settlement.pdf Amount Paid"})
     disputed = round(sum(l["diff"] for l in out if l["verdict"] in ("over_deducted", "unknown_row")), 2)
-    return {"lines": out, "not_deducted_by_insurer": not_by_insurer, "disputed_total": disputed, "flags": flags}
+    # The original sheet may omit rows, include unknown rows or disagree with the payment.
+    s = res["summary"]
+    differences = [recon.total(x["amount"] for x in per_row.get(row, [])) - recon.money(by_row.get(row, {}).get("deduction", 0))
+                   for row in by_row.keys() | per_row.keys()]
+    taken["PAYMENT"] = recon.money(s["billed"]["value"]) - stated_cuts - recon.money(paid)
+    return {"lines": out, "not_deducted_by_insurer": not_by_insurer, "disputed_total": disputed, "flags": flags,
+            "listed_deductions": float(stated_cuts), "implied_payment": float(implied), "letter_paid": settlement["amount_paid"],
+            "reconciliation": recon.reconcile(s, differences, taken)}
 
 
 def make_settlement_pdf(lines, amount_paid, pdf_path, insurer: str = "DemoCare Insurance Co. (fictional)") -> None:

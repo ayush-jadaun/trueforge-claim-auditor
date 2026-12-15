@@ -23,7 +23,7 @@ TOL = 0.005
 def run_pipeline(case_dir: Path) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp) / case_dir.name
-        shutil.copytree(case_dir, d, ignore=shutil.ignore_patterns("expected.json", "audit.json", "bill.extracted.csv"))
+        shutil.copytree(case_dir, d, ignore=shutil.ignore_patterns("expected.json", "audit.json", "bill.extracted.csv", "bill.extracted.json"))
         if (d / "estimate.json").exists():
             from claimaudit.estimate import estimate
             est = estimate(d)
@@ -36,7 +36,7 @@ def run_pipeline(case_dir: Path) -> dict:
             problems = pdfbill.validate_rows(parsed["rows"], parsed["stated_total"], parsed.get('error'))
             if problems:
                 return {"status": "stopped", "recommended_action": "human_review", "flags": problems, "summary": {}, "missing_documents": []}
-            pdfbill.save_bill_csv(d, parsed["rows"])
+            pdfbill.save_bill_csv(d, parsed["rows"], pdf_digest=parsed["pdf_digest"])
         res = run_case(d)
         if (d / "insurer_reply.json").exists():
             res["escalation"] = check_escalation(d, res, outbox_dir=d)
@@ -169,8 +169,9 @@ def check_chat(text, audit, case_dir):
         sub = policy["sub_limits"].get(case["claim"].get("procedure"))
         if sub:
             figures.append(float(sub["amount"]))
-    figures.extend(f["calculated_net"] for f in audit.get("flags", [])
-                   if f["flag"] == "SETTLEMENT_TOTAL_MISMATCH" and "calculated_net" in f)
+    for flag in audit.get("flags", []):
+        if flag["flag"] == "SETTLEMENT_TOTAL_MISMATCH":
+            figures.extend(flag[k] for k in ("calculated_net", "letter_paid") if k in flag)
     if "copay_amount" in summary and "sublimit_applied" in summary:
         figures.append(summary["sublimit_applied"]["value"] - summary["copay_amount"]["value"])
     for row in rows:
