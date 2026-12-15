@@ -141,6 +141,8 @@ class Attempt:
         self.q: queue.Queue = queue.Queue()
         self.sid = self.turn_id = self.last_id = None
         self.tokens = [0, 0]
+        self.cache_read = 0  # input tokens the provider served from its prompt cache (billed at a fraction)
+        self.interacted = False  # the run stopped for a person (approval or question) at least once
         self.started = False
         self.deltas: dict = {}
 
@@ -193,10 +195,10 @@ class Attempt:
             ev = x
             self.started = self.started or starts_work(str(ev.type))
             if ev.type == "tool.approval_required":
-                waiting = "approval"
+                waiting, self.interacted = "approval", True
                 self.update(state="waiting_approval", step="waiting for your approval in TrueForge")
             elif ev.type == "tool.response_required":
-                waiting = "answer"
+                waiting, self.interacted = "answer", True
                 self.update(state="waiting_answer", step="waiting for your answer in TrueForge")
             elif ev.type in ("turn.update", "turn.done"):
                 st = ev.state.status
@@ -208,6 +210,7 @@ class Attempt:
                 m = getattr(ev.state, "metrics", None)
                 if ev.type == "turn.done" and m:
                     self.tokens = [m.total_input_tokens or 0, m.total_output_tokens or 0]
+                    self.cache_read = getattr(m, "total_cache_read_tokens", None) or 0
             elif ev.type == "model.message.delta":
                 names = delta_tool_names(self.deltas, ev)
                 if names:
@@ -238,6 +241,52 @@ def _final_line(tf, sid: str) -> str:
         return next((ln.strip() for ln in reversed(final.splitlines()) if ln.strip().startswith("Result")), "")
     except Exception:
         return ""
+
+
+def _session_answer(tf, sid: str) -> tuple[str, list[str]]:
+    """The last plain message of a finished session and the names of the tools it called."""
+    final, tools = "", []
+    for t in tf.sessions.list_turns(session_id=sid):
+        for ev in tf.sessions.list_turn_events(session_id=sid, turn_id=t.id, order="asc"):
+            if ev.type != "model.message":
+                continue
+            tools += [call.function.name for call in ev.tool_calls or []]
+            if ev.thread_id == "main" and ev.content and not ev.tool_calls:
+                final = str(ev.content)
+    return final, tools
+
+
+def sent_text(run: dict) -> str:
+    """What the model receives for this run: the person's words, then the selected claim or policy."""
+    pid, text = run.get("policy_id") or "", run["instruction"]
+    if run.get("task", "standard") == "standard":
+        return with_case_context(run["case_id"], text) if run["case_id"] else with_policy_context(pid, text)
+    if run["task"] == "claim":
+        return text + f'\n\n[Selected claim in the app: {run["case_id"]}. Call get_claim(case_id="{run["case_id"]}").]'
+    if run["task"] in ("policy", "definition") and pid:
+        return text + f'\n\n[Selected policy in the app: {pid}. Use policy_id="{pid}".]'
+    return text
+
+
+def _instructions(spec) -> str:
+    """The instructions of an inline agent spec ({"spec": AgentSpec}); "" for an agent referred to by name."""
+    inner = spec.get("spec") if isinstance(spec, dict) else None
+    return str(getattr(inner, "instructions", "") or "")
+
+
+def _save_answer(run: dict, tf, attempt, spec, model: str) -> None:
+    """After a policy run finishes on a model: keep its answer for the next identical question (see answer_cache)."""
+    from claimaudit import answer_cache
+    interacted = getattr(attempt, "interacted", True)  # unknown counts as interrupted: never save on a guess
+    if not answer_cache.eligible(run) or interacted:
+        return
+    try:
+        answer, tools = _session_answer(tf, attempt.sid)
+        if answer_cache.storable(answer, tools, interacted):
+            answer_cache.store(answer_cache.key(run, sent_text(run), _instructions(spec)), run, answer, tools, model,
+                               (attempt.tokens[0], attempt.tokens[1]))
+    except Exception:
+        pass  # saving is an optimisation: a failure here must never fail a finished run
 
 
 def _called_reader(tf, sid, tool):
@@ -279,14 +328,8 @@ def run_with_fallback(run: dict, tf, chain: list[tuple[int, str]], spec_for, sle
             title = session_title(run["case_id"], model, attempt_no) if run["case_id"] else policy_session_title(pid, model, attempt_no)
             last = slot == chain[-1][0]  # no model to switch to: give it far longer before calling it stalled
             wd = max(watchdog_seconds(), last_model_seconds()) if last else watchdog_seconds()
-            text = run["instruction"]
-            if run.get("task", "standard") == "standard":
-                text = with_case_context(run["case_id"], text) if run["case_id"] else with_policy_context(pid, text)
-            elif run["task"] == "claim":
-                text += f'\n\n[Selected claim in the app: {run["case_id"]}. Call get_claim(case_id="{run["case_id"]}").]'
-            elif run["task"] in ("policy", "definition") and pid:
-                text += f'\n\n[Selected policy in the app: {pid}. Use policy_id="{pid}".]'
-            a = Attempt(tf, spec_for(model), text, meta, title, update, wd, first_response_seconds())
+            spec = spec_for(model)
+            a = Attempt(tf, spec, sent_text(run), meta, title, update, wd, first_response_seconds())
             t0 = time.time()
             try:
                 outcome, detail = a.run()
@@ -295,13 +338,17 @@ def run_with_fallback(run: dict, tf, chain: list[tuple[int, str]], spec_for, sle
                     outcome, detail = "error", f"missing required {reader} call"
             except Exception as e:
                 outcome, detail = "error", str(e)
+            cache_read = getattr(a, "cache_read", 0)
             rec = {"slot": slot, "model": model, "session_id": a.sid, "outcome": outcome, "detail": detail,
-                   "seconds": round(time.time() - t0, 1), "tokens_in": a.tokens[0], "tokens_out": a.tokens[1]}
+                   "seconds": round(time.time() - t0, 1), "tokens_in": a.tokens[0], "tokens_out": a.tokens[1],
+                   "tokens_cached": cache_read}
             with LOCK:
                 run["attempts"].append(rec)
                 run["tokens_in"] += a.tokens[0]
                 run["tokens_out"] += a.tokens[1]
+                run["tokens_cached"] = run.get("tokens_cached", 0) + cache_read
             if outcome == "done":
+                _save_answer(run, tf, a, spec, model)
                 update(state="done", step="finished", session_id=a.sid, result_line=_final_line(tf, a.sid))
                 return
             rate_limited = classify(detail) == "retry"
@@ -326,7 +373,9 @@ def run_with_fallback(run: dict, tf, chain: list[tuple[int, str]], spec_for, sle
 CASE_CONTEXT = ("[Selected claim in the app: {case_id}. The message is about this claim; never ask for a case id. A general "
                 "request (\"tell me about this\", \"check this\") means \"Audit claim {case_id}\". A specific question: answer it "
                 "from audit_claim(\"{case_id}\") in plain words, citing row and clause (a \"what if\": what_if; a general question: "
-                "explain), and take no action unless asked.]")
+                "explain), and take no action unless asked. This whole chat is only about claim {case_id} and its own files: "
+                "never call a tool with a different case_id, and if the person asks about another claim, say that it needs "
+                "its own chat. Nothing from another chat is available here.]")
 
 
 def with_case_context(case_id: str, instruction: str) -> str:
@@ -405,7 +454,9 @@ def new_run(case_id: str, instruction: str, policy_id: str = "") -> dict:
     rid = uuid.uuid4().hex[:10]
     run = {"run_id": rid, "case_id": case_id, "policy_id": policy_id, "instruction": instruction, "state": "queued", "step": "queued",
            "started": time.time(), "elapsed": 0.0, "events": [], "notices": [], "attempts": [], "model": None, "slot": None,
-           "attempt": 0, "session_id": None, "tokens_in": 0, "tokens_out": 0, "result_line": "", "error": ""}
+           "attempt": 0, "session_id": None, "tokens_in": 0, "tokens_out": 0, "tokens_cached": 0, "result_line": "", "error": "",
+           # a saved answer replayed for no tokens (claimaudit/answer_cache.py): the answer text and what it saved
+           "cached": False, "answer": "", "saved": None}
     with LOCK:
         RUNS[rid] = run
     return run
@@ -465,7 +516,26 @@ def agent_chooser(tf, connector: str, build):
     return spec_for
 
 
-def start_run(case_id: str, instruction: str, policy_id: str = "") -> dict:
+def replay_saved(run: dict, spec) -> bool:
+    """Finish a policy run from a saved answer when the question, the policy files and the prompt are all unchanged.
+    No session is created and no model is called. Returns False on a miss."""
+    from claimaudit import answer_cache
+    if not answer_cache.eligible(run):
+        return False
+    hit = answer_cache.lookup(answer_cache.key(run, sent_text(run), _instructions(spec)))
+    if not hit:
+        return False
+    with LOCK:
+        run.update(state="done", step="answered from a saved answer", cached=True, answer=hit["answer"],
+                   model=hit.get("model"), model_label=short_model(hit.get("model") or ""),
+                   result_line=next((ln.strip() for ln in reversed(hit["answer"].splitlines()) if ln.strip().startswith("Result")), ""),
+                   saved={"tokens_in": hit.get("tokens_in") or 0, "tokens_out": hit.get("tokens_out") or 0,
+                          "at": hit.get("saved_at"), "tools": hit.get("tools") or []})
+        run["events"].append({"t": 0.0, "text": "answered from a saved answer"})
+    return True
+
+
+def start_run(case_id: str, instruction: str, policy_id: str = "", fresh: bool = False) -> dict:
     _env()
     from scripts.setup_agent import manifest
     from trueforge_sdk import TrueForge
@@ -473,12 +543,20 @@ def start_run(case_id: str, instruction: str, policy_id: str = "") -> dict:
     kind = run["task"] = task_for(instruction, policy_id)
     tf = TrueForge(base_url=os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790"), token=os.getenv("TRUEFORGE_TOKEN") or None, timeout=120)
     connector = os.getenv("MCP_CONNECTOR_NAME", "claim-auditor-tools")
-    if kind == "standard":
-        choose = agent_chooser(tf, connector, manifest)
-    else:
+    if kind != "standard":
         def choose(model):
             return {"spec": routing.simple_spec(model, connector, kind, run)}
-    threading.Thread(target=run_with_fallback, args=(run, tf, model_chain(kind), choose), daemon=True).start()
+    elif policy_id and not case_id:
+        # a policy chat gets the five policy tools only: it cannot reach a claim or a gated tool
+        def choose(model):
+            return {"spec": routing.policy_spec(model, connector)}
+    else:
+        choose = agent_chooser(tf, connector, manifest)
+    chain = model_chain(kind)
+    from claimaudit import answer_cache
+    if not fresh and chain and answer_cache.eligible(run) and replay_saved(run, choose(chain[0][1])):
+        return run
+    threading.Thread(target=run_with_fallback, args=(run, tf, chain, choose), daemon=True).start()
     return run
 
 
@@ -639,7 +717,8 @@ class Handler(BaseHTTPRequestHandler):
                         and r["state"] in ("queued", "running", "waiting_approval", "waiting_answer")]
             if busy:
                 return self._send(409, {"error": "a question about this policy is already running", "run": _public(busy[0])})
-            return self._send(200, _public(start_run("", instruction, pid)))
+            # fresh: the person pressed "Ask again", so skip any saved answer and go to the model
+            return self._send(200, _public(start_run("", instruction, pid, fresh=body.get("fresh") is True)))
         cid = str(body.get("case_id") or "")
         if not server._case_dir(cid):
             return self._send(400, {"error": f"unknown case '{cid}' (put the folder in cases/)"})
