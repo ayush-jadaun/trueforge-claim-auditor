@@ -304,7 +304,8 @@ def audit_response(res: dict, case_id: str) -> dict:
             "No further tools. Output the supplied card and report verbatim, in that order. "
             "Explain that all listed problems must be resolved before re-auditing."
         )
-    out["final_format"] = "Copy card then report unchanged, including after denial. Do not add columns or rewrite tables."
+    out["final_format"] = ("Copy card then report unchanged, including after denial. Do not add columns or rewrite tables. "
+                           "Explain deductions by name only. No figures outside the copied blocks, exact verdict and action_summary.")
     out.update(card=render_card(res), report=render_markdown(res), _untrusted_notice=UNTRUSTED)
     return out if views.fits(out, views.FULL_AUDIT_BUDGET) else views.compact_audit(res, out, case_id)
 

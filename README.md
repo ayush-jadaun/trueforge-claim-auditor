@@ -64,7 +64,7 @@ python -m venv .venv && .venv/Scripts/activate        # macOS/Linux: source .ven
 pip install -e .
 cp .env.example .env                                  # then set MODEL_1 (and optional MODEL_2, MODEL_3)
 python -m claimaudit.server                           # terminal 1: MCP tools on :8000 (token-protected) + launcher API on :8765
-OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' npx -y @truefoundry/trueforge@0.188.0   # terminal 2
+python -m scripts.start_trueforge                    # terminal 2: TrueForge on :8790
 python scripts/setup_agent.py --schedule              # connector (secret header) + 3 agents + schedules (hourly inbox: paused; daily escalation watcher: active)
 npm --prefix web install
 npm --prefix web run dev                              # terminal 3: the BimaAudit app on http://localhost:3000
@@ -77,12 +77,12 @@ python -m claimaudit.score                            # runs the hand-worked tes
 
 Notes:
 - **PowerShell:** run terminal 2 as `$env:OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]'; npx -y @truefoundry/trueforge@0.188.0`.
-- **Why the allow-list:** TrueForge blocks MCP servers on localhost by default, and the allow-list lets it reach our local tools. On some networks (NAT64/IPv6) TrueForge's SSRF guard also blocks the model host: then add that host too, e.g. `'["localhost","127.0.0.1","<resource>.services.ai.azure.com"]'`.
+- **Why the allow-list:** `python -m scripts.start_trueforge` starts the pinned TrueForge version with localhost, 127.0.0.1 and the exact HTTPS `<resource>.services.ai.azure.com` host from `AZURE_FOUNDRY_ENDPOINT` when set. For other providers or custom hosts, use the manual startup command in `docs/dry-run.md`. TrueForge blocks MCP servers on localhost by default, and the allow-list lets it reach our local tools. On some networks (NAT64/IPv6) TrueForge's SSRF guard also blocks the model host: then add that host too, e.g. `'["localhost","127.0.0.1","<resource>.services.ai.azure.com"]'`.
 - **Older Node:** if your Node is older than 22.14, run `npx -y -p node@22.21.0 -p @truefoundry/trueforge@0.188.0 trueforge` instead.
 
 ## Running it
 
-**From the app (http://localhost:3000):** open **Claims**, pick a case and press **Run**, or ask the **Assistant** about the selected claim. Each run is a TrueForge session (Model 1 runs as the registered `claim-auditor` agent when its registration matches the code). The app shows each tool call as it happens and fills the claim screen: line-by-line cuts, the insurer's letter compared line by line, both payables when the policy differs from the demo rules, the rules you can question, flags and actions taken. When the agent wants to send something, the request appears under **Approvals**: approve it, refuse it with a reason, or trust a record-keeping tool for a few minutes. If a model fails (401/403/404/5xx, connection error, 429 twice, or it goes silent after it has started answering) the app says so and the next model (`MODEL_2`, then `MODEL_3`) takes over in a fresh session; send tools are idempotent, so a switch never sends twice.
+**From the app (http://localhost:3000):** open **Claims**, pick a case and press **Run**, or ask the **Assistant** about the selected claim. Each run is a TrueForge session (Model 1 runs as the registered `claim-auditor` agent when its registration matches the code). The app shows each tool call as it happens and fills the claim screen: line-by-line cuts, the insurer's letter compared line by line, both payables when the policy differs from the demo rules, the rules you can question, flags and actions taken. When the agent wants to send something, the request appears under **Approvals**: approve it, refuse it with a reason, or trust a record-keeping tool for a few minutes. Before any approval request, if a model fails (401/403/404/5xx, connection error, 429 twice, or it goes silent after it has started answering) the app says so and the next model (`MODEL_2`, then `MODEL_3`) takes over in a fresh session; send tools are idempotent. After an approval request the launcher allows extra response time and never automatically replays the instruction. If the stream fails, inspect the original session and mock outbox before retrying.
 
 **Or directly in TrueForge:**
 

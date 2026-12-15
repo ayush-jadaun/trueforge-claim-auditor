@@ -144,6 +144,7 @@ class Attempt:
         self.cache_read = 0  # input tokens the provider served from its prompt cache (billed at a fraction)
         self.interacted = False  # the run stopped for a person (approval or question) at least once
         self.started = False
+        self.approval_requested = False
         self.deltas: dict = {}
 
     def _reader(self):
@@ -183,6 +184,9 @@ class Attempt:
         waiting, error = False, ""
         while True:
             limit = 3600 if waiting else self.watchdog if self.started else self.first_wait
+            if self.approval_requested and not waiting:
+                # After a decision we cannot safely replay the original instruction.
+                limit = max(limit, last_model_seconds())
             try:
                 kind, x = self.q.get(timeout=limit)
             except queue.Empty:
@@ -196,6 +200,7 @@ class Attempt:
             self.started = self.started or starts_work(str(ev.type))
             if ev.type == "tool.approval_required":
                 waiting, self.interacted = "approval", True
+                self.approval_requested = True
                 self.update(state="waiting_approval", step="waiting for your approval in TrueForge")
             elif ev.type == "tool.response_required":
                 waiting, self.interacted = "answer", True
@@ -203,7 +208,7 @@ class Attempt:
             elif ev.type in ("turn.update", "turn.done"):
                 st = ev.state.status
                 if st == "running" and waiting:
-                    self.update(state="running", step="answered, continuing" if waiting == "answer" else "approved, continuing")
+                    self.update(state="running", step="answered, continuing" if waiting == "answer" else "approval decision received, continuing")
                     waiting = False
                 if st == "error":
                     error = getattr(ev.state, "message", "") or "model error"
@@ -350,6 +355,13 @@ def run_with_fallback(run: dict, tf, chain: list[tuple[int, str]], spec_for, sle
             if outcome == "done":
                 _save_answer(run, tf, a, spec, model)
                 update(state="done", step="finished", session_id=a.sid, result_line=_final_line(tf, a.sid))
+                return
+            if getattr(a, "approval_requested", False):
+                # A fresh session loses both denials and the outcome of any allowed write.
+                # Stop even on a 429 or a disconnect before we see the decision itself.
+                update(state="failed", step="stopped after approval request", session_id=a.sid,
+                       error="No automatic retry after an approval request. Check the original TrueForge session "
+                             "and outbox before taking further action.")
                 return
             rate_limited = classify(detail) == "retry"
             early_timeout = last and initial_connect_timeout(detail, a.started, sum(a.tokens))

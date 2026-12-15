@@ -14,6 +14,24 @@ def isolate(tmp_path, monkeypatch):
     monkeypatch.setenv("OUTBOX_DIR", str(tmp_path / "mock"))
 
 
+def test_chat_counts_only_the_reconciliation_tolerance_as_evidence(make_case):
+    d = make_case([dict(description="MRI", amount=4100)], insurer_settled_amount=3690)
+    audit = run_case(d)
+    text = "Settlement matches the policy calculation within ₹1."
+    assert score.check_chat(text, audit, d)["ok"]
+    for wrong in ("₹1.01", "₹10", "₹1,000"):
+        assert not score.check_chat(text.replace("₹1", wrong), audit, d)["ok"]
+    assert not score.check_chat(text + " Deduction ₹1.", audit, d)["ok"]
+
+
+def test_invalid_currency_count_is_only_evidence_in_the_error(make_case):
+    d = make_case([dict(description="MRI", amount=4100)], room_days="₹2")
+    audit = run_case(d)
+    report = render_markdown(audit)
+    assert score.check_chat(report, audit, d)["ok"]
+    assert not score.check_chat(report + " Payable ₹2.", audit, d)["ok"]
+
+
 def test_policy_conflict_card_cites_sources_and_rejects_added_column(make_case):
     d = make_case([dict(description=name, amount=value) for name, value in [
         ("Room rent", 12000), ("ICU charges", 14000), ("Surgeon fee", 6000), ("Stent", 7000)]],

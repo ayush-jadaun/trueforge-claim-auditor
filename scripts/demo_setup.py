@@ -78,7 +78,7 @@ def model_hosts(tf, chain: list[str]) -> dict:
 
 
 base = os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790")
-check("TrueForge reachable", reachable(base), "start it: OUTBOUND_URL_ALLOWED_HOSTS='[\"localhost\",\"127.0.0.1\"]' npx -y @truefoundry/trueforge@0.188.0")
+check("TrueForge reachable", reachable(base), "start it: python -m scripts.start_trueforge")
 mcp = f"http://127.0.0.1:{os.getenv('MCP_PORT', '8000')}/mcp"
 check("MCP tools server reachable", reachable(mcp, b"{}"), "start it: python -m claimaudit.server")
 if reachable(mcp, b"{}"):
@@ -94,6 +94,9 @@ if ok:
     from setup_agent import manifest, model_chain
     chain = model_chain()
     check("MODEL_1 set", bool(chain), "set MODEL_1 in .env")
+    easy = os.getenv("EASY_MODEL", "").strip()
+    if easy and easy not in chain:
+        chain.append(easy)
     hosts = model_hosts(tf, chain)
     need = sorted(h for h, why in hosts.items() if why)
     for h, why in hosts.items():
@@ -103,8 +106,9 @@ if ok:
         line = json.dumps(["localhost", "127.0.0.1", *need]).replace(" ", "")
         print(f"       start TrueForge with:  OUTBOUND_URL_ALLOWED_HOSTS='{line}' npx -y @truefoundry/trueforge@0.188.0")
     for i, model in enumerate(chain, 1):
-        (check if i == 1 else warn)(f"model {i} {model} configured in TrueForge", model in models,
-                                    "run python scripts/setup_models.py or add it in Settings -> Models")
+        label = "EASY_MODEL" if model == easy else f"model {i}"
+        check(f"{label} {model} configured in TrueForge", model in models,
+              "run python scripts/setup_models.py or add it in Settings -> Models")
         if "--ping" in sys.argv and model in models:
             reply, err = "", ""
             try:
@@ -126,7 +130,7 @@ if ok:
                 err = str(e)
             hint = ("model host blocked? add it to OUTBOUND_URL_ALLOWED_HOSTS and restart TrueForge (see docs/dry-run.md)"
                     if "allowed" in err.lower() or "ssrf" in err.lower() or "connect" in err.lower() else err[:160])
-            (check if i == 1 else warn)(f"model {i} answers ({reply.strip()[:20] or 'no reply'})", bool(reply) and not err, hint)
+            check(f"{label} answers ({reply.strip()[:20] or 'no reply'})", bool(reply.strip()) and not err, hint)
     subprocess.run([sys.executable, str(ROOT / "scripts" / "setup_agent.py")], check=False, capture_output=True)
     agents = {a.name: a for a in tf.agents.list()}
     for name in ("claim-auditor", "claim-auditor-batch"):

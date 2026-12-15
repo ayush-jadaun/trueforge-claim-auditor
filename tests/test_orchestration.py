@@ -3,6 +3,7 @@ import ast
 import json
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -116,6 +117,40 @@ def test_retry_budget_and_outage_reporting(monkeypatch, errors, expected):
 def test_first_output_timeout_is_independent_of_final_stream_timeout():
     attempt = launcher.Attempt(None, {}, "", {}, "", lambda **kw: None, 180, 60)
     assert attempt.first_wait == 60
+
+
+@pytest.mark.parametrize("decision", ["deny", "allow", None])
+def test_no_retry_or_fallback_once_approval_requested(monkeypatch, decision):
+    session = SimpleNamespace(id="original")
+    tf = SimpleNamespace(sessions=SimpleNamespace(create=lambda **kw: SimpleNamespace(data=session)))
+
+    def interrupted(self):
+        self.q.put(("ev", SimpleNamespace(type="tool.approval_required")))
+        if decision:
+            self.q.put(("ev", SimpleNamespace(type="user.tool_approval", approval=SimpleNamespace(status=decision))))
+            self.q.put(("ev", SimpleNamespace(type="turn.update", state=SimpleNamespace(status="running"))))
+        self.q.put(("exc", "HTTP 429"))
+
+    monkeypatch.setattr(launcher.Attempt, "_reader", interrupted)
+    run = launcher.new_run("case", "Audit claim case")
+    try:
+        launcher.run_with_fallback(run, tf, [(1, "primary"), (2, "backup")], str, sleep=pytest.fail)
+        assert run["state"] == "failed" and run["session_id"] == "original"
+        assert len(run["attempts"]) == 1
+        assert "No automatic retry" in run["error"]
+        assert not any("approved," in e["text"] for e in run["events"])
+    finally:
+        launcher.RUNS.pop(run["run_id"])
+
+
+def test_runtime_only_adds_the_configured_azure_resource():
+    from scripts.start_trueforge import allowed_hosts
+
+    local = ["localhost", "127.0.0.1"]
+    host = "demo-1.services.ai.azure.com"
+    assert allowed_hosts(f"https://{host}/openai/v1") == local + [host]
+    for endpoint in ("", f"http://{host}", f"https://{host}.example.org", "https://example.org"):
+        assert allowed_hosts(endpoint) == local
 
 
 def test_mcp_initialization_precedes_the_first_provider_connection():

@@ -5,6 +5,7 @@ expected.json. --e2e runs the named cases through a real TrueForge session (auto
 audit.json the agent's audit_claim call wrote."""
 import argparse
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -191,8 +192,19 @@ def check_chat(text, audit, case_dir):
     if (case_dir / "insurer_reply.json").exists():
         evidence["escalation"] = check_escalation(case_dir, audit)
     evidence["chat_values"] = figures
-    # The report uses this literal to describe the reconciliation tolerance.
-    text = text.replace("Settlement matches the policy (within \u20b91)", "")
+    # A reconciliation tolerance is not a claim amount. Do not exempt ₹1 in general.
+    shortfall = summary.get("shortfall", {}).get("value")
+    if shortfall is not None and abs(shortfall) <= 1:
+        text = re.sub(r"\bmatches the policy(?: calculation)? \(?within ₹1(?!\w|[.,]\d)", "", text, flags=re.I)
+    # A stopped report can quote malformed counts verbatim. Match only the
+    # corresponding field diagnostic, not the same number elsewhere in prose.
+    for flag in audit.get("flags", []):
+        detail = flag.get("detail", "")
+        match = re.fullmatch(r"claim\.json field '(room_days|icu_days|patient_age)' invalid: '(₹[0-9]+)'", detail)
+        if flag["flag"] == "MISSING_FIELD" and match:
+            field, value = match.groups()
+            name = field.replace("_", r"\\?_")
+            text = re.sub(rf"\bfield '?{name}'? (?:is )?invalid(?::| because it is) '{value}'", "", text)
     return textcheck.check_text(text, evidence, "explanation", case["claim"], policy)
 
 
