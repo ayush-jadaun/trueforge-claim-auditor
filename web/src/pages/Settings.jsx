@@ -32,25 +32,25 @@ function host(url, fallback) {
 function Status({ ok, label, detail }) {
   const color = ok === true ? "var(--teal)" : ok === false ? "var(--cut)" : "var(--muted-2)";
   return (
-    <div className="row" style={{ justifyContent: "space-between", padding: "12px 0", borderBottom: "1px solid var(--line)", gap: 12, flexWrap: "wrap" }}>
-      <span className="row" style={{ gap: 10, fontWeight: 600, fontSize: 14 }}>
+    <div className="set-row">
+      <span className="name">
         <span className="dot" style={{ background: color }} />
         {label}
-        <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>
-          {ok === true ? "connected" : ok === false ? "not reachable" : "checking…"}
-        </span>
+        <small>{ok === true ? "connected" : ok === false ? "not reachable" : "checking…"}</small>
       </span>
-      <span className="mono muted" style={{ fontSize: 13 }}>{detail}</span>
+      <span className="val mono" title={detail}>
+        {detail}
+      </span>
     </div>
   );
 }
 
 function Block({ title, sub, children }) {
   return (
-    <section className="card" style={{ padding: 24, display: "grid", gridTemplateColumns: "minmax(200px, 1fr) minmax(0, 2fr)", gap: 24 }}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+    <section className="card set-block">
+      <div>
         <h2>{title}</h2>
-        {sub ? <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>{sub}</p> : null}
+        {sub ? <p>{sub}</p> : null}
       </div>
       <div style={{ minWidth: 0 }}>{children}</div>
     </section>
@@ -75,13 +75,13 @@ export default function Settings() {
       <StatusBanners />
       <header className="topbar">
         <div className="topbar-in">
-          <div style={{ display: "flex", flexDirection: "column" }}>
+          <div className="topbar-title">
             <h1 className="h-title">Settings</h1>
             <span className="h-sub">Agent, models and appearance</span>
           </div>
         </div>
       </header>
-      <main className="main" style={{ maxWidth: 1000, width: "100%" }}>
+      <main className="main" style={{ maxWidth: 1040, width: "100%" }}>
         <Block title="Connection" sub="The agent runs on TrueForge in the background. You never need to open it.">
           <Status ok={tfOk} label="TrueForge" detail={`${host(config && config.trueforge_url, "localhost:8790")}${tfMode === "launcher" ? " · via launcher" : ""}`} />
           <Status ok={launcherOk} label="Launcher API" detail={isMock() ? "sample data (?mock=1)" : "127.0.0.1:8765"} />
@@ -93,24 +93,25 @@ export default function Settings() {
         <Block title="Models, in fallback order" sub="If a model fails or goes quiet, the next one takes over in a fresh session. Sends never repeat.">
           <div style={{ display: "flex", flexDirection: "column" }}>
             {slots.map((m, i) => (
-              <div key={i} className="row" style={{ gap: 12, padding: "12px 0", borderBottom: "1px solid var(--line)" }}>
+              // name on the first line, the model's full id under it: the id is long, so it gets its own line and an
+              // ellipsis (full text on hover) instead of wrapping mid-name
+              <div key={i} className="set-row" style={{ justifyContent: "flex-start", gap: 12 }}>
                 <span className={`slot${i === 0 ? " first" : ""}`}>{i + 1}</span>
-                <span className="grow" style={{ fontSize: 14 }}>
-                  <b style={{ fontWeight: 600 }}>MODEL_{i + 1}</b>{" "}
-                  {m ? (
-                    <>
-                      <span className="mono muted" style={{ fontSize: 13 }}>{m.name}</span>
-                      {m.label ? <span className="muted"> · {m.label}</span> : null}
-                    </>
-                  ) : (
-                    <span className="muted">not set</span>
-                  )}
+                <span className="grow">
+                  <span className="name">
+                    {m ? m.label || m.name : `Model ${i + 1}`}
+                    {m ? null : <small>not set</small>}
+                  </span>
+                  <span className="val mono" title={m ? m.name : undefined}>
+                    MODEL_{i + 1}
+                    {m ? ` = ${m.name}` : ""}
+                  </span>
                 </span>
                 {m ? <Pill tone={i === 0 ? "ok" : "neutral"}>{i === 0 ? "Primary" : "Backup"}</Pill> : null}
               </div>
             ))}
-            <p className="muted" style={{ fontSize: 13, margin: "12px 0 0" }}>
-              Switch model after no response for <span className="mono" style={{ color: "var(--ink)" }}>{config && config.watchdog_seconds ? config.watchdog_seconds : "—"}</span> seconds.
+            <p className="muted" style={{ fontSize: 13, margin: "14px 0 0" }}>
+              Switch model after no response for <span className="money" style={{ color: "var(--ink)" }}>{config && config.watchdog_seconds ? config.watchdog_seconds : "—"}</span> seconds.
             </p>
             <p className="footnote" style={{ marginTop: 6 }}>
               Read-only here. Change <span className="mono">MODEL_1…3</span> and the watchdog in <span className="mono">.env</span>, then restart the launcher.
