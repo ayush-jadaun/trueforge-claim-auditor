@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, MAX_MESSAGE } from "../lib/api.js";
 import { useAppData, useClaimRows } from "../lib/appdata.jsx";
-import { useDocumentTitle, useLoad } from "../lib/hooks.js";
+import { useAutosize, useDocumentTitle, useLoad } from "../lib/hooks.js";
 import { claimToAudit } from "../lib/cases.js";
+import { billLabel, claimSub } from "../lib/runs.js";
 import { inr, plural, seconds, clauseNumber, stripCaseContext } from "../lib/format.js";
 import { CUT, RUN_PILL, VERDICT, kindLabel, stepLabel } from "../lib/labels.js";
 import { tf } from "../tf/index.js";
@@ -11,6 +12,7 @@ import { BotAvatar, Check, Icon } from "../components/Icons.jsx";
 import { ErrorNote, FileBadge, MoneyText, Pill, RichText, Skeleton, Spinner } from "../components/ui.jsx";
 import LetterCard, { letterText } from "../components/LetterCard.jsx";
 import QuestionCard from "../components/QuestionCard.jsx";
+import Select from "../components/Select.jsx";
 import { StatusBanners } from "../App.jsx";
 
 const ACTIVE = new Set(["queued", "running", "waiting_approval", "waiting_answer"]);
@@ -142,6 +144,7 @@ export default function Assistant() {
 
   // ---- sending
   const [draft, setDraft] = useState("");
+  const draftRef = useAutosize(draft);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(null);
   const [optimistic, setOptimistic] = useState(null);
@@ -240,16 +243,16 @@ export default function Assistant() {
         <StatusBanners />
         <header className="chat-head">
           <div className="row" style={{ gap: 10, minWidth: 0 }}>
-            <h1>{title}</h1>
+            <h1 title={title}>{title}</h1>
             {chatMode && pill ? <Pill tone={pill.tone}>{pill.label}</Pill> : null}
           </div>
           {caseId ? (
-            <div className="row" style={{ gap: 8 }}>
-              <Link className="btn btn-outline btn-sm" style={{ height: 34, borderRadius: 9 }} to={`/claims/${caseId}`}>
+            <div className="row" style={{ gap: 8, flex: "none" }}>
+              <Link className="btn btn-outline btn-md" to={`/claims/${caseId}`}>
                 Full audit
               </Link>
               {plain && plain.policy ? (
-                <Link className="btn btn-outline btn-sm" style={{ height: 34, borderRadius: 9 }} to={`/policy/${plain.policy.id}?case=${caseId}`}>
+                <Link className="btn btn-outline btn-md" to={`/policy/${plain.policy.id}?case=${caseId}`}>
                   Policy
                 </Link>
               ) : null}
@@ -309,6 +312,7 @@ export default function Assistant() {
               </label>
               <textarea
                 id="ask"
+                ref={draftRef}
                 rows={1}
                 value={draft}
                 maxLength={MAX_MESSAGE}
@@ -323,23 +327,25 @@ export default function Assistant() {
                 disabled={readOnly || asking}
               />
               <div className="composer-bar">
-                <div className="row" style={{ gap: 6 }}>
+                <div className="row" style={{ gap: 8 }}>
                   {chatMode ? (
-                    caseId ? <span className="claim-chip">Claim · {(row && row.claim_id) || caseId}</span> : null
-                  ) : (
-                    <label className="claim-chip">
-                      Claim ·
-                      <select aria-label="Claim" value={picked} onChange={(e) => setPicked(e.target.value)}>
-                        {rows.map((r) => (
-                          <option key={r.case_id} value={r.case_id}>
-                            {r.claim_id && r.claim_id !== r.case_id ? `${r.claim_id} (${r.case_id})` : r.case_id}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {draft.length > 200 ? (
-                    <span className="count-note">
+                    caseId ? (
+                      <span className="claim-chip" title={(row && row.claim_id) || caseId}>
+                        <span>Claim · {(row && row.claim_id) || caseId}</span>
+                      </span>
+                    ) : null
+                  ) : rows.length ? (
+                    <Select
+                      variant="chip"
+                      label="Claim to check"
+                      prefix="Claim"
+                      value={picked}
+                      onChange={setPicked}
+                      options={rows.map((r) => ({ value: r.case_id, label: r.claim_id || r.case_id, sub: [claimSub(r), r.status_label || (r.audited ? "Audited" : "Not audited")].filter(Boolean).join(" · ") }))}
+                    />
+                  ) : null}
+                  {draft.length > MAX_MESSAGE * 0.66 ? (
+                    <span className={`count-note${draft.length >= MAX_MESSAGE ? " over" : ""}`}>
                       {draft.length}/{MAX_MESSAGE}
                     </span>
                   ) : null}
@@ -384,7 +390,7 @@ function Welcome({ rows, picked, setPicked, offline }) {
                   <span className="t2">
                     {r.case_id}
                     {r.policy_name ? ` · ${r.policy_name}` : ""}
-                    {r.bill ? ` · ${String(r.bill).toUpperCase()} bill` : ""}
+                    {r.bill ? ` · ${billLabel(r.bill)}` : ""}
                   </span>
                 </span>
                 <Pill tone={r.stage === "waiting_for_you" ? "warn" : r.audited ? "ok" : "neutral"}>{r.status_label || (r.audited ? "Audited" : "Not audited")}</Pill>
@@ -577,7 +583,7 @@ function TurnView({ turn, user, files, plain, plainLoading, res, last, run, onCh
       {turn.text && !approvals.length ? (
         plain ? (
           <div>
-            <button className="btn btn-ghost" style={{ height: 28, padding: 0, fontSize: 13 }} onClick={() => setShowFull(!showFull)} aria-expanded={showFull}>
+            <button className="link-btn" onClick={() => setShowFull(!showFull)} aria-expanded={showFull}>
               {showFull ? "Hide the assistant's full reply" : "Show the assistant's full reply"}
             </button>
             {showFull ? <RichText text={turn.text} /> : null}
@@ -789,11 +795,7 @@ function Choices({ next, onChoice, disabled }) {
             </span>
             {n.sub ? <span className="t2">{n.sub}</span> : null}
           </span>
-          {n.recommended ? (
-            <span className="pill pill-ok" style={{ fontSize: 11, padding: "3px 8px" }}>
-              Recommended
-            </span>
-          ) : null}
+          {n.recommended ? <span className="pill pill-ok sm">Recommended</span> : null}
         </button>
       ))}
     </div>
@@ -824,10 +826,10 @@ function Tracker({ caseId, res, loading, row, pending }) {
   const placeholder = pending.some((a) => /\[(policyholder|your) name\]/i.test(letterText(a)));
   return (
     <aside className="rail" aria-label="Claim tracker">
-      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      <div className="rail-head">
         <span className="lbl">This claim</span>
-        <span style={{ fontSize: 17, fontWeight: 650 }}>{(row && row.claim_id) || (audit && audit.case) || caseId}</span>
-        <span style={{ fontSize: 13, color: "var(--muted)" }}>{policyBits.length ? policyBits.join(" · ") : caseId}</span>
+        <b>{(row && row.claim_id) || (audit && audit.case) || caseId}</b>
+        <span>{policyBits.length ? policyBits.join(" · ") : caseId}</span>
       </div>
 
       <section>
@@ -841,7 +843,7 @@ function Tracker({ caseId, res, loading, row, pending }) {
           <li>
             <span className={`ring${audit ? " done" : ""}`}>{audit ? <Icon name="check" size={11} width={3.5} stroke="#fff" /> : null}</span>
             <span className="grow">Audit done</span>
-            {audit && plain ? Number(m.owed) > 0 ? <span className="mono" style={{ color: "var(--teal-ink)" }}>{inr(m.owed)} owed</span> : <span className="muted">{(VERDICT[plain.verdict] || {}).label || ""}</span> : <span className="muted">not yet</span>}
+            {audit && plain ? Number(m.owed) > 0 ? <span className="money" style={{ color: "var(--teal-ink)" }}>{inr(m.owed)} owed</span> : <span className="muted">{(VERDICT[plain.verdict] || {}).label || ""}</span> : <span className="muted">not yet</span>}
           </li>
           <li>
             <span className={`ring${sent ? " done" : decisionNow ? " now" : ""}`}>{sent ? <Icon name="check" size={11} width={3.5} stroke="#fff" /> : null}</span>
@@ -874,7 +876,7 @@ function Tracker({ caseId, res, loading, row, pending }) {
                 {a.tool_name === "submit_grievance" && Number(m.owed) > 0 ? (
                   <>
                     {" "}
-                    for <span className="mono">{inr(m.owed)}</span>
+                    for <span className="money">{inr(m.owed)}</span>
                   </>
                 ) : null}
               </span>
@@ -906,19 +908,19 @@ function Tracker({ caseId, res, loading, row, pending }) {
           <h2 style={{ marginBottom: 2 }}>Money</h2>
           <div className="kv">
             <span className="k">Billed</span>
-            <span className="mono">{inr(m.billed)}</span>
+            <span className="money">{inr(m.billed)}</span>
           </div>
           <div className="kv">
             <span className="k">Policy allows</span>
-            <span className="mono">{inr(m.allows)}</span>
+            <span className="money">{inr(m.allows)}</span>
           </div>
           <div className="kv">
             <span className="k">Insurer paid</span>
-            <span className="mono">{inr(m.paid)}</span>
+            <span className="money">{inr(m.paid)}</span>
           </div>
           <div className="kv total">
             <span className="k">You're owed</span>
-            <span className="mono v">{inr(m.owed)}</span>
+            <span className="money v">{inr(m.owed)}</span>
           </div>
         </section>
       ) : !audit ? (
@@ -932,7 +934,7 @@ function Tracker({ caseId, res, loading, row, pending }) {
         <section>
           <h2 style={{ marginBottom: 2 }}>Files</h2>
           {files.map((f) => (
-            <Link key={f} to={`/claims/${caseId}`} className="kv" style={{ color: "var(--ink)" }}>
+            <Link key={f} to={`/claims/${caseId}`} className="kv" style={{ color: "var(--ink)" }} title={f}>
               <span>{f}</span>
               <span className="muted">{/bill/i.test(f) && plain.facts.rows ? plural(plain.facts.rows, "row") : String(f).split(".").pop().toUpperCase()}</span>
             </Link>
