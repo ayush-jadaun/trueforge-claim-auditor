@@ -138,7 +138,7 @@ export default function Sidebar() {
         {sessions.length ? (
           sessions.slice(0, 8).map((s) => {
             const md = s.metadata || {};
-            const to = md.run_id ? `/chat/${md.run_id}?s=${encodeURIComponent(s.id)}${md.case_id ? `&case=${encodeURIComponent(md.case_id)}` : ""}` : `/session/${encodeURIComponent(s.id)}`;
+            const to = md.run_id ? `/chat/${md.run_id}?s=${encodeURIComponent(s.id)}${md.case_id ? `&case=${encodeURIComponent(md.case_id)}` : ""}${md.policy_id ? `&policy=${encodeURIComponent(md.policy_id)}` : ""}` : `/session/${encodeURIComponent(s.id)}`;
             return (
               <Link key={s.id} to={to} className={currentSession === s.id ? "on" : ""} title={s.title || s.id}>
                 <span className="dot" style={{ width: 6, height: 6, background: s.status === "paused" ? "var(--warn-dot)" : "transparent" }} />

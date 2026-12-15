@@ -527,6 +527,13 @@ export async function mockApi(method, path, body) {
     if (p === "/api/grievances") return grievances();
     if (p === "/api/portfolio") return portfolio();
     if (p === "/api/fanout") return FANOUT;
+    if (p === "/api/policies")
+      return [
+        { id: "basic", name: "Synthetic Shield Basic", insurer: "DemoCare Insurance Co.", wording_pdf: true, room: "1% of SI/day", copay: "10% on every claim", sub_limits: 1, to_question: 0 },
+        { id: "plus", name: "Synthetic Shield Plus", insurer: "DemoCare Insurance Co.", wording_pdf: true, room: "No limit", copay: "None", sub_limits: 2, to_question: 0 },
+        { id: "senior", name: "Synthetic Senior Care", insurer: "DemoCare Insurance Co.", wording_pdf: true, room: "1% of SI/day", copay: "20% from age 60", sub_limits: 1, to_question: 0 },
+        { id: "trap", name: "Synthetic Saver", insurer: "DemoCare Insurance Co.", wording_pdf: false, room: "1% of SI/day", copay: "10% on every claim", sub_limits: 1, to_question: 3 },
+      ];
     if ((m = p.match(/^\/api\/policy\/([\w-]+)$/))) return m[1] === "basic" ? POLICY_BASIC : { ...POLICY_BASIC, id: m[1], name: "Synthetic Shield Plus" };
     if (p === "/api/approvals") return approvalsApi();
     if (p === "/api/sessions") return mockTf.listSessions();

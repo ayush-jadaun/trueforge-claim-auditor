@@ -93,15 +93,15 @@ export function cronText(cron, tz) {
   return cron || "";
 }
 
-const CASE_CONTEXT = "\n\n[Selected claim in the app:";
+const CONTEXTS = ["\n\n[Selected claim in the app:", "\n\n[Selected policy in the app:"];
 
 /**
- * The launcher appends a hidden context block to the model's first message ("\n\n[Selected claim in the app: <id>. …]",
- * claimaudit/launcher.py with_case_context). Drop it before showing the person's own words.
+ * The launcher appends a hidden context block to the model's first message ("\n\n[Selected claim in the app: <id>. …]"
+ * or "[Selected policy in the app: …]", claimaudit/launcher.py). Drop it before showing the person's own words.
  */
 export function stripCaseContext(text) {
   const s = String(text ?? "");
-  const i = s.lastIndexOf(CASE_CONTEXT);
+  const i = Math.max(...CONTEXTS.map((c) => s.lastIndexOf(c)));
   if (i < 0 || !s.trimEnd().endsWith("]")) return s;
   return s.slice(0, i).trimEnd();
 }
