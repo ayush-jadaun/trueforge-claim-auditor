@@ -14,6 +14,34 @@ def isolate(tmp_path, monkeypatch):
     monkeypatch.setenv("OUTBOX_DIR", str(tmp_path / "mock"))
 
 
+def test_policy_conflict_card_cites_sources_and_rejects_added_column(make_case):
+    d = make_case([dict(description=name, amount=value) for name, value in [
+        ("Room rent", 12000), ("ICU charges", 14000), ("Surgeon fee", 6000), ("Stent", 7000)]],
+        policy_id="trap", room_days=2, icu_days=1, insurer_settled_amount=26000)
+    out = server.audit_claim(d.name)
+    audit = json.loads((d / "audit.json").read_text(encoding="utf8"))
+    assert out["payable"] == 28800 and out["shortfall"] == 2800
+    assert all(flag["source"] in out["card"] for flag in audit["flags"])
+    final = out["card"] + "\n\n" + out["report"]
+    assert not score.check_audit_blocks(final, audit, d.name)
+    edited = final.replace('Col("Source"', 'Col("Extra", []), Col("Source"', 1)
+    assert score.check_audit_blocks(edited, audit, d.name) == ["missing or modified audit card"]
+
+
+def test_mixed_stop_requires_card_report_and_both_corrections(make_case):
+    d = make_case([dict(description="ZQ908", amount=500)], bill_total_stated=720)
+    out = server.audit_claim(d.name)
+    audit = json.loads((d / "audit.json").read_text(encoding="utf8"))
+    assert set(out["flags"]) == {"UNCATEGORISED", "TOTAL_MISMATCH"}
+    assert out["payable"] is None and out["recommended_action"] == "human_review"
+    assert "No further tools" in out["next_steps"]
+    assert "absolute bill discrepancy 220.00" in out["report"]
+    assert score.check_chat("Bill discrepancy ₹220.00", audit, d)["ok"]
+    assert not score.check_chat("Bill discrepancy ₹220.01", audit, d)["ok"]
+    assert not score.check_audit_blocks(out["card"] + "\n" + out["report"], audit, d.name)
+    assert len(score.check_audit_blocks("Fix the category and total.", audit, d.name)) == 2
+
+
 def test_large_result_is_complete_across_pages(make_case):
     d = make_case([dict(description="CBC", amount=i) for i in list(range(1, 151)) * 2],
                   insurer_settled_amount=10192.50)

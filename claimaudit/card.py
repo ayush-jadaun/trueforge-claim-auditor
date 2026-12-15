@@ -185,8 +185,11 @@ def render_card(res: dict) -> str:
     if flags:
         tabs.append("t3")
         p["t3"] = "TabItem(\"flags\", \"Flags\", [flagtbl])"
+        # Keep the clause beside the finding. The full rule commentary is in the report.
+        details = [f["detail"].partition(f" ({f['rule']}:")[0] if f.get("rule") else f["detail"] for f in flags]
         p["flagtbl"] = ("Table([Col(\"Flag\", " + arr(tag(f["flag"], "warning") for f in flags) + "), Col(\"Detail\", "
-                        + arr(q(f["detail"][:120]) for f in flags) + ")])")
+                        + arr(q(detail) for detail in details) + "), Col(\"Source\", "
+                        + arr(q(f["source"]) for f in flags) + ")])")
     if res["missing_documents"]:
         tabs.append("t4")
         p["t4"] = "TabItem(\"docs\", \"Missing documents\", [docs])"
