@@ -23,11 +23,19 @@ export function useStartRun() {
   return { start, busy, error };
 }
 
+/** What the bill is, in words: "CSV bill", "PDF bill", or the launcher's own text for anything else ("Estimate (quote.csv)"). */
+export function billLabel(bill) {
+  const b = String(bill || "").trim();
+  if (!b) return "";
+  if (/^[a-z]{2,4}$/i.test(b)) return `${b.toUpperCase()} bill`;
+  return b.charAt(0).toUpperCase() + b.slice(1);
+}
+
 /** Second line under a claim name, e.g. "sample-normal · Shield Plus" or "PDF bill · new". */
 export function claimSub(r) {
   const pol = r.policy_name ? String(r.policy_name).replace(/^Synthetic /, "") : "";
   if (r.audited) return [r.case_id, pol].filter(Boolean).join(" · ");
-  return [r.bill ? `${String(r.bill).toUpperCase()} bill` : "", pol || "new"].filter(Boolean).join(" · ");
+  return [billLabel(r.bill), pol || "new"].filter(Boolean).join(" · ");
 }
 
 export const isEstimate = (r) => /estimate|quote/i.test(r.case_id);
