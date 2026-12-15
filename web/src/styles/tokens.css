@@ -3,6 +3,19 @@
   --font: Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --serif: Georgia, "Times New Roman", serif;
+  /* Rupee figures and counts: the UI face with tabular numerals (Geist Mono's zero is always slashed). Set to var(--mono) to go back. */
+  --num: var(--font);
+
+  /* Radius: 6 small chips · 8 controls · 10 buttons and inputs · 14 cards · 16 feature cards */
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 16px;
+  /* Layout: page gutter, card inset, and one height for every control that sits in a toolbar */
+  --gutter: 32px;
+  --inset: 20px;
+  --ctl: 36px;
 
   --paper: #f7f8f5;
   --surface: #ffffff;
@@ -20,6 +33,7 @@
   --muted: #55625d;
   --muted-2: #9aa59f;
   --icon: #6b7772;
+  --placeholder: #8b9791;
 
   --forest: #173a35;
   --teal: #31877c;
@@ -78,6 +92,7 @@
   --muted: #9aa59f;
   --muted-2: #6f7d77;
   --icon: #9aa59f;
+  --placeholder: #74827c;
 
   --forest: #0b1715;
   --teal: #7cc4b8;
