@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, clauseNumber, count, cronText, inr, moneyParts, sessionLabel } from "./format.js";
+import { ago, clauseNumber, count, cronText, dropEmptyResultLine, inr, moneyParts, sessionLabel } from "./format.js";
 
 describe("inr", () => {
   it("uses Indian grouping", () => {
@@ -58,5 +58,17 @@ describe("moneyParts", () => {
   });
   it("leaves plain numbers alone", () => {
     expect(moneyParts("row 5 of claim 2026, §4.3").some((p) => p.money)).toBe(false);
+  });
+});
+
+describe("dropEmptyResultLine", () => {
+  it("removes the closing line only when it reports nothing", () => {
+    expect(dropEmptyResultLine("Covered after 24 months (clause 3.5).\n\nResult: information only | Action: none")).toBe("Covered after 24 months (clause 3.5).");
+    expect(dropEmptyResultLine("Answer.\n`Result: information only | Action: none`")).toBe("Answer.");
+  });
+  it("keeps a result that says something", () => {
+    const text = "Letter drafted.\nResult: underpaid by ₹4,200 | Action: grievance GRV-1 written to the mock outbox";
+    expect(dropEmptyResultLine(text)).toBe(text);
+    expect(dropEmptyResultLine("Result: information only | Action: none\nand then more")).toBe("Result: information only | Action: none\nand then more");
   });
 });

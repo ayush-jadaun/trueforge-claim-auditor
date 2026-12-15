@@ -93,6 +93,17 @@ export function cronText(cron, tz) {
   return cron || "";
 }
 
+/**
+ * The agent ends every reply with a machine line, "Result: … | Action: …". When nothing was found to act on and
+ * nothing was done ("Result: information only | Action: none") the line says nothing to a person, so the chat leaves
+ * it out. Any other result line (an amount, a reference) stays.
+ */
+export function dropEmptyResultLine(text) {
+  const lines = String(text ?? "").trimEnd().split("\n");
+  if (/^\s*`?Result:\s*information only\s*\|\s*Action:\s*none\.?`?\s*$/i.test(lines[lines.length - 1] || "")) lines.pop();
+  return lines.join("\n").trimEnd();
+}
+
 const CONTEXTS = ["\n\n[Selected claim in the app:", "\n\n[Selected policy in the app:"];
 
 /**
