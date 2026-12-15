@@ -1,8 +1,34 @@
-# Live and offline verification, 13 December 2026
+# Verification and measured performance
 
-**Latest offline run, 16 December:** `python -m scripts.verify --count 1000 --seed 161226` passed 21/21 scenarios, 6/6 holdouts, 30/30 replay cases, 353 Python tests and 1,000/1,000 generated claims. The web client passed 70 tests.
+## 16 December 2026 · local release checks
 
-**Models:** every live result on this page used DeepSeek V4.1 Flash on Azure as the main model. The demo setup now uses Grok 4.7 first, DeepSeek as the backup and Claude Haiku 4.5 for simple read-only requests. These timings, tokens and costs have not been measured again on that setup.
+| Check | Result | What it measures |
+|---|---:|---|
+| `docker compose run --rm score` | 21/21 | Published [expected answers](../tests/cases); no model calls |
+| Holdout and reliability fixtures | 6/6 and 30/30 | Separate offline folders, not new live sessions |
+| Generated inputs, seed 161226 | 1,000/1,000 | Agreement with the separate reference in `scripts/redteam.py` |
+| Python / web | 384 / 71 passed | Regression checks; the production Vite build passed too |
+
+Repeat with `python -m scripts.verify --count 1000 --seed 161226` (native environment with the cache extra), `npm --prefix web test` and `npm --prefix web run build`. Do not sum these suites into one accuracy percentage. They overlap and exercise different layers.
+
+### Live launcher rehearsal: 50 normal and 50 hard claims
+
+[Case-level results](../evaluation/launcher-2026-12-16.csv) summarize synthetic CSV/JSON claims run through TrueForge with Grok 4.7 first and DeepSeek V4.1 Flash as backup. The panel used `Audit claim <id>`. Sessions and raw transcripts stayed local. The CSV records the final run per case, not a first-attempt success rate. One initial runtime configuration blocked the Azure fallback; that case was rerun after fixing the host configuration. Five scored runs switched models after stalls.
+
+- **100/100** saved tool audits matched the offline reference, including 21 human-review outcomes. **98** sessions finished with a response; two stopped for the appropriate question (accident or category). Neither question was answered by the harness.
+- **82/100** passed the original strict check, which included the expected pauses. Of 18 numeric alerts, 16 quoted the ₹1 tolerance, one quoted an invalid room-day input, and one was a real error. After review: **50/50 normal, 49/50 hard**. This is a manual review of a rehearsal, not an official score.
+- **J16H02:** the model said ₹5,900 before correcting the deduction to ₹5,000. The tool report was correct. **J16N10:** the backup asked again after a denial. The panel denied all 29 requests across 28 cases and wrote no mock filings. This tests refusal, not successful filing.
+- The subsequent guard changes were exercised on **six** targeted live replays. All six passed. They are labelled separately in the CSV. The entire 100-case panel was not rerun after the fixes. No claim of a perfect post-fix live score is warranted.
+
+### Cache verification, not audit accuracy
+
+[Native HTTP probes](../evaluation/cache-2026-12-16.csv) used TrueForge with Grok for standard requests and the configured Haiku 4.5 lightweight route, plus a temporary Redis instance. A no-action audit took 26.155 s initially and 0.103 s on replay. A changed bill, fresh request and judge mode created new sessions. During a simulated Redis outage a policy answer used local storage and the claim lookup ran live. These are individual measurements, not latency guarantees.
+
+The separate Docker check (`python scripts/check_docker.py --live`) measured **4.6 s** for one Haiku 4.5 policy summary and **0.005 s** of launcher time for the Redis replay. The original session used 4,474 tokens; the replay used zero and created no new session. These are not provider prompt-cache tokens. Actual costs depend on model rates and retries. No mixed-chain price is claimed.
+
+## 13 December 2026 · historical DeepSeek evaluation
+
+The following measurements used DeepSeek V4.1 Flash on Azure as primary. The USD and INR estimates below apply to those runs only.
 
 [Per-case metrics](../evaluation/live-2026-12-13.csv) record two complete TrueForge 0.188.0 runs on Azure with a local database, temporary folders and mock destinations. The harness answered scripted questions and auto-approved tool requests. These runs did not exercise Chrome, manual approval refusal, scheduled agents or the venue network.
 
@@ -49,7 +75,9 @@ An isolated source copy with the existing Python environment passed 167 pytest c
 | J07 normal | 93,479.99 after a category correction | Same amount on first pass |
 | J10 hard | 17,620 shortfall | Display the escalation warning and block filing without the original mock grievance |
 
-The original judge notes appear in `expected.json`. The two glove revisions use the synthetic category table. Offline results include revised expectations and are not a fresh independent live score. ## Historical measurements before the test replacement
+The original judge notes appear in `expected.json`. The two glove revisions use the synthetic category table. Offline results include revised expectations and are not a fresh independent live score.
+
+## Historical measurements before the test replacement
 
 The following sections refer to retired fixture IDs. Their commands and counts apply to older revisions only.
 
