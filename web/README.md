@@ -1,12 +1,12 @@
 # BimaAudit web app (`web/`)
 
-React 19 + Vite front end for the claim auditor. It talks to the launcher (`claimaudit/server.py`, port 8765) for claims, audits and runs, and to TrueForge (port 8790) for chat sessions, approvals and schedules.
+React 19 + Vite front end for the claim auditor. The browser uses `/api` for the launcher and `/tf` for TrueForge. In the [Docker stack](../docs/docker.md), Nginx serves the app at http://localhost:4173 and the separate TrueForge console is on http://localhost:18790. Do not start Vite preview on the same port.
 
-## Run
+## Native development
 
 ```bash
 cd web
-npm install
+npm ci
 npm run dev        # http://localhost:3000
 npm run build      # production build in dist/
 npm run preview    # serves dist/ on :4173 with the same proxy
@@ -33,11 +33,11 @@ The launcher's POST origin check must allow `http://localhost:3000` (and `:4173`
 
 ## Approval code
 
-Approvals normally go straight to TrueForge through `/tf`. When one goes through the launcher (after the switch above, with `?tf=launcher`, or when trusting a tool for a few minutes), the app asks for the code printed in the launcher terminal. The page keeps it in memory only and asks again after a reload or a wrong code.
+Approvals normally go straight to TrueForge through `/tf`. When one goes through the launcher (after the switch above, with `?tf=launcher`, or when trusting a tool for a few minutes), the app asks for the code printed in the launcher terminal (`docker compose logs launcher` in Docker). The page keeps it in memory only and asks again after a reload or a wrong code.
 
 ## New chat
 
-The start page lists claims and policies in two tabs. **Audit** (or **Estimate**) on a row starts a run in one click. Opening a claim or policy shows a brief with the next step and suggested questions, worked out in `src/lib/prompts.js` with no model call. A chat stays on one claim or one policy. A repeated policy question can come back as a **Saved answer**, with **Ask again** to call the model.
+The start page lists claims and policies in two tabs. **Audit** (or **Estimate**) on a row starts a run in one click. Opening a claim or policy shows a brief with the next step and suggested questions, worked out in `src/lib/prompts.js` with no model call. A chat stays on one claim or one policy. A repeated policy question can come back as a **Saved answer**. With Redis enabled, read-only claim questions and unchanged no-action audits may also be replayed. **Ask again** and **Re-audit live** send `fresh: true` to the original claim or policy. A replay creates no TrueForge session. The next message starts a new run. Context-dependent follow-ups in a live session keep their history. See [cache rules](../docs/answer-cache.md).
 
 ## Routes
 
@@ -52,10 +52,10 @@ The start page lists claims and policies in two tabs. **Audit** (or **Estimate**
 | `/batch` | Inbox watcher / batch audit |
 | `/policy/:policyId` | Policy reader (`?case=` highlights the clauses used in a claim) |
 | `/overview` | Dashboard |
-| `/settings` | Connection status, `MODEL_1` to `MODEL_3` (read-only; `EASY_MODEL` is not shown), theme |
+| `/settings` | Connection status, `MODEL_1` to `MODEL_3` (read-only; `EASY_MODEL` is not shown), cache status and reuse estimates, theme |
 
 ## Rules the code follows
 
-- Every ₹ figure comes from the API. The UI only formats it (Indian grouping).
+- The rules engine computes amounts. For direct `Audit claim <id>` replies with matching tool evidence, the chat can fall back to the tool card and report if the model changes a block or adds currency figures. This is not a general verifier for free-form replies.
 - Model and file text is shown as plain text, never as HTML. Raw JSON is never shown to users.
-- Nothing is sent without an explicit Approve click.
+- Filing tools require individual approvals and produce mock receipts. Temporary trust is limited to eligible record-keeping tools.

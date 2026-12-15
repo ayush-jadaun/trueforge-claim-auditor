@@ -193,7 +193,7 @@ export default function Assistant() {
   const working = (run && (run.state === "queued" || run.state === "running")) || (lastTurn && lastTurn.status === "running") || !!optimistic;
   const readOnly = chatMode && tfOk === false;
   const asking = questions.length > 0;
-  // a saved answer has no session behind it: the next message starts a new chat on the same policy
+  // A replay has no session: the next message starts a new chat on the same selection.
   const noSession = !!(run && run.cached && !sid);
   const canSend = !sending && !working && !pending.length && !asking && !readOnly && (chatMode ? !!sid || noSession : !!(picked || pickedPolicy));
 
@@ -263,8 +263,9 @@ export default function Assistant() {
       // TrueForge fixes tools and model at session creation. Keep contextual audit
       // follow-ups in place; change sessions for a new task or calculator result.
       if (run?.task && (caseId || policyId)) {
-        const { task } = await api.routeTask(msg, policyId);
-        if (task !== run.task || task === "arithmetic") {
+        const { task, standalone } = await api.routeTask(msg, policyId, caseId);
+        const repeat = msg.toLowerCase() === run.instruction?.trim().toLowerCase();
+        if (task !== run.task || task === "arithmetic" || repeat || standalone) {
           const next = policyId ? await api.startPolicyRun(policyId, msg) : await api.startRun(caseId, msg);
           setDraft("");
           navigate(`/chat/${next.run_id}`);
@@ -292,7 +293,9 @@ export default function Assistant() {
   }
 
   /** "Ask again" on a saved answer: the same question, sent to the model this time. */
-  const askAgain = () => begin(() => api.startPolicyRun(policyId, run.instruction, { fresh: true }));
+  const askAgain = () => begin(() => policyId
+    ? api.startPolicyRun(policyId, run.instruction, { fresh: true })
+    : api.startRun(caseId, run.instruction, { fresh: true }));
 
   // ---- suggested questions: worked out from this chat's claim or policy, minus what was already asked here
   const asked = [run && stripCaseContext(run.instruction), ...((view && view.turns) || []).map((t) => stripCaseContext(t.userText)), optimistic].filter(Boolean);
@@ -343,7 +346,7 @@ export default function Assistant() {
         ) : null}
         {chatMode && tfOk === false ? (
           <div className="banner warn" role="status">
-            <span className="grow">TrueForge isn't reachable on :8790, so the chat is read-only.</span>
+            <span className="grow">TrueForge isn't reachable, so the chat is read-only.</span>
           </div>
         ) : null}
 
@@ -525,7 +528,7 @@ function Transcript({ run, view, viewError, res, plain, resultLoading, labels, o
     <>
       {turns.map((t, i) => {
         const last = i === turns.length - 1;
-        const showPlain = i === auditIdx && (plain || (resultLoading && t.status !== "running"));
+        const showPlain = !run?.cached && i === auditIdx && (plain || (resultLoading && t.status !== "running"));
         const user = labels[t.userText] || stripCaseContext(t.userText);
         return (
           <TurnView
@@ -586,13 +589,13 @@ function RunMeta({ run, onFresh }) {
       <div className="run-meta" role="note">
         <Icon name="check" size={14} width={2.6} stroke="var(--teal)" />
         <span className="grow">
-          Saved answer{run.model_label ? `, first given by ${run.model_label}` : ""}
-          {saved.at ? ` ${ago(saved.at)}` : ""}. The question and the policy files are unchanged, so no model was called
+          {saved.kind === "audit" ? "Saved audit · read-only" : "Saved answer"} · {saved.source || "local"}
+          {saved.at ? ` · ${ago(saved.at)}` : ""}. Inputs unchanged. No model call or action
           {tokens ? ` (about ${count(tokens)} tokens saved)` : ""}.
         </span>
         <button type="button" className="link-btn" onClick={onFresh}>
           <Icon name="refresh" size={13} width={2.2} />
-          Ask again
+          {saved.kind === "audit" ? "Re-audit live" : "Ask again"}
         </button>
       </div>
     );
