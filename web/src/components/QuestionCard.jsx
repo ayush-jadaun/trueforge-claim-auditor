@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useAppData } from "../lib/appdata.jsx";
 import { tf } from "../tf/index.js";
 import { Icon } from "./Icons.jsx";
+import { AutoTextarea } from "./ui.jsx";
 
 export const MAX_ANSWER = 1000;
 
@@ -75,7 +76,7 @@ export default function QuestionCard({ q, answered = null, readOnly = false, onA
       {done === null ? (
         <form
           className="row"
-          style={{ gap: 8, alignItems: "stretch" }}
+          style={{ gap: 8, marginTop: 2, alignItems: "flex-end" }}
           onSubmit={(e) => {
             e.preventDefault();
             a.send(answerText(picked, free));
@@ -84,16 +85,17 @@ export default function QuestionCard({ q, answered = null, readOnly = false, onA
           <label className="sr" htmlFor={`qa-${q.tool_call_id}`}>
             Your answer
           </label>
-          <input
+          <AutoTextarea
             id={`qa-${q.tool_call_id}`}
-            className="input grow"
+            className="grow"
             maxLength={MAX_ANSWER}
             value={free}
             onChange={(e) => setFree(e.target.value)}
+            onEnter={(e) => e.currentTarget.form.requestSubmit()}
             placeholder={options.length ? (q.multi ? "Pick one or more above, or type your answer…" : "Or type your answer…") : "Type your answer…"}
             disabled={disabled}
           />
-          <button type="submit" className="btn btn-primary btn-sm" style={{ height: "auto", minHeight: 36 }} disabled={disabled || !answerText(picked, free)}>
+          <button type="submit" className="btn btn-primary btn-md" disabled={disabled || !answerText(picked, free)}>
             {a.busy ? <span className="spin" /> : <Icon name="up" size={14} width={2.4} />}
             Send
           </button>
