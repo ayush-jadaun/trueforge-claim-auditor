@@ -40,6 +40,7 @@ def test_retry_budget_and_outage_reporting(monkeypatch, errors, expected):
         def __init__(self, tf, spec, *args):
             self.sid = f"test-{len(attempts)}"
             self.tokens = [10, 2]
+            self.started = True
             attempts.append(spec)
 
         def run(self):
@@ -60,3 +61,25 @@ def test_retry_budget_and_outage_reporting(monkeypatch, errors, expected):
 def test_first_output_timeout_is_independent_of_final_stream_timeout():
     attempt = launcher.Attempt(None, {}, "", {}, "", lambda **kw: None, 180, 60)
     assert attempt.first_wait == 60
+
+
+def test_mcp_initialization_precedes_the_first_provider_connection():
+    assert not any(map(launcher.starts_work, ["turn.created", "mcp.initialize", "turn.done"]))
+    assert all(map(launcher.starts_work, ["tool.approval_required", "model.message.delta", "mcp.call"]))
+
+
+@pytest.mark.parametrize("started,tokens,expected", [(False, 0, 2), (True, 0, 1), (False, 1, 1)])
+def test_only_retry_initial_provider_timeout_once(monkeypatch, started, tokens, expected):
+    def timeout(self):
+        self.started = started
+        self.tokens = [tokens, 0]
+        return "error", "[Model Error] Cannot connect to API: Connect Timeout Error"
+
+    monkeypatch.setattr(launcher.Attempt, "run", timeout)
+    run = dict(started=time.time(), case_id="unit", run_id="id", instruction="Audit claim",
+               attempts=[], notices=[], events=[], tokens_in=0, tokens_out=0)
+    waits = []
+    launcher.run_with_fallback(run, None, [(1, "first")], str, sleep=waits.append)
+    assert run["state"] == "failed"
+    assert len(run["attempts"]) == expected
+    assert waits == [3] * (expected - 1)

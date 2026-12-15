@@ -190,7 +190,7 @@ def _letter_cuts(res: dict, st: dict, cuts: _Cuts) -> None:
         if l["verdict"] == "over_deducted":
             rule = rules.get(row)
             summ = _rule_summary(rule) if rule else ""
-            why = f"They paid {rupees(l['insurer_paid'])} of {rupees(l['billed'])} for row {row} ({l['description']}); your policy allows {rupees(l['ours'])}."
+            why = f"They paid {rupees(l['insurer_paid'])} of {rupees(l['billed'])} for row {row} ({l['description']}); the audit allows {rupees(l['ours'])}."
             cuts.add(f"{l['category']}_{(l['reason_code'] or 'cut').lower()}",
                      _too_much_label(l["category"], l["description"], l["billed"], l["insurer_paid"], bool(rule)),
                      "too_much", l["over_deducted"], [row], l["insurer_clause"] or l["our_clause"], (why + " " + summ).strip(),
@@ -223,12 +223,12 @@ def _letter_cuts(res: dict, st: dict, cuts: _Cuts) -> None:
                      f"They took {rupees(c['insurer_deducted'])}, less than the {rupees(c['ours'])} your policy allows.", c["reason_code"])
         else:
             cuts.add(key, label, "correct", c["insurer_deducted"], [], c["insurer_clause"], "This matches your policy.", c["reason_code"])
-    if st.get("decision") == "rejected":
+    if st.get("decision") == "rejected" and not st.get("lines"):
         wrong = any(f["flag"] == "WRONG_REJECTION" for f in res.get("flags") or [])
         reason = _reason_words(st.get("rejection_reason"))
         cuts.add("rejected", "Whole claim rejected" + (" — not allowed" if wrong else ""), "too_much" if wrong else "correct",
                  _v(res, "payable") if wrong else 0, [], "",
-                 f"They rejected the whole claim ({reason}), but your policy allows {rupees(_v(res, 'payable'))}." if wrong
+                 f"They rejected the whole claim ({reason}), but the audit gives {rupees(_v(res, 'payable'))}." if wrong
                  else f"They rejected the whole claim ({reason}).", "WRONG_REJECTION" if wrong else "REJECTED")
         _engine_cuts(res, cuts)
 
@@ -257,7 +257,7 @@ def _rebuttal_cuts(res: dict, rb: dict, cuts: _Cuts) -> None:
                 cuts.add(g[1], g[2], "correct", fair, rows, l["clause"], _group_why(g, l["our_reason"]), g[3])
         elif l["verdict"] == "under_deducted":
             cuts.add(f"row{row}_under" if row else f"{claim_key}_under", f"{noun}: cut less than your policy allows", "under",
-                     l["insurer"], rows, l["clause"], f"They deducted {rupees(l['insurer'])}; your policy allows {rupees(l['ours'])}.",
+                     l["insurer"], rows, l["clause"], f"They deducted {rupees(l['insurer'])}; the audit allows {rupees(l['ours'])}.",
                      "UNDER_DEDUCTED")
         elif l["insurer"] > 0.005:
             if g:
@@ -360,10 +360,12 @@ def _summary(res: dict, verdict: str, cuts: list[dict], money: dict) -> str:
         parts.append(f"Your claim is missing {_word(len(docs), True)} document{'s' if len(docs) != 1 else ''} the policy asks for: "
                      f"{', '.join(docs)}.")
         if money.get("owed"):
-            parts.append(f"Once they are in, you can ask for the {rupees(money['owed'])} the insurer still owes you.")
+            parts.append(f"Once they are in, you can request a review of the {rupees(money['owed'])} gap.")
         return " ".join(parts)
     if waiting:
         parts.append(next(g[4] for g in GROUPS if g[1] == ("waiting_period" if any(f["flag"] == "WAITING_PERIOD" for f in res["flags"]) else "excluded")))
+    if (_v(res, "difference_to_question") or 0) > 0:
+        return f"{res['policy_challenge']} The insurer paid {rupees(money['paid'])}."
     if theirs and wrong:
         if ok_n:
             parts.append(f"{_word(ok_n)} of their {_word(len(theirs), True)} cuts follow{'s' if ok_n == 1 else ''} your policy.")
@@ -387,13 +389,13 @@ def _summary(res: dict, verdict: str, cuts: list[dict], money: dict) -> str:
             parts.append("The policy's own cuts (" + ", ".join(mine) + ") are already counted.")
     if verdict == "overpaid":
         parts.append("You don't need to do anything.")
-    if res.get("policy_challenge") and (_v(res, "difference_to_question") or 0) > TOL:
-        parts.append(res["policy_challenge"])
     return " ".join(parts)
 
 
 def _headline(res: dict, verdict: str, money: dict) -> str:
     waiting = any(f["flag"] == "WAITING_PERIOD" for f in res.get("flags") or [])
+    if verdict == "underpaid" and (_v(res, "difference_to_question") or 0) > 0:
+        return f"The illustrative comparison exceeds the payment by {rupees(money['owed'])}, subject to review."
     return {
         "underpaid": f"The insurer underpaid you by {rupees(money['owed'] or 0)}.",
         "paid_correctly": "The insurer paid what your policy allows.",

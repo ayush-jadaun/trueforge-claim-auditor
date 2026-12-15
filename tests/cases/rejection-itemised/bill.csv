@@ -1,0 +1,7 @@
+row,date,category,description,qty,rate,amount
+91,2026-05-31,,ICU bed charges,1,9600,9600
+92,2026-06-01,,Private room,2,6000,12000
+93,2026-05-31,,ICU nursing,1,4500,4500
+94,2026-06-01,,Lab charges,1,4700,4700
+95,2026-06-02,,Pharmacy,1,5200,5200
+96,2026-06-03,,Registration fee,1,500,500

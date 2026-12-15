@@ -5,6 +5,8 @@ followed by a line starting with "Total" (or "Grand Total") and the bill total.
 Categories are never chosen by the model: Category column if present, else keyword table.
 """
 import csv
+import hashlib
+import io
 import re
 from pathlib import Path
 
@@ -15,7 +17,7 @@ from claimaudit import reconciliation as recon
 from claimaudit.security import MAX_ROWS, file_too_large
 from claimaudit.categories import categorise, unwrap_pdf_description
 from claimaudit.headers import add_fixes, is_summary_row, map_headers
-from claimaudit.loader import load_bill_rows, parse_date, parse_money, qty_rate
+from claimaudit.loader import EXTRACTED, EXTRACTION_RECORD, load_bill_rows, parse_date, parse_money, qty_rate
 
 COLS = ["date", "description", "qty", "rate", "amount", "category"]
 TOTAL_RE = re.compile(r"^[ \t]*(?:grand[ \t]+total|net[ \t]+payable|net[ \t]+amount|total[ \t]+amount|bill[ \t]+amount|"
@@ -41,7 +43,8 @@ def read_bill_pdf(path) -> dict:
     rows, lines, text_all = [], [], []
     idx, ncols = None, None  # column map from the last header seen (tables may continue on later pages)
     try:
-        pdf = pdfplumber.open(path)
+        snapshot = Path(path).read_bytes()
+        pdf = pdfplumber.open(io.BytesIO(snapshot))
     except Exception as e:  # not a PDF / corrupt
         return {"rows": [], "stated_total": None, "lines": [], "parsed": False, "error": f"unreadable PDF: {e}"}
     with pdf:
@@ -84,7 +87,7 @@ def read_bill_pdf(path) -> dict:
                 rows.append(_row(ln["page"], len(rows) + 1, *m.groups()))
                 rows[-1]["source"] = f"bill.pdf p.{ln['page']} line {ln['line']}"
     amount, problem = _footer("\n".join(text_all))
-    result = {"rows": rows, "stated_total": amount, "lines": lines, "parsed": parsed or bool(rows)}
+    result = {"pdf_digest": hashlib.sha256(snapshot).hexdigest(), "rows": rows, "stated_total": amount, "lines": lines, "parsed": parsed or bool(rows)}
     if problem:
         result["error"] = {"flag": "TOTAL_MISMATCH", "source": "bill.pdf footer", "detail": problem}
     return result
@@ -153,14 +156,21 @@ def validate_rows(rows: list[dict], stated_total: float | None, error: str | dic
     return add_fixes(errs)
 
 
-def save_bill_csv(case_dir, rows: list[dict], name: str = "bill.extracted.csv") -> Path:
+def save_bill_csv(case_dir, rows: list[dict], name: str = EXTRACTED, *, pdf_digest: str | None = None) -> Path:
+    from claimaudit.overrides import write_json_atomic
+
     path = Path(case_dir) / name
-    with open(path, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        w.writerow(["row", "date", "category", "description", "qty", "rate", "amount", "source"])
-        for r in rows:
-            w.writerow([r["row"], r["date"], r.get("category_given") or r.get("category") or "", r["description"],
-                        r["qty"], r["rate"], r["amount"], r["source"]])
+    output = io.StringIO(newline="")
+    w = csv.writer(output)
+    w.writerow(["row", "date", "category", "description", "qty", "rate", "amount", "source"])
+    for r in rows:
+        w.writerow([r["row"], r["date"], r.get("category_given") or r.get("category") or "", r["description"],
+                    r["qty"], r["rate"], r["amount"], r["source"]])
+    data = output.getvalue().encode("utf-8")
+    path.write_bytes(data)
+    if name == EXTRACTED:
+        digest = pdf_digest or hashlib.sha256((path.parent / "bill.pdf").read_bytes()).hexdigest()
+        write_json_atomic(path.parent / EXTRACTION_RECORD, {"pdf": digest, "csv": hashlib.sha256(data).hexdigest()})
     return path
 
 

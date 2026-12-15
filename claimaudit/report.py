@@ -3,7 +3,7 @@ import re
 from claimaudit.overrides import write_json_atomic
 from pathlib import Path
 
-LABELS = {"billed": "Billed", "admissible_before_copay": "Admissible (before sub-limit/co-pay)",
+LABELS = {"cover_reduction": "Reduction for remaining cover", "billed": "Billed", "admissible_before_copay": "Admissible (before sub-limit/co-pay)",
           "sublimit_applied": "After sub-limit", "copay_pct": "Co-pay %", "copay_amount": "Co-pay amount",
           "payable": "Payable as per policy", "payable_as_written": "Payable if the policy is applied exactly as written",
           "difference_to_question": "Difference you can question", "insurer_paid": "Insurer paid", "shortfall": "Shortfall"}
@@ -20,10 +20,29 @@ def inr(x: float) -> str:
     return ("-₹" if neg else "₹") + s
 
 
+def settlement_explanation(reconciliation: dict) -> str:
+    """Describe signed offsets without turning a gross row total into a demand."""
+    labels = {"SUBLIMIT": "sub-limit", "SI_CAP": "remaining cover", "COPAY": "co-pay",
+              "OTHER": "unmatched charge",
+              "UNRECONCILED": "unexplained balance"}
+    parts = [f"Row shortfalls {inr(reconciliation['row_excess'])}"]
+    if reconciliation["row_offset"]:
+        parts.append(f"less {inr(reconciliation['row_offset'])} paid above other row allowances")
+    for code, delta in reconciliation["claim_adjustments"].items():
+        direction = "plus" if delta > 0 else "less"
+        if code == "PAYMENT":
+            parts.append(f"{direction} {inr(abs(delta))} because the payment differs from the bill less listed deductions")
+        else:
+            parts.append(f"{direction} {inr(abs(delta))} for the {labels.get(code, code)} difference")
+    return ", ".join(parts) + f". Net audit amount minus payment is {inr(reconciliation['net'])}."
+
+
 def _verdict(res: dict) -> str:
     if res["status"] == "stopped":
         return "**NEEDS HUMAN REVIEW** — input problems found; no amount computed."
     s = res["summary"]["shortfall"]["value"]
+    if res["summary"].get("difference_to_question", {}).get("value", 0) > 0:
+        return f"**Illustrative comparison minus insurer payment: {inr(s)} (subject to review)**"
     if s > 1:
         return f"**Insurer underpaid by {inr(s)}**"
     if s < -1:
@@ -35,7 +54,14 @@ def render_markdown(res: dict) -> str:
     out = [f"## Claim audit — {_cell(str(res.get('case') or ''))}", "", _verdict(res), "", "| Item | Amount | Source |", "|---|---|---|"]
     for k, v in res["summary"].items():
         amt = f"{v['value']}%" if k == "copay_pct" else inr(v["value"])
-        out.append(f"| {LABELS.get(k, k)} | {amt} | {v['source']} |")
+        label = LABELS.get(k, k)
+        if k == "payable" and "payable_as_written" in res["summary"]:
+            label = "Illustrative comparison (subject to review)"
+        out.append(f"| {label} | {amt} | {v['source']} |")
+    if res.get("audit_reductions"):
+        out += ["", "### Audit reductions, largest first"]
+        out.extend(f"- {label} {inr(amount)}" for label, amount in res["audit_reductions"].items())
+        out.append("These figures explain the audit calculation. The insurer may have used a different breakdown.")
     if res["lines"]:
         out += ["", "### Line by line", "| Row | Item | Category | Billed | Admissible | Deducted | Reason | Clause | Source |",
                 "|---|---|---|---|---|---|---|---|---|"]
@@ -46,13 +72,15 @@ def render_markdown(res: dict) -> str:
         out += ["", "### Flags"] + [f"- **{f['flag']}** — {_cell(f['detail'])} ({_cell(f['source'])})" + (f" — Fix: {f['fix']}" if f.get("fix") else "") for f in res["flags"]]
     rb = res.get("rebuttal")
     if rb:
-        out += ["", "### Insurer letter — line by line", "| Bill row | Item | Insurer deducted | Policy allows | Verdict | Insurer's reason | Our basis | Source |",
+        out += ["", "### Insurer letter — line by line", "| Bill row | Item | Insurer deducted | Audit allows | Verdict | Insurer's reason | Our basis | Source |",
                 "|---|---|---|---|---|---|---|---|"]
         for l in rb["lines"]:
             ours = "—" if l["ours"] is None else inr(l["ours"])
             out.append(f"| {l['bill_row'] or 'claim'} | {_cell(l['description'])} | {inr(l['insurer'])} | {ours} | {_verdict_text(l)} | "
                        f"{_cell(l['insurer_reason']) or '—'} | {_cell(l['our_reason'])}{' — ' + _cell(l['clause']) if l['clause'] else ''} | {l['source']} |")
         out.append(f"\n**Disputed total: {inr(rb['disputed_total'])}** (sum of over-deductions)")
+        if rb.get("reconciliation"):
+            out.append("\n" + settlement_explanation(rb["reconciliation"]))
         if rb["not_deducted_by_insurer"]:
             out.append(f"Rows the policy reduces but the insurer did not: {', '.join(map(str, rb['not_deducted_by_insurer']))}")
         out += [f"- **{f['flag']}** — {_cell(f['detail'])} ({_cell(f['source'])})" for f in rb["flags"]]
@@ -60,7 +88,7 @@ def render_markdown(res: dict) -> str:
     if st:
         out += ["", f"### Insurer's settlement letter — decision: {st['decision']}" + (f" ({st['rejection_reason']})" if st.get("rejection_reason") else "")]
         if st["lines"]:
-            out += ["| Bill row | Item | Policy allows | Insurer paid | Over-deducted | Insurer's code | Insurer's clause | Our basis | Source |",
+            out += ["| Bill row | Item | Audit allows | Insurer paid | Over-deducted | Insurer's code | Insurer's clause | Our basis | Source |",
                     "|---|---|---|---|---|---|---|---|---|"]
             for l in st["lines"]:
                 out.append(f"| {l['bill_row']} | {_cell(l['description'])} | {inr(l['ours'])} | {inr(l['insurer_paid'])} | "
@@ -72,6 +100,8 @@ def render_markdown(res: dict) -> str:
                            f"{inr(c['difference']) if c['verdict'] == 'over_deducted' else c['verdict'].replace('_', ' ')} | {c['reason_code']} | "
                            f"{_cell(c['insurer_clause']) or '—'} | co-pay / sub-limit / sum-insured as computed above | {c['source']} |")
             out.append(f"\n**Over-deducted by the insurer: {inr(st['over_deducted_total'])}** (line differences; the shortfall is payable − paid)")
+        if st.get("reconciliation"):
+            out.append("\n" + settlement_explanation(st["reconciliation"]))
     if res.get("policy_challenge"):
         out += ["", "### Your policy vs the regulator's rules", res["policy_challenge"]]
     if res.get("rights"):

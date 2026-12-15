@@ -6,7 +6,7 @@ from collections import Counter
 from itertools import groupby
 
 from claimaudit.card import q
-from claimaudit.report import render_markdown
+from claimaudit.report import render_markdown, settlement_explanation
 
 # Leave room for the MCP envelope, repeated structured content and chat output.
 BUDGET = 11000
@@ -47,15 +47,28 @@ def compact_audit(res, out, case_id):
         matching = [f for f in res["flags"] if f["flag"] == code]
         rows = []
         for f in matching:
+            if f.get("row"):
+                rows.append(f["row"])
+                continue
             match = re.search(r"\brow (\d+)", f["source"], re.I)
             if match:
                 rows.append(int(match[1]))
         first = matching[0]
-        detail = f"{count} occurrences" + (f" on rows {_ranges(rows)}" if rows else "")
+        detail = f"{count} occurrences" + (f" including rows {_ranges(rows)}" if rows else "")
         flags.append({**first, "detail": detail + ". First example: " + first["detail"][:140]})
-    brief = {**res, "case": case_id, "lines": [], "flags": flags,
+    brief = {**res, "lines": [], "flags": flags,
              "settlement": None, "rebuttal": None, "rights": []}
     report = render_markdown(brief)
+    statement = res.get("settlement") or res.get("rebuttal") or {}
+    if statement.get("lines"):
+        report += (f"\n\nThe insurer supplied an itemised breakdown with {len(statement['lines'])} entries. "
+                   "The complete comparison is available on the detail pages.")
+        if statement.get("reconciliation"):
+            report += "\n" + settlement_explanation(statement["reconciliation"])
+    elif statement.get("decision") == "rejected":
+        report += "\n\nThe insurer supplied a rejection reason without a row breakdown."
+    elif res["status"] == "ok":
+        report += "\n\nThe insurer supplied no itemised breakdown. Its reasons are unknown."
     note = (f"Summary of {len(res['lines'])} audited rows. Full evidence in audit.json. "
             f"Request audit_page for detail (pages 1-{len(parts)}).")
     card = ('```openui\nroot = Stack([card])\ncard = Card([title, detail])\n'

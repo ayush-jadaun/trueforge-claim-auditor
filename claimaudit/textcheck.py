@@ -9,6 +9,9 @@ A percentage is valid only if that percentage appears in the audit result or the
 """
 import re
 
+from claimaudit.engine import TOL as DISPUTE_TOLERANCE
+from claimaudit.security import MAX_LETTER_CHARS
+
 TOL = 0.005
 _NUM = r"(\d[\d,]*(?:\.\d+)?)"
 _UNIT = r"(?:\s*(lakhs?|lacs?|crores?|cr)\b)?"
@@ -177,12 +180,74 @@ def _has(figs: list[dict], value: float) -> bool:
     return any(abs(f["value"] - abs(value)) <= TOL for f in figs)
 
 
+def _comparison_errors(text: str, summary: dict) -> list[str]:
+    """Check each labelled figure, even when a later paragraph gives the correct pair."""
+    errors = []
+    clean = re.sub(r"[*_\x60]", "", text).replace("as-written", "as written")
+    labels = {
+        "as written": ("payable_as_written", r"\bas written\b"),
+        "illustrative comparison": ("payable", r"\b(?:illustrative|hypothetical|synthetic|demo) comparison\b"),
+    }
+    for label, (key, pattern) in labels.items():
+        amounts = []
+        for match in re.finditer(pattern, clean, re.I):
+            # Stop at another sentence, a new line or another number.
+            tail = clean[match.end():].split("\n", 1)[0]
+            figure = re.match(r"[^0-9.₹]{0,55}?(?:₹|Rs\.?|INR)?\s*" + _NUM + _UNIT, tail, re.I)
+            if figure:
+                amounts.extend(extract_money("₹" + figure[1] + (figure[2] or "")))
+        expected = summary[key]["value"]
+        if not amounts or any(abs(f["value"] - expected) > TOL for f in amounts):
+            errors.append(f"state '{label}' with ₹{expected:,.2f} every time")
+    if re.search(r"\b(?:policy|contract)\s+(?:allows|pays|covers|entitles|requires payment of)\s*[:=]?\s*(?:₹|Rs|INR|\d)"
+                 r"|\b(?:under|as per) the (?:policy|contract),?\s+(?:the )?payable"
+                 r"|\b(?:owed|due|payable|entitled to)\b[^.\n]{0,40}\bunder the (?:contract|policy)\b", clean, re.I):
+        errors.append("use the labelled as-written and illustrative figures without claiming a contractual entitlement")
+    return errors
+
+
+def _unsupported_cuts(text: str, res: dict) -> bool:
+    if res.get("rebuttal") or (res.get("settlement") or {}).get("lines"):
+        return False
+    return bool(re.search(
+        r"\brows?\s*#?\s*\d+[^.\n]{0,50}\b(?:wrongly|incorrectly|disputed|over[- ]?deducted)\b"
+        r"|\b(?:you|insurer|company)\s+(?:have\s+|has\s+)?(?:deducted|disallowed|applied|cut)\b"
+        r"|\b(?:your|insurer's)\s+(?:deduction|cut|disallowance)s?\s+(?:on|of|for|at)\b"
+        r"|\b(?:do not accept|dispute|challenge)\s+(?:the )?(?:deductions? applied|rows?\s*#?\s*\d+)\b"
+        r"|\b(?:dispute|challenge|contest)\s+(?:the |these |your )?(?:following )?(?:deductions?|cuts?)\b"
+        r"|\b(?:wrongful(?:ly)?|unjustified|incorrect(?:ly)?)\s+(?:deduct\w*|cuts?)\b", text, re.I))
+
+
+# A gross disputed figure can be valid evidence and still be the wrong request.
+_REQUEST = re.compile(
+    r"\b(?:please\s+(?:pay|release|reimburse|remit)|(?:request|seek|demand)(?:ing|ed)?"
+    r"(?:\s+(?:the|a|an|additional|further|payment|reimbursement|of|for|net|shortfall|balance|amount|sum)){0,8}"
+    r"|shortfall(?:\s+(?:is|of|was))?)\s*[:=]?\s*(?:₹|Rs\.?|INR|Rupees?)?\s*" + _NUM + _UNIT, re.I)
+
+
+def _request_errors(text: str, summary: dict) -> list[str]:
+    net = summary.get("shortfall", {}).get("value")
+    if net is None:
+        return []
+    for match in _REQUEST.finditer(re.sub(r"[*_\x60]", "", text or "")):
+        amount = _num(match[1])
+        if amount is None:
+            continue
+        amount *= SCALE.get((match[2] or "").lower(), 1)
+        if net <= DISPUTE_TOLERANCE and not match[0].lower().startswith("shortfall"):
+            return ["request a review of the reason without asking for payment"]
+        if abs(amount - net) > TOL:
+            return [f"check shortfall and payment request against the net audit difference of ₹{net:,.2f}"]
+    return []
+
+
 def check_text(text: str, res: dict, kind: str = "explanation", claim: dict | None = None, policy: dict | None = None) -> dict:
     """kind: grievance | document_request | explanation | complaint.
     Returns {ok, bad_figures, bad_percentages, missing, promises, warnings}."""
     money, pcts = allowed_figures(res, claim, policy)
     if kind == "explanation":
         _walk(res.get("chat_values", []), money, [])
+        _walk(res.get("audit_reductions", {}), money, [])
     known, days = _known_numbers(res, claim, policy)
     figs = extract_money(text)
     unmarked = [f for f in extract_unmarked(text, known) if not any(abs(f["value"] - a) <= TOL for a in money)]
@@ -193,26 +258,46 @@ def check_text(text: str, res: dict, kind: str = "explanation", claim: dict | No
     bad_deadlines = [m.group(0) for m in DEADLINE.finditer(text or "") if int(m.group(1)) not in days]
     bad_pct = [p["text"] for p in extract_pcts(text) if not any(abs(p["value"] - a) < 0.005 for a in pcts)]
     missing, warnings = [], []
+    if kind != "explanation" and len(text or "") > MAX_LETTER_CHARS:
+        missing.append(f"a letter of at most {MAX_LETTER_CHARS} characters (this one has {len(text)})")
     s = res.get("summary") or {}
     if kind == "grievance":
+        missing.extend(_request_errors(text, s))
         if re.search(r"\b(?:I|we)\s+(?:accept|concede|agree to|do not dispute|understand and accept)\b|"
                      r"\b(?:not disputed|undisputed|correct and)\b", text or "", re.I):
             missing.append("remove concessions about deductions")
         if not re.search(r"\b(?:itemi[sz]ed|breakdown|over[- ]?deduct\w*|wrong\w*|disallow\w*|unjustifi\w*|rejection|denial)\b",
                          text or "", re.I):
             missing.append("explain the disputed deduction or request an itemised breakdown")
+        if _unsupported_cuts(text or "", res):
+            missing.append("no insurer breakdown supplied: omit unsupported cuts and request an itemised breakdown")
         if s.get("difference_to_question", {}).get("value", 0) > 0:
-            if "as written" not in text.lower() or not _has(figs, s["payable_as_written"]["value"]):
-                missing.append("include the amount as written, including zero")
-            if not re.search(r"illustrative|hypothetical|subject to review", text, re.I):
-                missing.append("label the comparison as illustrative and subject to review")
-            if re.search(r"under the policy[,]? the payable amount is", text, re.I):
-                missing.append("do not describe the disputed comparison as an unconditional entitlement")
+            missing.extend(_comparison_errors(text or "", s))
         settlement = res.get("settlement") or {}
-        for line in settlement.get("lines", []):
-            if line["verdict"] == "over_deducted" and not re.search(
-                    rf"\brow\s*#?\s*{line['bill_row']}\b", text or "", re.I):
-                missing.append(f"explain over-deduction on row {line['bill_row']}")
+        if not (settlement.get("lines") or res.get("rebuttal")):
+            # No itemised payments can explain a second paid amount in this letter.
+            for match in re.finditer(r"\b(insurer (?:has )?paid|shortfall|payable amount)"
+                                     r"(?:\s+(?:is|of|was))?\s*[:=]?\s*((?:₹|Rs\.?|INR)\s*" + _NUM + _UNIT + ")",
+                                     text or "", re.I):
+                role = {"insurer": "insurer_paid", "shortfall": "shortfall", "payable": "payable"}[match[1].lower().split()[0]]
+                expected = s.get(role, {}).get("value")
+                if expected is not None and not _has(extract_money(match[2]), expected):
+                    missing.append(f"check {role.replace('_', ' ')} against the audit")
+        required_rows = {line["bill_row"] for line in settlement.get("lines", []) if line["verdict"] == "over_deducted"}
+        required_rows.update(f["row"] for f in settlement.get("flags", []) if f.get("row") and
+                             f["flag"] in {"WRONG_REASON", "PROPORTIONATE_NOT_ALLOWED", "BANNED_EXCLUSION"})
+        legacy = res.get("rebuttal") or {}
+        required_rows.update(line["bill_row"] for line in legacy.get("lines", []) if line["verdict"] == "unknown_row")
+        for row in sorted(required_rows):
+            if not re.search(rf"\brow\s*#?\s*{row}\b", text or "", re.I):
+                missing.append(f"explain the deduction or reason on row {row}")
+        bridge = (settlement or legacy).get("reconciliation")
+        if bridge:
+            terms = {"row shortfalls": bridge["row_excess"], "row offset": bridge["row_offset"],
+                     **bridge["claim_adjustments"]}
+            for label, amount in terms.items():
+                if amount and not _has(figs, amount):
+                    missing.append(f"explain {label} ₹{abs(amount):,.2f} using the net reconciliation in dispute_grounds")
         if settlement.get("rejection_reason") == "WAITING_PERIOD" and claim:
             for field in ("policy_start_date", "admission_date"):
                 if str(claim.get(field)) not in (text or ""):

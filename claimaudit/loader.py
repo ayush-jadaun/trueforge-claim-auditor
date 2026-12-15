@@ -1,6 +1,7 @@
 """Load a claim folder: claim.json + bill.csv (or bill.pdf awaiting extraction)."""
 import codecs
 import csv
+import hashlib
 import io
 import json
 import math
@@ -19,6 +20,7 @@ CLAIM_FIELDS = (
 CLAIM_MONEY = ("sum_insured", "sum_insured_remaining", "bill_total_stated", "insurer_settled_amount")
 CLAIM_DATES = ("policy_start_date", "admission_date", "discharge_date")
 CLAIM_NUMS = ("patient_age", "room_days", "icu_days")
+EXTRACTION_RECORD = "bill.extracted.json"
 EXTRACTED = "bill.extracted.csv"  # written by save_extracted_bill; bill.pdf stays the source of truth
 PROCEDURES = ("cataract", "knee_replacement", "hernia", "other")
 BOOLS = {"true": True, "yes": True, "1": True, "false": False, "no": False, "0": False}
@@ -106,23 +108,36 @@ def _parse_bool(v):
     return BOOLS.get(str(v).strip().lower())
 
 
+def _unique_fields(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"duplicate field {key!r}")
+        fields[key] = value
+    return fields
+
+
 def _load_claim(path: Path, errors: list) -> dict:
     try:
-        raw = json.loads(_read_text(path))
-    except (OSError, ValueError, UnicodeError) as e:
+        raw = json.loads(_read_text(path), object_pairs_hook=_unique_fields)
+    except (OSError, ValueError, RecursionError) as e:
         errors.append(_err("MISSING_FIELD", f"claim.json unreadable: {e}", "claim.json"))
         return {}
     if not isinstance(raw, dict):
         errors.append(_err("MISSING_FIELD", "claim.json must be a JSON object", "claim.json"))
         return {}
     claim = dict(raw)
+    if "settlement" in raw and not isinstance(raw["settlement"], dict):
+        errors.append(_err("SETTLEMENT_DECISION_INVALID", "The settlement must be a JSON object.", "claim.json:settlement"))
     for f in CLAIM_FIELDS:
         v = raw.get(f)
         if v is None or v == "":
             claim[f] = None
             errors.append(_err("MISSING_FIELD", f"claim.json field '{f}' missing", f"claim.json:{f}"))
             continue
-        if f in CLAIM_MONEY or f in CLAIM_NUMS:
+        if f in CLAIM_NUMS and isinstance(v, str) and not re.fullmatch(r"[+-]?\d+(?:\.\d+)?", v.strip()):
+            claim[f] = None  # ages and stay lengths are counts, not currency
+        elif f in CLAIM_MONEY or f in CLAIM_NUMS:
             claim[f] = parse_money(v)
             if claim[f] is not None and claim[f] < 0:
                 claim[f] = None
@@ -132,14 +147,17 @@ def _load_claim(path: Path, errors: list) -> dict:
             claim[f] = _parse_bool(v)
         elif f == "procedure":
             claim[f] = procedure_id(v)
-        elif f == "policy_id":
-            claim[f] = str(v).strip().lower()
+        elif f in ("claim_id", "policy_id"):
+            claim[f] = v.strip() if isinstance(v, str) and v.strip() else None
+            if f == "policy_id" and claim[f]:
+                claim[f] = claim[f].lower()
         elif f == "documents_submitted":
-            claim[f] = [doc_id(x) for x in v] if isinstance(v, list) else None
+            valid = isinstance(v, list) and all(isinstance(x, str) and x.strip() for x in v)
+            claim[f] = [doc_id(x) for x in v] if valid else None
         if claim[f] is None:
             flag = "SETTLEMENT_TOTAL_MISMATCH" if f == "insurer_settled_amount" else "MISSING_FIELD"
             errors.append(_err(flag, f"claim.json field '{f}' invalid: {v!r}", f"claim.json:{f}"))
-    diag = re.sub(r"[\s-]+", "_", str(raw.get("diagnosis") or "other").strip().lower())
+    diag = re.sub(r"[\s-]+", "_", str(raw.get("diagnosis", "other")).strip().lower())
     from claimaudit.rights import conditions
     if diag not in conditions():
         errors.append(_err("UNKNOWN_DIAGNOSIS", f"diagnosis {raw.get('diagnosis')!r} is not in policies/conditions.yaml", "claim.json:diagnosis"))
@@ -178,6 +196,20 @@ def _read_text(path: Path) -> str:
         return data.decode("cp1252", errors="replace")  # Excel "CSV" on Windows
 
 
+def settlement_rows(path: Path, required: set[str]):
+    """Reject ambiguous columns before constructing a dict can discard a value."""
+    table = csv.reader(io.StringIO(_read_text(path)), strict=True)
+    header = [re.sub(r"[\s-]+", "_", k.strip().lower()) for k in next(table, [])]
+    named = [k for k in header if k]
+    if len(set(named)) != len(named) or not required.issubset(header):
+        raise csv.Error("missing or repeated settlement column names")
+    for cells in table:
+        if any(v.strip() for v in cells[len(header):]):
+            raise csv.Error(f"extra cells on line {table.line_num}, check CSV quoting")
+        if any(v.strip() for v in cells):
+            yield {k: v.strip() for k, v in zip(header, cells) if k}
+
+
 def qty_rate(qty, rate, amount) -> dict:
     """Real bills often show only an amount: blank qty -> 1; blank rate -> amount / qty (RUBRIC §1)."""
     q, r, a = parse_money(qty), parse_money(rate), parse_money(amount)
@@ -191,17 +223,23 @@ def qty_rate(qty, rate, amount) -> dict:
     return {"qty": q, "rate": r, "amount": a}
 
 
-def load_bill_rows(path: Path, errors: list) -> list[dict]:
+def load_bill_rows(path: Path, errors: list, *, text: str | None = None) -> list[dict]:
     """Rows are numbered by position (1 = first data row), so a copied 'row' value can never collide."""
     rows = []
     try:
-        table = list(csv.reader(io.StringIO(_read_text(path)), strict=True))
-    except (csv.Error, UnicodeError) as exc:
+        table = list(csv.reader(io.StringIO(_read_text(path) if text is None else text), strict=True))
+    except (csv.Error, UnicodeError, OSError) as exc:
         errors.append(_err("MISSING_FIELD", f"Unreadable bill table: {exc}", path.name))
         return []
+    first = next((i for i, cells in enumerate(table) if any(x.strip() for x in cells)), len(table))
+    table = table[first:]
     if not table:
         return rows
-    cols = map_headers(table[0])  # "Particulars", "Amount (Rs.)", "Units", "Sl. No." ... -> canonical names
+    try:
+        cols = map_headers(table[0], check_duplicates=True)
+    except ValueError as exc:
+        errors.append(_err("MISSING_FIELD", str(exc), path.name))
+        return rows
     if "description" not in cols or "amount" not in cols:
         errors.append(_err("MISSING_FIELD", f"{path.name}: bill columns not recognised (saw {', '.join(h for h in table[0] if h)})", path.name))
         return rows
@@ -218,7 +256,9 @@ def load_bill_rows(path: Path, errors: list) -> list[dict]:
                           sum(x["amount"] or 0 for x in rows)):
             continue  # a "Total" / "Grand Total" line (or an unlabelled running total) typed into the bill table
         n = len(rows) + 1
-        src = r.get("source") or f"{path.name} row {n}"
+        # Only a verified PDF extraction carries its own page citations.
+        src = r.get("source") if path.name == EXTRACTED and text is not None else None
+        src = src or f"{path.name} row {n}"
         row = {"row": n, "description": " ".join(r.get("description", "").split()), "source": src,
                "date": parse_date(r.get("date")), **qty_rate(r.get("qty"), r.get("rate"), r.get("amount"))}
         for k in ("description", "date", "qty", "rate", "amount"):
@@ -233,6 +273,23 @@ def load_bill_rows(path: Path, errors: list) -> list[dict]:
                                + (f" (category '{r['category']}' not valid)" if r.get("category") else ""), src), "row": n})
         rows.append(row)
     return rows
+
+
+def verified_extraction(case_dir: Path) -> str | None:
+    """Return the exact CSV bytes reviewed for this PDF, decoded only after both checks pass."""
+    from claimaudit.security import file_too_large
+
+    pdf, csv_path, record = (case_dir / n for n in ("bill.pdf", EXTRACTED, EXTRACTION_RECORD))
+    try:
+        if any(file_too_large(p) for p in (pdf, csv_path, record)):
+            return None
+        expected = json.loads(record.read_text(encoding="utf-8"))
+        rows = csv_path.read_bytes()
+        if expected == {"pdf": hashlib.sha256(pdf.read_bytes()).hexdigest(), "csv": hashlib.sha256(rows).hexdigest()}:
+            return rows.decode("utf-8")
+    except (ValueError, OSError, RecursionError):
+        pass
+    return None
 
 
 def load_case(case_dir: Path) -> dict:
@@ -251,8 +308,9 @@ def load_case(case_dir: Path) -> dict:
         rows = load_bill_rows(csv_path, errors)
     elif pdf_path.exists():
         bill_source = "pdf"
-        if ext_path.exists() and ext_path.stat().st_mtime >= pdf_path.stat().st_mtime:
-            rows = load_bill_rows(ext_path, errors)
+        reviewed = verified_extraction(case_dir)
+        if reviewed is not None:
+            rows = load_bill_rows(ext_path, errors, text=reviewed)
         else:
             errors.append(_err("NEEDS_EXTRACTION", "bill.pdf must be extracted (read_bill_pdf → save_extracted_bill)", "bill.pdf"))
     else:

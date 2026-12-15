@@ -34,7 +34,7 @@ def canonical(header: str) -> str | None:
     return next((canon for canon, names in SYNONYMS.items() if n in names), None)
 
 
-def map_headers(headers: list[str]) -> dict[str, int]:
+def map_headers(headers: list[str], *, check_duplicates=False) -> dict[str, int]:
     out: dict[str, int] = {}
     best = {}
     for i, h in enumerate(headers):
@@ -48,12 +48,19 @@ def map_headers(headers: list[str]) -> dict[str, int]:
         elif c and c not in out:
             out[c] = i
     out.update({c: i for c, (_, i) in best.items()})
+    if check_duplicates:
+        labels = [_norm(h) for h in headers]
+        for field, index in out.items():
+            if field not in ("row", "source") and labels.count(labels[index]) > 1:
+                raise ValueError(f"Repeated {field} column. Keep a single '{headers[index]}' column.")
     return out
 
 
 def fix_for(flag: dict) -> str:
     f, d = flag["flag"], flag.get("detail", "")
     if f == "MISSING_FIELD":
+        if d.startswith("Repeated "):
+            return d
         if "columns not recognised" in d:
             return ("Name the bill columns with accepted headers: a description column (Description / Particulars / Item / Service) "
                     "and an amount column (Amount / Net Amount / Total); optional Date, Qty, Rate, Category (RUBRIC.md §1).")
@@ -109,10 +116,11 @@ def is_summary_row(description: str, date_text: str, amount=None, running_total:
     line is kept, so it is flagged by row number (e.g. a bare test code) instead of silently disappearing."""
     if (date_text or "").strip():
         return False
-    d = _norm(description).rstrip(":")
+    # Header normalisation strips scripts and currency words; neither makes an item blank.
+    d = " ".join(re.sub(r"[^\w]+|_", " ", description or "").lower().split())
     if d and SUMMARY.fullmatch(d):
         return True
-    if not d:
+    if not (description or "").strip():
         return (amount is not None and running_total is not None
                 and round(amount, 2) == round(running_total, 2))
     return False

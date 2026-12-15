@@ -20,7 +20,7 @@ from claimaudit import (escalation, estimate, glossary, guidance, letter, pdfbil
                         whatif)
 from claimaudit import views
 from claimaudit.pipeline import run_case
-from claimaudit.loader import CLAIM_FIELDS, load_bill_rows, load_case
+from claimaudit.loader import CLAIM_FIELDS, EXTRACTION_RECORD, load_bill_rows, load_case, verified_extraction
 from claimaudit.overrides import apply_overrides, save_override, write_json_atomic, suggest_categories as _suggest
 from claimaudit.policy import CATEGORIES, load_policy
 from claimaudit.card import (render_batch_card, render_card, render_escalation_card, render_escalation_picker,
@@ -126,12 +126,14 @@ def list_cases() -> list[dict]:
 
 
 INPUTS = ("claim.json", "bill.csv", "bill.pdf", "settlement.csv", "settlement.pdf", "overrides.json", "insurer_reply.json",
-          "facts.json", "bill.extracted.csv")
+          "facts.json", "bill.extracted.csv", EXTRACTION_RECORD)
 
 
 def _audited(d: Path) -> bool:
     a = d / "audit.json"
     if not a.exists():
+        return False
+    if (d / "bill.pdf").exists() and not (d / "bill.csv").exists() and verified_extraction(d) is None:
         return False
     return all(a.stat().st_mtime >= (d / f).stat().st_mtime for f in INPUTS if (d / f).exists())
 
@@ -192,13 +194,22 @@ def _display_case(data, case_id):
             result["claim"]["claim_id"] = case_id
     if _UNSAFE_LABEL.search(str(data.get("case", ""))):
         result["case"] = case_id
-    for field in ("rows", "lines"):
-        if field in data:
-            result[field] = [
-                {**row, "description": f"Row {row['row']} (see original bill)"}
-                if _UNSAFE_LABEL.search(str(row.get("description", ""))) else row for row in data[field]
-            ]
-    return result
+    # A bill description may be repeated in settlement lines, reason flags and
+    # rights explanations. Redact the model view consistently at every depth.
+    def display(value):
+        if isinstance(value, list):
+            return [display(v) for v in value]
+        if isinstance(value, dict):
+            view = {k: display(v) for k, v in value.items()}
+            if "description" in value and view["description"] != value["description"]:
+                row = value.get("row") or value.get("bill_row") or "unknown"
+                view["description"] = f"Row {row} (see original bill)"
+            return view
+        if isinstance(value, str) and (_UNSAFE_LABEL.search(value) or textcheck.INSTRUCTIONS.search(value)):
+            return "[Instruction-like text omitted. See original file.]"
+        return value
+
+    return display(result)
 
 
 @mcp.tool(annotations=READ)
@@ -210,11 +221,16 @@ def get_claim(case_id: str) -> dict:
     case = load_case(d)
     view = json.loads(json.dumps(_display_case(case, case_id), default=str))
     view["_untrusted_notice"] = UNTRUSTED
-    if sum(e["flag"] == "UNCATEGORISED" for e in case["errors"]) > MAX_ASK_ROWS:
-        # A human cannot resolve these in the three-question flow. Preserve the
-        # deterministic stop even when the conversation ends at intake.
+    unknown = sum(e["flag"] == "UNCATEGORISED" for e in case["errors"])
+    if unknown:
+        # A session can pause at the category question before the explicit audit.
+        # Preserve the stop and any other blockers even if the user walks away.
         write_audit_json(d, _run(d))
-        view["next_steps"] = "Call audit_claim for the recorded stop. Do not guess categories or file."
+        view["next_steps"] = (
+            "Call audit_claim now, before suggest_categories or any question. "
+            "Only offer categories if the audit flags are exclusively UNCATEGORISED "
+            f"and at most {MAX_ASK_ROWS} rows need review. Do not guess categories or file."
+        )
     if not views.fits(view):
         view.update(row_count=len(case["rows"]), rows=[], compact=True,
                     errors=[{"flag": flag} for flag in dict.fromkeys(e["flag"] for e in case["errors"])],
@@ -268,6 +284,10 @@ def audit_claim(case_id: str) -> dict:
             or any(f.get("rule") == r["rule"] and f["flag"] != "POLICY_RULE_CONFLICT" for f in res["flags"])]
     if res["recommended_action"] == "grievance" and (res.get("settlement") or "payable_as_written" in s):
         out["next_steps"] = guidance.LETTER_GRIEVANCE
+    if res["recommended_action"] == "grievance" and not (res.get("settlement") or res.get("rebuttal")):
+        out["next_steps"] = ("No insurer breakdown. Use a short letter with only claim ID, payable, amount paid, "
+                             "shortfall and dispute_grounds. Ask for the shortfall and an itemised breakdown. "
+                             "Omit all rows and deductions. No detail pages needed. Verify before approval.")
     if res["recommended_action"] == "escalate":
         out["next_steps"] = "Keep the audit card and report. Call check_escalation and display its flags before proceeding."
     if res.get("ask_accident"):
@@ -357,11 +377,14 @@ def read_settlement_pdf(case_id: str) -> dict:
     if not (d / "settlement.pdf").exists():
         return {"error": "this case has no settlement.pdf"}
     case = load_case(d)
+    if any(e["flag"] == "FILE_TOO_LARGE" for e in case["errors"]):
+        return {"rows": [], "problems": case["errors"], "_untrusted_notice": UNTRUSTED}
     st = letter.load(d, case["claim"])
-    problems = letter.validate(st, case["rows"], case["claim"].get("insurer_settled_amount")) if st["decision"] or st["rows"] else         [{"flag": "SETTLEMENT_DECISION_INVALID", "detail": "settlement.pdf is in the older 4-column format (see RUBRIC §7)", "source": "settlement.pdf"}]
-    return {"decision": st["decision"], "total_paid": st["total_paid"], "rejection_reason": st["rejection_reason"],
-            "rows": [{k: r[k] for k in ("bill_row", "description", "claimed", "deducted", "paid", "reason_code", "insurer_clause", "source")}
-                     for r in st["rows"]], "problems": problems, "_untrusted_notice": UNTRUSTED}
+    problems = letter.validate(st, case["rows"], case["claim"].get("insurer_settled_amount"))
+    fields = ("bill_row", "description", "claimed", "deducted", "paid", "reason_code", "insurer_clause", "source")
+    preview = {"decision": st["decision"], "total_paid": st["total_paid"], "rejection_reason": st["rejection_reason"],
+               "rows": [{k: r[k] for k in fields} for r in st["rows"]], "problems": problems}
+    return {**_display_case(preview, case_id), "_untrusted_notice": UNTRUSTED}
 
 
 @mcp.tool(annotations=GATED)
@@ -381,7 +404,7 @@ def save_extracted_bill(case_id: str, review_id: str, row_count: int | None = No
     if problem := security.file_too_large(d / "bill.pdf"):
         return {"error": problem}
     parsed = _parsed_pdf(d)
-    if review_id != _review_id(d, parsed):
+    if not review_id or review_id != _review_id(d, parsed):
         return {"error": "PDF or categories changed. Read the bill and review the rows again."}
     if rows is not None:
         return {"error": "Only server-parsed rows may be saved. Correct the source bill instead."}
@@ -396,12 +419,14 @@ def save_extracted_bill(case_id: str, review_id: str, row_count: int | None = No
     if row_count != len(rows) or rows_total != total:
         return {"error": f"nothing saved: the approval said {row_count} rows totalling {rows_total}, but the PDF parse has "
                          f"{len(rows)} rows totalling {total}. Show the parsed rows again and ask for approval with these figures."}
-    path = pdfbill.save_bill_csv(d, rows)
+    path = pdfbill.save_bill_csv(d, rows, pdf_digest=parsed["pdf_digest"])
     return {"saved": f"{case_id}/{path.name}", "row_count": len(rows), "total": round(sum(r["amount"] for r in rows), 2)}
 
 
 def _review_id(d, parsed):
-    digest = hashlib.sha256((d / "bill.pdf").read_bytes())
+    if not parsed.get("pdf_digest"):
+        return ""
+    digest = hashlib.sha256(parsed["pdf_digest"].encode())
     digest.update(json.dumps(parsed["rows"], sort_keys=True).encode())
     return digest.hexdigest()
 
@@ -541,7 +566,7 @@ def save_policy_pack(policy_id: str, file: str, pack: dict) -> dict:
 @mcp.tool(annotations=READ)
 def verify_text(case_id: str, text: str, kind: str = "grievance") -> dict:
     """Check a draft BEFORE asking for approval (kind: grievance | document_request | complaint | explanation): every ₹ figure
-    must be a figure from the audit (within ₹1), percentages must be the audit's, and a grievance must state the claim id,
+    must be a figure from the audit (exact to the paisa), percentages must be the audit's, and a grievance must state the claim id,
     payable, amount paid and shortfall; a document request must name every missing document. Sends nothing."""
     d = _case_dir(case_id)
     if not d:
@@ -550,6 +575,12 @@ def verify_text(case_id: str, text: str, kind: str = "grievance") -> dict:
     if kind == "complaint":  # the same figures the filing tools accept (they add the escalation, e.g. the amount in dispute)
         res = {**res, "escalation": escalation.check_escalation(d, res)}
     return textcheck.check_text(text, res, kind, claim, pol)
+
+
+def _receipt(ref, channel, **fields):
+    prefix = "Already saved in" if fields.get("already_sent") else "Saved to"
+    return {**fields, "reference": ref, "channel": f"mock outbox/{channel}",
+            "delivery": "local_only", "action_summary": f"{prefix} mock outbox ({ref}). No external delivery."}
 
 
 RECIPIENT = re.compile(r"[A-Za-z][A-Za-z .,'&()-]{0,80}")
@@ -563,9 +594,6 @@ def _gate_letter(kind: str, case_id: str, res: dict, text: str, chk_kind: str, c
         return {"error": f"{security.MAX_REFUSALS} drafts for this audit were already refused; nothing was sent. Stop and show the "
                          "human the problems instead of drafting again.", "stop": True}
     chk = textcheck.check_text(text, res, chk_kind, claim, pol)
-    if len(text or "") > security.MAX_LETTER_CHARS:
-        chk["ok"] = False
-        chk["missing"].append(f"a letter of at most {security.MAX_LETTER_CHARS} characters (this one has {len(text)})")
     if chk["ok"]:
         return None
     n = security.add_refusal(_outbox_dir(), key)
@@ -588,13 +616,13 @@ def submit_grievance(case_id: str, text: str) -> dict:
         return {"error": f"grievance not allowed: audit status '{res['status']}', recommended action '{res['recommended_action']}'"}
     ref = already_sent("insurer", case_id, res)
     if ref:
-        return {"already_sent": True, "reference": ref, "note": "the same grievance for this audit was already submitted; nothing sent again"}
+        return _receipt(ref, "insurer", already_sent=True)
     refused = _gate_letter("insurer", case_id, res, text, "grievance", claim, pol)
     if refused:
         return refused
     ref = _outbox("insurer", case_id, {"text": text, "shortfall": res["summary"]["shortfall"]["value"],
                                         "payable": res["summary"]["payable"]["value"]}, "GRV", res)
-    return {"submitted": True, "reference": ref, "channel": "mock insurer grievance portal (outbox/insurer)"}
+    return _receipt(ref, "insurer", submitted=True)
 
 
 @mcp.tool(annotations=GATED)
@@ -610,7 +638,7 @@ def send_document_request(case_id: str, to: str, text: str) -> dict:
         return {"error": f"document request not allowed: audit recommends '{res['recommended_action']}'"}
     ref = already_sent("email", case_id, res)
     if ref:
-        return {"already_sent": True, "reference": ref, "note": "the same document request for this audit was already sent; nothing sent again"}
+        return _receipt(ref, "email", already_sent=True)
     if not isinstance(to, str) or not RECIPIENT.fullmatch(to.strip()) or not re.search(r"hospital|billing|tpa", to, re.I):
         return {"error": f"recipient {to!r} refused: a document request goes to the hospital billing desk only "
                          "(e.g. \"Hospital billing desk\"; no email addresses or links)."}
@@ -618,7 +646,7 @@ def send_document_request(case_id: str, to: str, text: str) -> dict:
     if refused:
         return refused
     ref = _outbox("email", case_id, {"to": to, "text": text, "missing_documents": res["missing_documents"]}, "DOC", res)
-    return {"sent": True, "reference": ref, "channel": "mock email (outbox/email)"}
+    return _receipt(ref, "email", sent=True)
 
 
 @mcp.tool(annotations=READ)
@@ -682,13 +710,13 @@ def _escalate(case_id: str, route: str, kind: str, prefix: str, text: str) -> di
         return {"error": f"{route} complaint not allowed now: {r['reason'] if r else e.get('detail', e['status'])}"}
     ref = already_sent(kind, case_id, res)
     if ref:
-        return {"already_sent": True, "reference": ref, "note": f"this {route} complaint was already filed for this audit; nothing filed again"}
+        return _receipt(ref, kind, already_sent=True)
     refused = _gate_letter(kind, case_id, {**res, "escalation": e}, text, "complaint", claim, pol)
     if refused:
         return refused
     ref = _outbox(kind, case_id, {"text": text, "amount_in_dispute": e["remaining"], "grievance_reference": e.get("grievance_reference"),
                                    "rule": r["rule"], "deadline": r.get("deadline")}, prefix, res)
-    return {"filed": True, "reference": ref, "channel": f"mock {route} (outbox/{kind})", "amount_in_dispute": e["remaining"]}
+    return _receipt(ref, kind, filed=True, amount_in_dispute=e["remaining"])
 
 
 @mcp.tool(annotations=GATED)

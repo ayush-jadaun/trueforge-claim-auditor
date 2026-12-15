@@ -9,11 +9,11 @@ room rent set to the cap. No new arithmetic.
 import csv
 import io
 import json
-import shutil
 import tempfile
 from pathlib import Path
 
-from claimaudit.loader import _read_text, load_bill_rows, parse_money
+from claimaudit.loader import _read_text, _unique_fields, load_bill_rows, parse_money
+from claimaudit.headers import add_fixes
 from claimaudit.pipeline import run_case
 from claimaudit.policy import load_policy
 
@@ -38,8 +38,8 @@ def _run(est: dict, rows: list[dict], tmp: Path, name: str) -> dict:
 def estimate(case_dir) -> dict:
     case_dir = Path(case_dir)
     try:
-        est = json.loads(_read_text(case_dir / "estimate.json"))
-    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
+        est = json.loads(_read_text(case_dir / "estimate.json"), object_pairs_hook=_unique_fields)
+    except (OSError, ValueError, RecursionError) as e:
         return {"status": "stopped", "flags": [{"flag": "MISSING_FIELD", "detail": f"estimate.json unreadable: {e}", "source": "estimate.json",
                                                 "fix": "Add a valid estimate.json (see RUBRIC.md §11)."}]}
     if not isinstance(est, dict):
@@ -50,6 +50,8 @@ def estimate(case_dir) -> dict:
         return {"status": "stopped", "flags": [{"flag": "MISSING_FIELD", "detail": "no quote.csv", "source": "case folder",
                                                 "fix": "Add the hospital's estimate as quote.csv (same columns as bill.csv)."}]}
     rows = load_bill_rows(case_dir / "quote.csv", errors)
+    if errors:
+        return {"status": "stopped", "flags": add_fixes(errors)}
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         res = _run(est, rows, tmp, "quote")
@@ -71,10 +73,10 @@ def estimate(case_dir) -> dict:
         if any(l["category"] == "non_payable" for l in res["lines"]):
             out["tips"].append("Non-payable items (admission kit, toiletries, attendant food...) are never covered.")
 
-        policy = load_policy(est.get("policy_id"))
+        policy = load_policy(est["policy_id"].strip().lower())
         room_rows = [r for r in rows if r["category"] == "room_rent"]
         cap_cfg = policy.get("room_cap") if policy else None
-        days = float(est.get("room_days") or 0)
+        days = parse_money(est.get("room_days")) or 0
         if not cap_cfg:
             out["tips"].append("Your policy has no room-rent limit, so the room you choose does not reduce the cover.")
         elif "WAITING_PERIOD" in flags:

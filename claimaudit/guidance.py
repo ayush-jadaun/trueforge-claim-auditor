@@ -8,10 +8,10 @@ ESCALATION = '## "The insurer replied …" / "Check escalation for claim <case_i
 
 LETTER_GRIEVANCE = """## Grievance with wrong cuts or unfair policy clauses
 The letter must list, in up to three short parts, using only figures and rule ids from audit_claim:
-1. **Wrong maths**: each `OVER_DEDUCTED` line: bill row, item, insurer paid vs policy allows, and the amount over-deducted.
+1. **Wrong maths**: each `OVER_DEDUCTED` line: bill row, item, insurer paid vs audit allowance, and the amount over-deducted.
 2. **Comparison against the demo rules**: if `payable_as_written` is given: the policy as written allows <payable_as_written>; in the hypothetical comparison <payable>; the difference <difference_to_question>, cite only rules that explain this claim's disputed amounts. Do not present superseded guidance as current law. Never concede deductions. Request an itemised breakdown.
 3. **Wrong reason**: each `WRONG_REASON`, `PROPORTIONATE_NOT_ALLOWED`, `BANNED_EXCLUSION`, `WRONG_REJECTION` or `UNCLEAR_REASON`: what the insurer said and why it is questionable (rule id).
-Then state payable, amount paid and shortfall. Say "possible grounds to question", never that the claim will succeed. In your final message say the challenge depends on the insurer or the Insurance Ombudsman accepting it; if the insurer refuses, the next step is the Insurance Ombudsman.
+Copy dispute_grounds exactly, including the signed offsets, row numbers and dates. State amount paid and shortfall. Request only the net shortfall if above one rupee. Otherwise request a reason review without payment. For a positive comparison difference copy both labelled amounts from dispute_grounds exactly. Do not say the policy allows the comparison amount. Say "possible grounds to question", never that the claim will succeed. In your final message say the challenge depends on the insurer or the Insurance Ombudsman accepting it; if the insurer refuses, the next step is the Insurance Ombudsman.
 """
 
 ACCIDENT_CHECK = ("The claim is inside the policy's initial waiting period, which zeroes it - unless the admission was "

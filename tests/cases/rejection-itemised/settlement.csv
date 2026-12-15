@@ -1,0 +1,7 @@
+bill_row,description,claimed,deducted,paid,reason_code,insurer_clause
+1,ICU bed charges,9600,9600,0,EXCLUSION:mental_illness,E3
+2,Private room,12000,12000,0,EXCLUSION:mental_illness,E3
+3,ICU nursing,4500,4500,0,EXCLUSION:mental_illness,E3
+4,Lab charges,4700,4700,0,EXCLUSION:mental_illness,E3
+5,Pharmacy,5200,5200,0,EXCLUSION:mental_illness,E3
+6,Registration fee,500,500,0,EXCLUSION:mental_illness,E3

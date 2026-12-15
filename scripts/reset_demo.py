@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 removed = []
-for pattern in ("audit.json", "bill.extracted.csv", "overrides.json", "insurer_reply.json"):
+for pattern in ("audit.json", "bill.extracted.csv", "bill.extracted.json", "overrides.json", "insurer_reply.json"):
     for f in (ROOT / "cases").glob(f"*/{pattern}"):
         f.unlink()
         removed.append(str(f.relative_to(ROOT)))
