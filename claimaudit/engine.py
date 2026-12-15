@@ -62,7 +62,11 @@ def _validate(case: dict, policy: dict | None) -> list[dict]:
     if rows and total is not None and all(r["amount"] is not None for r in rows):
         s = recon.total(r["amount"] for r in rows)
         if recon.outside_tolerance(s, total):
-            flags.append(_flag("TOTAL_MISMATCH", f"sum of bill rows {s:,.2f} != stated bill total {total:,.2f}", "claim.json:bill_total_stated"))
+            gap = round(abs(s - recon.money(total)), 2)
+            detail = (f"sum of bill rows {s:,.2f} != stated bill total {total:,.2f} "
+                      f"(absolute bill discrepancy {gap:,.2f})")
+            flags.append({**_flag("TOTAL_MISMATCH", detail, "claim.json:bill_total_stated"),
+                          "row_total": float(s), "bill_discrepancy": float(gap)})
     for cat, days_key in (("room_rent", "room_days"), ("icu_rent", "icu_days")):
         if any(r["category"] == cat for r in rows) and not claim.get(days_key):
             flags.append(_flag("MISSING_FIELD", f"bill has {cat} rows but claim.json '{days_key}' is 0/missing", f"claim.json:{days_key}"))

@@ -170,6 +170,8 @@ def check_chat(text, audit, case_dir):
         if sub:
             figures.append(float(sub["amount"]))
     for flag in audit.get("flags", []):
+        if flag["flag"] == "TOTAL_MISMATCH":
+            figures.extend(flag[k] for k in ("row_total", "bill_discrepancy") if k in flag)
         if flag["flag"] == "SETTLEMENT_TOTAL_MISMATCH":
             figures.extend(flag[k] for k in ("calculated_net", "letter_paid") if k in flag)
     if "copay_amount" in summary and "sublimit_applied" in summary:
@@ -192,6 +194,22 @@ def check_chat(text, audit, case_dir):
     # The report uses this literal to describe the reconciliation tolerance.
     text = text.replace("Settlement matches the policy (within \u20b91)", "")
     return textcheck.check_text(text, evidence, "explanation", case["claim"], policy)
+
+
+def check_audit_blocks(final: str, audit: dict, case_id: str) -> list[str]:
+    """Numeric accuracy alone cannot catch a missing card or a rewritten evidence table."""
+    from claimaudit.server import audit_response
+
+    expected = audit_response(audit, case_id)
+    card, report = expected["card"].strip(), expected["report"].strip()
+    errors = []
+    if card not in final:
+        errors.append("missing or modified audit card")
+    if report not in final:
+        errors.append("missing or modified audit report")
+    if not errors and final.index(report) < final.index(card):
+        errors.append("audit report precedes card")
+    return errors
 
 
 def e2e(case_ids: list[str], cases_dir: Path) -> int:
@@ -274,6 +292,8 @@ def e2e(case_ids: list[str], cases_dir: Path) -> int:
             final = _final_message(tf, sid)
             if not final.strip():
                 errs.append("empty final response")
+            elif exp.get("action") != "escalate":
+                errs.extend(check_audit_blocks(final, audit, cid))
             chk = check_chat(final, audit, live / cid)
             chat = f" marked_figures={chk['figures_checked']} unsupported={len(chk['bad_figures'])}"
             if chk["bad_figures"]:

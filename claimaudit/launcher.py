@@ -25,6 +25,8 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from claimaudit import routing
+
 ROOT = Path(__file__).resolve().parent.parent
 RUNS: dict[str, dict] = {}
 LOCK = threading.Lock()
@@ -82,6 +84,8 @@ def starts_work(event_type: str) -> bool:
 
 def short_model(name: str) -> str:
     n = name.split("/")[-1]
+    if n in ("haiku-4-5", "grok-4-7"):
+        return "Claude Haiku 4.5" if n == "haiku-4-5" else "Grok 4.7"
     return {"deepseek-v4-1-flash-2": "DeepSeek V4.1 Flash", "claude-sonnet-5-5": "Claude Sonnet", "claude-haiku-5-5": "Claude Haiku"}.get(n, n)
 
 
@@ -236,7 +240,18 @@ def _final_line(tf, sid: str) -> str:
         return ""
 
 
-def run_with_fallback(run: dict, tf, chain: list[str], spec_for, sleep=time.sleep) -> None:
+def _called_reader(tf, sid, tool):
+    """A completed turn that skipped its only evidence tool is not a successful read."""
+    return any(
+        call.function.name == tool
+        for turn in tf.sessions.list_turns(session_id=sid)
+        for event in tf.sessions.list_turn_events(session_id=sid, turn_id=turn.id, order="asc")
+        if event.type == "model.message"
+        for call in event.tool_calls or []
+    )
+
+
+def run_with_fallback(run: dict, tf, chain: list[tuple[int, str]], spec_for, sleep=time.sleep) -> None:
     """Drive one launcher run through the model chain. `run` is updated in place (the page polls it)."""
     def update(**kw):
         with LOCK:
@@ -264,11 +279,20 @@ def run_with_fallback(run: dict, tf, chain: list[str], spec_for, sleep=time.slee
             title = session_title(run["case_id"], model, attempt_no) if run["case_id"] else policy_session_title(pid, model, attempt_no)
             last = slot == chain[-1][0]  # no model to switch to: give it far longer before calling it stalled
             wd = max(watchdog_seconds(), last_model_seconds()) if last else watchdog_seconds()
-            text = with_case_context(run["case_id"], run["instruction"]) if run["case_id"] else with_policy_context(pid, run["instruction"])
+            text = run["instruction"]
+            if run.get("task", "standard") == "standard":
+                text = with_case_context(run["case_id"], text) if run["case_id"] else with_policy_context(pid, text)
+            elif run["task"] == "claim":
+                text += f'\n\n[Selected claim in the app: {run["case_id"]}. Call get_claim(case_id="{run["case_id"]}").]'
+            elif run["task"] in ("policy", "definition") and pid:
+                text += f'\n\n[Selected policy in the app: {pid}. Use policy_id="{pid}".]'
             a = Attempt(tf, spec_for(model), text, meta, title, update, wd, first_response_seconds())
             t0 = time.time()
             try:
                 outcome, detail = a.run()
+                reader = routing.READ_TOOLS.get(run.get("task"))
+                if outcome == "done" and reader and not _called_reader(tf, a.sid, reader):
+                    outcome, detail = "error", f"missing required {reader} call"
             except Exception as e:
                 outcome, detail = "error", str(e)
             rec = {"slot": slot, "model": model, "session_id": a.sid, "outcome": outcome, "detail": detail,
@@ -387,9 +411,19 @@ def new_run(case_id: str, instruction: str, policy_id: str = "") -> dict:
     return run
 
 
-def model_chain() -> list[tuple[int, str]]:
+def model_chain(task="standard") -> list[tuple[int, str]]:
     m1 = os.getenv("MODEL_1") or os.getenv("MODEL_NAME") or ""
-    return [(i, m) for i, m in ((1, m1), (2, os.getenv("MODEL_2", "")), (3, os.getenv("MODEL_3", ""))) if m.strip()]
+    chain = [(i, m) for i, m in ((1, m1), (2, os.getenv("MODEL_2", "")), (3, os.getenv("MODEL_3", ""))) if m.strip()]
+    easy = os.getenv("EASY_MODEL", "").strip()
+    if easy and task != "standard":
+        return [(0, easy)] + [(i, m) for i, m in chain if m != easy]
+    return chain
+
+
+def task_for(instruction, policy_id):
+    if not os.getenv("EASY_MODEL", "").strip():
+        return "standard"
+    return routing.task(instruction, policy=bool(policy_id))
 
 
 AGENT_NAME = "claim-auditor"
@@ -436,9 +470,15 @@ def start_run(case_id: str, instruction: str, policy_id: str = "") -> dict:
     from scripts.setup_agent import manifest
     from trueforge_sdk import TrueForge
     run = new_run(case_id, instruction, policy_id)
+    kind = run["task"] = task_for(instruction, policy_id)
     tf = TrueForge(base_url=os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790"), token=os.getenv("TRUEFORGE_TOKEN") or None, timeout=120)
     connector = os.getenv("MCP_CONNECTOR_NAME", "claim-auditor-tools")
-    threading.Thread(target=run_with_fallback, args=(run, tf, model_chain(), agent_chooser(tf, connector, manifest)), daemon=True).start()
+    if kind == "standard":
+        choose = agent_chooser(tf, connector, manifest)
+    else:
+        def choose(model):
+            return {"spec": routing.simple_spec(model, connector, kind, run)}
+    threading.Thread(target=run_with_fallback, args=(run, tf, model_chain(kind), choose), daemon=True).start()
     return run
 
 
@@ -518,6 +558,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/config":
             _env()
             return self._send(200, {"models": [{"slot": s, "name": m, "label": short_model(m)} for s, m in model_chain()],
+                                    "easy_model": os.getenv("EASY_MODEL", ""),
                                     "trueforge_url": os.getenv("TRUEFORGE_PUBLIC_URL", os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790")),
                                     "watchdog_seconds": watchdog_seconds()})
         if p == "/api/cases":
@@ -580,6 +621,9 @@ class Handler(BaseHTTPRequestHandler):
             if not old:
                 return self._send(404, {"error": "unknown run"})
             return self._send(200, _public(start_run(old["case_id"], old["instruction"], old.get("policy_id") or "")))
+        if p == "/api/runs/route":
+            _env()
+            return self._send(200, {"task": task_for(str(body.get("instruction") or ""), body.get("policy_id"))})
         if p != "/api/runs":
             return self._send(404, {"error": "not found"})
         pid = str(body.get("policy_id") or "")

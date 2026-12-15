@@ -267,6 +267,11 @@ def audit_claim(case_id: str) -> dict:
         return _bad(case_id)
     res = _run(d)
     write_audit_json(d, res)
+    return audit_response(res, case_id)
+
+
+def audit_response(res: dict, case_id: str) -> dict:
+    """Render the same evidence for the live tool and transcript checks, without re-running the claim."""
     res = _display_case(res, case_id)
     s = res["summary"]
     out = {"status": res["status"], "recommended_action": res["recommended_action"],
@@ -292,6 +297,14 @@ def audit_claim(case_id: str) -> dict:
         out["next_steps"] = "Keep the audit card and report. Call check_escalation and display its flags before proceeding."
     if res.get("ask_accident"):
         out["next_steps"] = guidance.ACCIDENT_CHECK
+    elif res["status"] == "stopped" and "NEEDS_EXTRACTION" not in out["flags"] and not (
+        1 <= len(out["flags"]) <= MAX_ASK_ROWS and set(out["flags"]) == {"UNCATEGORISED"}
+    ):
+        out["next_steps"] = (
+            "No further tools. Output the supplied card and report verbatim, in that order. "
+            "Explain that all listed problems must be resolved before re-auditing."
+        )
+    out["final_format"] = "Copy card then report unchanged, including after denial. Do not add columns or rewrite tables."
     out.update(card=render_card(res), report=render_markdown(res), _untrusted_notice=UNTRUSTED)
     return out if views.fits(out, views.FULL_AUDIT_BUDGET) else views.compact_audit(res, out, case_id)
 

@@ -10,6 +10,61 @@ from claimaudit import launcher, webapi
 from scripts.setup_agent import CORE_TOOLS, GATED
 
 
+@pytest.mark.parametrize("message,policy,kind", [
+    ("Hello!", "", "chat"),
+    ("Calculate 12.5% of 8,000", "", "arithmetic"),
+    ("Show my bill rows", "", "claim"),
+    ("Give me a short summary of this policy", "basic", "policy"),
+    ("Explain co-pay", "basic", "definition"),
+    ("Audit claim sample-normal", "", "standard"),
+    ("Read my bill and file a grievance", "", "standard"),
+    ("How much should the insurer pay?", "", "standard"),
+    ("Is cataract covered?", "basic", "standard"),
+    ("send it", "", "standard"),
+    ("What is 10% of my claim?", "", "standard"),
+    ("Tell me about this", "", "standard"),
+])
+def test_routing_scope(monkeypatch, message, policy, kind):
+    monkeypatch.setenv("EASY_MODEL", "haiku")
+    monkeypatch.setenv("MODEL_1", "grok")
+    monkeypatch.setenv("MODEL_2", "azure")
+    monkeypatch.delenv("MODEL_3", raising=False)
+    assert launcher.task_for(message, policy) == kind
+    normal = [(1, "grok"), (2, "azure")]
+    assert launcher.model_chain(kind) == (normal if kind == "standard" else [(0, "haiku"), *normal])
+    if kind != "standard":
+        run = dict(instruction=message, case_id="" if policy else "sample", policy_id=policy)
+        spec = launcher.routing.simple_spec("haiku", "connector", kind, run)
+        tools = [tool for server in spec.mcp_servers for tool in server.enable_tools]
+        assert tools == {"claim": ["get_claim"], "policy": ["get_policy"], "definition": ["explain"]}.get(kind, [])
+    monkeypatch.delenv("EASY_MODEL")
+    assert launcher.task_for(message, policy) == "standard"
+
+
+def test_arithmetic_is_local_and_bounded():
+    calc = launcher.routing.calculation
+    assert calc("12.5% of 8,000").endswith("= 1000")
+    assert calc("0.1 + 0.2").endswith("= 0.3")
+    assert calc("1/0") == "Division by zero is undefined."
+    assert calc("100 - 20 and send it") is None
+    assert calc("1,23,4 + 3") is None
+
+
+def test_read_without_required_tool_falls_back(monkeypatch):
+    run = launcher.new_run("sample", "Show my bill")
+    run["task"] = "claim"
+    monkeypatch.setattr(launcher.Attempt, "run", lambda self: ("done", ""))
+    monkeypatch.setattr(launcher, "_final_line", lambda *_: "")
+    calls = iter([False, True])
+    monkeypatch.setattr(launcher, "_called_reader", lambda *_: next(calls))
+    try:
+        launcher.run_with_fallback(run, None, [(0, "haiku"), (1, "grok")], str)
+        assert run["state"] == "done" and run["model"] == "grok"
+        assert run["attempts"][0]["detail"] == "missing required get_claim call"
+    finally:
+        launcher.RUNS.pop(run["run_id"])
+
+
 def test_every_write_declares_approval():
     tree = ast.parse(Path("claimaudit/server.py").read_text(encoding="utf8"))
     writes = {fn.name for fn in tree.body if isinstance(fn, ast.FunctionDef)
