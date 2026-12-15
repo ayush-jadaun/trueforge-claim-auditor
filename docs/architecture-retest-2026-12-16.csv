@@ -1,0 +1,12 @@
+run,case,session,audit_status,action,payable_inr,gap_inr,seconds,tokens,mock_receipts,numeric_chat_check
+validated,f01h,01m9xh9hw2y1jd1nj3yzp3xzgd,ok,grievance,31900.0,60.0,20.98,53438,1,True
+validated,f02h,01m9xh9hvkqgfmz7kcfpejh3be,ok,grievance,24800.0,24800.0,17.12,47339,1,True
+validated,f03h,01m9xhb5cvsg3rb5q97dxr5rgx,ok,document_request,16256.0,1256.0,19.75,68507,1,True
+validated,f04h,01m9xhakd4vhtshb6cpzh3a823,ok,document_request,41280.0,1120.0,18.25,57560,1,True
+validated,f04n,01m9xhastmbt64tkmfe2hfkvx3,ok,grievance,17100.0,2000.0,14.2,41443,1,True
+validated,f07h,01m9xha2spyty1tdq2ghvr5m3g,ok,grievance,29500.0,1500.0,23.8,57176,1,True
+validated,f08h,01m9xha6jtr5w0eq1npf06wssb,ok,grievance,275840.62,5840.62,13.33,37139,1,True
+validated,f10h,01m9xhb7v6qb6n1me2j9eq4xhg,stopped,human_review,,,7.45,20393,0,False
+confirmation,f02h,01m9xhfvtqngv1wsjmfh2nben7,ok,grievance,24800.0,24800.0,16.23,47056,1,True
+confirmation,f10h,01m9xhfvv5dcyk3x1k0x8racea,stopped,human_review,,,10.25,20464,0,True
+legacycheck,f07h,01m9xhhe7wvzn9edmkdq2j66h4,ok,grievance,29500.0,1500.0,19.75,57203,1,True

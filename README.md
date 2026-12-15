@@ -26,6 +26,10 @@ All maths is done by a deterministic rules engine exposed as MCP tools. The mode
 
 ## Reliability checks
 
+The [architecture assessment](docs/architecture-assessment-2026-12-16.md) covers the claim pipeline, failure cases and live retest. Approved PDF extractions now include `bill.extracted.json` with checksums for the PDF and the extracted CSV. A changed file or a pre-upgrade extraction without this record requires a fresh preview and approval.
+
+See the [finale readiness plan and paired replay](docs/plans/2026-12-15-finale-readiness.md) for itemised rejections, draft checks, recovery and the remaining live checks.
+
 The [system design walkthrough](docs/audit-system-design.md) shows how the 300-row audit went from an incomplete report in 111.3 seconds to a complete summary in 7.8 seconds, with every row available for review.
 
 Run `python -m scripts.verify --count 750 --seed 142613` for the published fixtures, holdouts, [30 replay cases](evaluation/reliability-2026-12-14), unit tests and randomized comparison. This command runs offline. See the [reliability report](docs/reliability-2026-12-14.md) for live results and limitations.
@@ -92,6 +96,7 @@ For a judge's new case, put the folder in `cases/` and type `Audit claim <folder
 - `python scripts/mock_insurer.py sample-normal --decision rejected` (after a grievance), then `The insurer replied to my grievance for claim sample-normal`.
 - In the **claim-auditor-batch** agent: `Audit all new claims`. Or in **Schedules**, open *claim-inbox-watcher* and click **Run now**.
 - To replay any run from the command line, with auto-approval: `python scripts/live_run.py "Audit claim sample-normal"`.
+- Use the replay script only with the mock outbox. It exits unsuccessfully on a failed or empty final response. The script and the app's last configured model retry one provider connection timeout after three seconds if no model or tool work has begun and no tokens were recorded. The script prints the session ID for each attempt.
 
 | Tool | What it does | Approval |
 |---|---|---|
