@@ -1,21 +1,23 @@
-# Documentation map
+# BimaAudit documentation
 
-| Need | Start here |
+Start with the [one-page brief](brief.pdf) or [run a sample claim](../README.md). Use synthetic data only.
+
+**Final presentation:** [Seven-slide PowerPoint](presentation/BimaAudit-7-slides.pptx) · [Preview of slides 2–7](presentation/BimaAudit-7-slides-preview.png). The cover is slide 1. Export only slides 2–7 for the six-page submission PDF. The legacy `build_deck.py` does not generate this version.
+
+## Run and evaluate
+
+| Task | Guide |
 |---|---|
-| Run a claim | [Quick start, samples and expected outcomes](../README.md) |
-| Write an unseen case | [Hand-scoring rubric](../RUBRIC.md) · [21 cases and expected answers](../tests/cases) |
-| Reproduce the checks | [Test guide](testing-guide.pdf) · [Results, costs and limitations](results.md) |
-| Prepare the laptop | [Docker](docker.md) · [Native](native.md) · [Pre-freeze checklist](dry-run.md) |
-| Run the timed demo | [Six-minute script and Q&A](demo-script.md) |
-| Understand the system | [Tools, actions and APIs](workflows.md) · [Redis design](answer-cache.md) · [Web routes](../web/README.md) |
-| Interpret the policy comparison | [Regulatory sources and limits](regulatory-review.md) |
+| Install, start or stop the app | [Setup and operations](setup.md) · [Docker](setup.md#docker) · [Native](setup.md#native) |
+| Create an unseen claim and check the answer by hand | [Judge rubric](../RUBRIC.md) · [Scored fixtures](../tests/cases) |
+| Reproduce the evaluations | [Verification guide](testing-guide.pdf) · [Live results, offline scores and costs](results.md) |
+| Prepare the laptop and present | [Preflight](dry-run.md) · [Six-minute demo and Q&A](demo-script.md) |
 
-## Repository layout
+## Understand the implementation
 
-- `agent/` contains the instructions for the audit, batch and escalation agents. `scripts/setup_agent.py` constructs the TrueForge manifests. `claimaudit/routing.py` builds the constrained read-only sessions.
-- `claimaudit/` implements loading, calculation, settlement comparisons, evidence rendering, the MCP tools and the launcher. `policies/` holds fictional rules and wording samples.
-- `cases/` contains runnable examples. `tests/cases/` is the scored fixture set; `evaluation/` contains separate holdouts, replay inputs and historical measurements. Never give a judge case its expected answer as input.
-- `web/` contains the React app. `compose.yaml` and `docker/` define the full local stack. `scripts/` contains setup, evaluation and rehearsal utilities.
+- [System architecture](architecture.md) covers service boundaries, the [32 MCP tools](architecture.md#mcp-tools), [approval rules](architecture.md#approval-and-delivery), [Redis cache](architecture.md#answer-cache) and [launcher API](architecture.md#launcher-api).
+- [Web app](../web/README.md) explains screens, routes, proxy behavior and approval controls.
+- [Regulatory review](regulatory-review.md) distinguishes current sources from historical assumptions used for synthetic comparisons.
 
 ## Historical material
 

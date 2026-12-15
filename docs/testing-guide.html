@@ -17,7 +17,7 @@
 <h2 style="break-before:page">3. Rehearse with TrueForge</h2>
 <p><b>Docker:</b> run <code>docker compose up -d --build --wait</code>. Use the app on localhost:4173 and its TrueForge console on localhost:18790. Check five healthy services and setup exit code 0. Use <code>docker compose logs launcher</code> privately if prompted for an approval code.</p>
 <p>With host Python, <code>python scripts/check_docker.py --live</code> starts a fresh read-only policy lookup and checks a zero-token Redis replay. This uses model credits. Run it <b>before</b> enabling judge mode.</p>
-<p><b>Native:</b> follow docs/native.md. Use localhost:3000 and localhost:8790. The native preflight <code>python scripts/demo_setup.py --ping</code> clears local audits and the mock outbox. Only use it on a disposable checkout before preparing evidence.</p>
+<p><b>Native:</b> follow docs/setup.md#native. Use localhost:3000 and localhost:8790. The native preflight <code>python scripts/demo_setup.py --ping</code> clears local audits and the mock outbox. Only use it on a disposable checkout before preparing evidence.</p>
 <table><tr><th>Check</th><th>Expected behaviour</th></tr>
 <tr><td>Audit claim sample-normal</td><td>Payable ₹39,200; shortfall ₹4,200. Examine the clause and letter. Decline the grievance and verify that no new mock filing was created.</td></tr>
 <tr><td>Show my bill rows</td><td>With EASY_MODEL configured, the launcher tries that model with get_claim. Inspect the actual session and tool calls.</td></tr>

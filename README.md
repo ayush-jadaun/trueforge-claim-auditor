@@ -26,7 +26,7 @@ docker compose run --rm score
 
 Open [BimaAudit](http://localhost:4173) and [TrueForge](http://localhost:18790). Five services should be healthy; `setup` exits with code 0 after registering providers, the MCP connector, three agents and two paused schedules. The last command is an **offline** check: 21 fixtures, one score, no model credits. If the app asks for an approval code, read it privately from `docker compose logs launcher`.
 
-[Docker operations](docs/docker.md) · [Native setup without Docker](docs/native.md)
+[Docker operations](docs/setup.md#docker) · [Native setup without Docker](docs/setup.md#native)
 
 ## Input card
 
@@ -50,8 +50,8 @@ The [other samples](cases) cover a PDF bill, policy conflicts, a pre-admission e
 ## What runs where
 
 - **TrueForge 0.188.0** runs every model call. A fresh audit creates a session. The model orchestrates tools and drafts text; Python computes the numbers. The report and `audit.json` are the evidence, not a model’s paraphrase.
-- **[32 MCP tools](docs/workflows.md)** include eight approval-gated operations. The filing tools recheck the live claim and write only to a mock outbox. The batch agent cannot file. The escalation watcher can draft due complaints; each filing still needs approval.
-- **[Redis](docs/answer-cache.md)** can reuse grounded policy and claim reads, validated previews, what-if calculations and unchanged no-action audits. Answer replays are labelled and use no new model tokens. **Ask again** or **Re-audit live** bypasses the saved answer. A missed or unavailable cache does not prevent a live run. Local JSON fallback is policy-only.
+- **[32 MCP tools](docs/architecture.md)** include eight approval-gated operations. The filing tools recheck the live claim and write only to a mock outbox. The batch agent cannot file. The escalation watcher can draft due complaints; each filing still needs approval.
+- **[Redis](docs/architecture.md#answer-cache)** can reuse grounded policy and claim reads, validated previews, what-if calculations and unchanged no-action audits. Answer replays are labelled and use no new model tokens. **Ask again** or **Re-audit live** bypasses the saved answer. A missed or unavailable cache does not prevent a live run. Local JSON fallback is policy-only.
 - **[Web app](web/README.md)** uses React and the TrueForge JS SDK. Nginx proxies `/api` to the launcher and `/tf` to TrueForge. The app is single-user and local, not a hosted insurance service.
 
 ### Model routing
@@ -88,5 +88,5 @@ The app on a live run with Grok 4.7 and synthetic claims, 16 December 2026.
 
 ## Components and reuse
 
-- TrueForge and its Python and JS SDKs, MCP Python SDK, pdfplumber, fpdf2, PyYAML, React, Vite, Nginx and Redis. [Tool contracts](docs/workflows.md) · [Timed demo](docs/demo-script.md) · [Historical design evaluations](docs/README.md).
+- TrueForge and its Python and JS SDKs, MCP Python SDK, pdfplumber, fpdf2, PyYAML, React, Vite, Nginx and Redis. [Tool contracts](docs/architecture.md) · [Timed demo](docs/demo-script.md) · [Historical design evaluations](docs/README.md).
 - **AI coding tools:** built with AI coding assistance (Claude Code).

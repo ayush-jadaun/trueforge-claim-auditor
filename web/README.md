@@ -1,6 +1,6 @@
 # BimaAudit web app (`web/`)
 
-React 19 + Vite front end for the claim auditor. The browser uses `/api` for the launcher and `/tf` for TrueForge. In the [Docker stack](../docs/docker.md), Nginx serves the app at http://localhost:4173 and the separate TrueForge console is on http://localhost:18790. Do not start Vite preview on the same port.
+React 19 + Vite front end for the claim auditor. The browser uses `/api` for the launcher and `/tf` for TrueForge. In the [Docker stack](../docs/setup.md#docker), Nginx serves the app at http://localhost:4173 and the separate TrueForge console is on http://localhost:18790. Do not start Vite preview on the same port.
 
 ## Native development
 
@@ -37,7 +37,7 @@ Approvals normally go straight to TrueForge through `/tf`. When one goes through
 
 ## New chat
 
-The start page lists claims and policies in two tabs. **Audit** (or **Estimate**) on a row starts a run in one click. Opening a claim or policy shows a brief with the next step and suggested questions, worked out in `src/lib/prompts.js` with no model call. A chat stays on one claim or one policy. A repeated policy question can come back as a **Saved answer**. With Redis enabled, read-only claim questions and unchanged no-action audits may also be replayed. **Ask again** and **Re-audit live** send `fresh: true` to the original claim or policy. A replay creates no TrueForge session. The next message starts a new run. Context-dependent follow-ups in a live session keep their history. See [cache rules](../docs/answer-cache.md).
+The start page lists claims and policies in two tabs. **Audit** (or **Estimate**) on a row starts a run in one click. Opening a claim or policy shows a brief with the next step and suggested questions, worked out in `src/lib/prompts.js` with no model call. A chat stays on one claim or one policy. A repeated policy question can come back as a **Saved answer**. With Redis enabled, read-only claim questions and unchanged no-action audits may also be replayed. **Ask again** and **Re-audit live** send `fresh: true` to the original claim or policy. A replay creates no TrueForge session. The next message starts a new run. Context-dependent follow-ups in a live session keep their history. See [cache rules](../docs/architecture.md#answer-cache).
 
 ## Routes
 

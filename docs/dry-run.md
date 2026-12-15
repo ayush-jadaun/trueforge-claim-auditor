@@ -4,14 +4,14 @@
 
 ## Docker (recommended)
 
-1. Follow [Docker setup](docker.md). Confirm `docker compose ps -a` shows five healthy services and a successful setup job. Use http://localhost:4173 and http://localhost:18790.
+1. Follow [Docker setup](setup.md#docker). Confirm `docker compose ps -a` shows five healthy services and a successful setup job. Use http://localhost:4173 and http://localhost:18790.
 2. Run `docker compose run --rm score`. Expect `Score: 21/21`. This does not consume credits or demonstrate a live model.
 3. With host Python, `python scripts/check_docker.py` checks the proxy and configured model names. Before enabling judge mode, `python scripts/check_docker.py --live` exercises a fresh policy lookup and a Redis replay. This spends model credits and does **not** prove the backup provider is available.
 4. Set `JUDGE_MODE=1` in `.env` and run `docker compose up -d --wait`. Confirm `http://localhost:4173/api/cache` reports `judge`. If prompted for an approval code, retrieve it privately with `docker compose logs launcher`. It changes when the launcher restarts.
 
 ## Native alternative
 
-Follow [native setup](native.md). Set `JUDGE_MODE=1` before starting services. Confirm http://localhost:3000 and http://localhost:8790 respond. The launcher terminal prints the approval code. Check `http://127.0.0.1:8765/api/cache` for `judge`.
+Follow [native setup](setup.md#native). Set `JUDGE_MODE=1` before starting services. Confirm http://localhost:3000 and http://localhost:8790 respond. The launcher terminal prints the approval code. Check `http://127.0.0.1:8765/api/cache` for `judge`.
 
 `python scripts/demo_setup.py --ping` is a **destructive rehearsal utility** for a disposable native checkout. It re-registers agents, probes configured models, runs offline scoring and calls `reset_demo.py`. That removes audits, extracted bills, overrides, simulated replies and the native mock outbox. It does not clear the Docker outbox, confirmed facts or all caches. Do not run it on prepared evidence or the shared Docker case tree. A warning for an optional service is not proof it works.
 
