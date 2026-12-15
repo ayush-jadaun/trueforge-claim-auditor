@@ -1,4 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+
+/**
+ * Make a textarea as tall as its text: it grows line by line up to the CSS max-height, then scrolls. Returns the ref
+ * to put on the textarea. Without this a one-row box hides everything but the line being typed.
+ */
+export function useAutosize(value) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    // scrollHeight leaves out the borders; with box-sizing: border-box they have to be added back
+    el.style.height = `${el.scrollHeight + (el.offsetHeight - el.clientHeight)}px`;
+  }, [value]);
+  return ref;
+}
 
 /** Load once (and every `interval` ms if given). Keeps the last good data on a failed refresh. */
 export function useLoad(fn, deps = [], { interval = 0, enabled = true } = {}) {

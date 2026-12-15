@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import { cardsToText, moneyParts, separateTables, tableRows, unescapeMarkdown } from "../lib/format.js";
+import { useAutosize } from "../lib/hooks.js";
 
 export function Pill({ tone = "neutral", size, children, dot }) {
   return (
@@ -17,7 +18,7 @@ export function MoneyText({ text, fig = false, bad = [], className }) {
     <>
       {moneyParts(text).map((p, i) =>
         p.money ? (
-          <span key={i} className={fig ? `fig${badSet.has(Math.round(p.value)) ? " bad" : ""}` : `mono${className ? ` ${className}` : ""}`}>
+          <span key={i} className={fig ? `fig${badSet.has(Math.round(p.value)) ? " bad" : ""}` : `money${className ? ` ${className}` : ""}`}>
             {p.text}
           </span>
         ) : (
@@ -91,6 +92,29 @@ export function RichText({ text, fig = false, className = "prose" }) {
         );
       })}
     </div>
+  );
+}
+
+/**
+ * A one-line text box that grows with what you type (up to 6 lines, then it scrolls), so a long note or answer is
+ * never cut off inside a single-line input. onEnter: Enter sends, Shift+Enter starts a new line.
+ */
+export function AutoTextarea({ className = "", onEnter, onKeyDown, ...props }) {
+  const ref = useAutosize(props.value);
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      className={`textarea auto${className ? ` ${className}` : ""}`}
+      onKeyDown={(e) => {
+        if (onKeyDown) onKeyDown(e);
+        if (onEnter && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          onEnter(e);
+        }
+      }}
+      {...props}
+    />
   );
 }
 
