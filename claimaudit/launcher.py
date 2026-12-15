@@ -25,11 +25,11 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from claimaudit import routing
+from claimaudit import answer_cache, cache_backend, routing
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNS: dict[str, dict] = {}
-LOCK = threading.Lock()
+LOCK = threading.RLock()
 SWITCH_NOW = {401, 403, 404}
 STATUS = re.compile(r"\((\d{3})\)|\b(\d{3})\b")
 ALLOWED_ORIGINS = {"http://localhost:3000", "http://127.0.0.1:3000",  # web/ dev server (Vite)
@@ -248,17 +248,29 @@ def _final_line(tf, sid: str) -> str:
         return ""
 
 
-def _session_answer(tf, sid: str) -> tuple[str, list[str]]:
-    """The last plain message of a finished session and the names of the tools it called."""
-    final, tools = "", []
-    for t in tf.sessions.list_turns(session_id=sid):
-        for ev in tf.sessions.list_turn_events(session_id=sid, turn_id=t.id, order="asc"):
-            if ev.type != "model.message":
-                continue
-            tools += [call.function.name for call in ev.tool_calls or []]
-            if ev.thread_id == "main" and ev.content and not ev.tool_calls:
+def _session_answer(tf, sid, run):
+    """Only the first standalone turn, with successful read evidence, can be replayed."""
+    from claimaudit.webapi import _tool
+    turns = list(tf.sessions.list_turns(session_id=sid))
+    if len(turns) != 1 or turns[0].state.status != "done":
+        return None
+    final, calls, results = "", {}, {}
+    for ev in tf.sessions.list_turn_events(session_id=sid, turn_id=turns[0].id, order="asc"):
+        if ev.type in ("tool.approval_required", "tool.response_required", "user.tool_approval", "user.tool_response"):
+            return None
+        if ev.type == "model.message":
+            if ev.thread_id != "main":
+                return None
+            for call in ev.tool_calls or []:
+                calls[call.id] = _tool(call)
+            if ev.content and not ev.tool_calls:
                 final = str(ev.content)
-    return final, tools
+        elif ev.type == "tool.response":
+            results[ev.tool_call_id] = json.loads(ev.content) if isinstance(ev.content, str) else ev.content
+    checked = answer_cache.checked_answer(run, final, calls, results)
+    if checked:
+        return checked[0], checked[1], [name for name, _ in calls.values()]
+    return None
 
 
 def sent_text(run: dict) -> str:
@@ -273,25 +285,31 @@ def sent_text(run: dict) -> str:
     return text
 
 
-def _instructions(spec) -> str:
-    """The instructions of an inline agent spec ({"spec": AgentSpec}); "" for an agent referred to by name."""
-    inner = spec.get("spec") if isinstance(spec, dict) else None
-    return str(getattr(inner, "instructions", "") or "")
+def _cache_key(run, spec):
+    if not answer_cache.eligible(run):
+        return None
+    try:
+        # A named agent is chosen only if its instructions match the local manifest.
+        if isinstance(spec, dict) and spec.get("name") == AGENT_NAME:
+            instructions = (ROOT / "agent" / "instructions.md").read_text(encoding="utf8")
+        else:
+            instructions = spec["spec"].instructions
+        return answer_cache.key(run, sent_text(run), instructions)
+    except Exception:
+        return None
 
 
-def _save_answer(run: dict, tf, attempt, spec, model: str) -> None:
-    """After a policy run finishes on a model: keep its answer for the next identical question (see answer_cache)."""
-    from claimaudit import answer_cache
-    interacted = getattr(attempt, "interacted", True)  # unknown counts as interrupted: never save on a guess
-    if not answer_cache.eligible(run) or interacted:
+def _save_answer(run, tf, attempt, spec, model, initial_key):
+    if not initial_key or getattr(attempt, "interacted", True):
         return
     try:
-        answer, tools = _session_answer(tf, attempt.sid)
-        if answer_cache.storable(answer, tools, interacted):
-            answer_cache.store(answer_cache.key(run, sent_text(run), _instructions(spec)), run, answer, tools, model,
-                               (attempt.tokens[0], attempt.tokens[1]))
+        checked = _session_answer(tf, attempt.sid, run)
+        if checked and initial_key == _cache_key(run, spec):
+            answer, digest, tools = checked
+            answer_cache.store(initial_key, run, answer, tools, model, attempt.tokens, audit_digest=digest,
+                               tokens_cached=getattr(attempt, "cache_read", 0))
     except Exception:
-        pass  # saving is an optimisation: a failure here must never fail a finished run
+        cache_backend.record("errors")  # cache failures must not fail a completed run
 
 
 def _called_reader(tf, sid, tool):
@@ -334,6 +352,7 @@ def run_with_fallback(run: dict, tf, chain: list[tuple[int, str]], spec_for, sle
             last = slot == chain[-1][0]  # no model to switch to: give it far longer before calling it stalled
             wd = max(watchdog_seconds(), last_model_seconds()) if last else watchdog_seconds()
             spec = spec_for(model)
+            initial_key = _cache_key(run, spec)
             a = Attempt(tf, spec, sent_text(run), meta, title, update, wd, first_response_seconds())
             t0 = time.time()
             try:
@@ -353,7 +372,7 @@ def run_with_fallback(run: dict, tf, chain: list[tuple[int, str]], spec_for, sle
                 run["tokens_out"] += a.tokens[1]
                 run["tokens_cached"] = run.get("tokens_cached", 0) + cache_read
             if outcome == "done":
-                _save_answer(run, tf, a, spec, model)
+                _save_answer(run, tf, a, spec, model, initial_key)
                 update(state="done", step="finished", session_id=a.sid, result_line=_final_line(tf, a.sid))
                 return
             if getattr(a, "approval_requested", False):
@@ -529,31 +548,40 @@ def agent_chooser(tf, connector: str, build):
 
 
 def replay_saved(run: dict, spec) -> bool:
-    """Finish a policy run from a saved answer when the question, the policy files and the prompt are all unchanged.
-    No session is created and no model is called. Returns False on a miss."""
-    from claimaudit import answer_cache
-    if not answer_cache.eligible(run):
+    """A hit creates neither a TrueForge session nor an approval or filing."""
+    k = _cache_key(run, spec)
+    if not k:
         return False
-    hit = answer_cache.lookup(answer_cache.key(run, sent_text(run), _instructions(spec)))
-    if not hit:
+    try:
+        hit = answer_cache.lookup(k)
+        if not hit or not answer_cache.current(run, hit) or k != _cache_key(run, spec):
+            cache_backend.record("misses")
+            return False
+        cache_backend.record_hit(hit)
+    except Exception:
+        cache_backend.record("errors")
         return False
     with LOCK:
         run.update(state="done", step="answered from a saved answer", cached=True, answer=hit["answer"],
                    model=hit.get("model"), model_label=short_model(hit.get("model") or ""),
                    result_line=next((ln.strip() for ln in reversed(hit["answer"].splitlines()) if ln.strip().startswith("Result")), ""),
-                   saved={"tokens_in": hit.get("tokens_in") or 0, "tokens_out": hit.get("tokens_out") or 0,
+                   elapsed=round(time.time() - run["started"], 3),
+                   saved={"source": hit["source"], "kind": answer_cache.kind(run), "tokens_in": hit.get("tokens_in") or 0, "tokens_out": hit.get("tokens_out") or 0,
                           "at": hit.get("saved_at"), "tools": hit.get("tools") or []})
         run["events"].append({"t": 0.0, "text": "answered from a saved answer"})
     return True
 
 
 def start_run(case_id: str, instruction: str, policy_id: str = "", fresh: bool = False) -> dict:
+    return _launch(new_run(case_id, instruction, policy_id), fresh)
+
+
+def _launch(run, fresh):
     _env()
     from scripts.setup_agent import manifest
     from trueforge_sdk import TrueForge
-    run = new_run(case_id, instruction, policy_id)
+    case_id, instruction, policy_id = run["case_id"], run["instruction"], run["policy_id"]
     kind = run["task"] = task_for(instruction, policy_id)
-    tf = TrueForge(base_url=os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790"), token=os.getenv("TRUEFORGE_TOKEN") or None, timeout=120)
     connector = os.getenv("MCP_CONNECTOR_NAME", "claim-auditor-tools")
     if kind != "standard":
         def choose(model):
@@ -563,16 +591,40 @@ def start_run(case_id: str, instruction: str, policy_id: str = "", fresh: bool =
         def choose(model):
             return {"spec": routing.policy_spec(model, connector)}
     else:
-        choose = agent_chooser(tf, connector, manifest)
+        choose = None
     chain = model_chain(kind)
-    from claimaudit import answer_cache
-    if not fresh and chain and answer_cache.eligible(run) and replay_saved(run, choose(chain[0][1])):
-        return run
+    if not fresh and chain and answer_cache.eligible(run):
+        # Do not contact TrueForge (even to inspect the registered agent) on a hit.
+        spec = {"name": AGENT_NAME} if case_id and kind == "standard" else choose(chain[0][1])
+        if replay_saved(run, spec):
+            return run
+    tf = TrueForge(base_url=os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790"), token=os.getenv("TRUEFORGE_TOKEN") or None, timeout=120)
+    if choose is None:
+        choose = agent_chooser(tf, connector, manifest)
     threading.Thread(target=run_with_fallback, args=(run, tf, chain, choose), daemon=True).start()
     return run
 
 
 # ------------------------------------------------------------------------------------------------ HTTP API
+def start_or_join(cid, instruction, pid="", fresh=False):
+    # Reserve atomically, but do not hold the runs lock during disk or Redis I/O.
+    with LOCK:
+        for r in reversed(RUNS.values()):
+            if (r["case_id"], r.get("policy_id", "")) != (cid, pid):
+                continue
+            if r["state"] in ("queued", "running", "waiting_approval", "waiting_answer"):
+                if not fresh and r["instruction"] == instruction:
+                    return 200, _public(r)
+                return 409, {"error": "another run is active for this selection", "run": _public(r)}
+        run = new_run(cid, instruction, pid)
+    try:
+        return 200, _public(_launch(run, fresh))
+    except Exception:
+        with LOCK:
+            run.update(state="failed", error="Could not start the run")
+        raise
+
+
 def _public(run: dict) -> dict:
     tf_url = os.getenv("TRUEFORGE_PUBLIC_URL", os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790")).rstrip("/")
     return {**run, "session_url": f"{tf_url}/sessions/{run['session_id']}" if run.get("session_id") else None,
@@ -645,6 +697,9 @@ class Handler(BaseHTTPRequestHandler):
         p = p.rstrip("/")
         if p == "/api/health":
             return self._send(200, {"ok": True})
+        if p == "/api/cache":
+            _env()
+            return self._send(200, cache_backend.stats())
         if p == "/api/config":
             _env()
             return self._send(200, {"models": [{"slot": s, "name": m, "label": short_model(m)} for s, m in model_chain()],
@@ -710,10 +765,14 @@ class Handler(BaseHTTPRequestHandler):
             old = RUNS.get(m.group(1))
             if not old:
                 return self._send(404, {"error": "unknown run"})
-            return self._send(200, _public(start_run(old["case_id"], old["instruction"], old.get("policy_id") or "")))
+            return self._send(*start_or_join(old["case_id"], old["instruction"], old.get("policy_id") or "", fresh=True))
         if p == "/api/runs/route":
             _env()
-            return self._send(200, {"task": task_for(str(body.get("instruction") or ""), body.get("policy_id"))})
+            msg = str(body.get("instruction") or "")
+            pid = body.get("policy_id")
+            task = task_for(msg, pid)
+            candidate = dict(instruction=msg, task=task, case_id=str(body.get("case_id") or ""), policy_id=pid)
+            return self._send(200, {"task": task, "standalone": answer_cache.standalone(candidate)})
         if p != "/api/runs":
             return self._send(404, {"error": "not found"})
         pid = str(body.get("policy_id") or "")
@@ -724,13 +783,7 @@ class Handler(BaseHTTPRequestHandler):
             instruction = " ".join(str(body.get("instruction") or "Give me a short overview of this policy").split())
             if not instruction or len(instruction) > MAX_INSTRUCTION:
                 return self._send(400, {"error": f"instruction must be 1-{MAX_INSTRUCTION} characters"})
-            with LOCK:
-                busy = [r for r in RUNS.values() if not r["case_id"] and r.get("policy_id") == pid
-                        and r["state"] in ("queued", "running", "waiting_approval", "waiting_answer")]
-            if busy:
-                return self._send(409, {"error": "a question about this policy is already running", "run": _public(busy[0])})
-            # fresh: the person pressed "Ask again", so skip any saved answer and go to the model
-            return self._send(200, _public(start_run("", instruction, pid, fresh=body.get("fresh") is True)))
+            return self._send(*start_or_join("", instruction, pid, fresh=body.get("fresh") is True))
         cid = str(body.get("case_id") or "")
         if not server._case_dir(cid):
             return self._send(400, {"error": f"unknown case '{cid}' (put the folder in cases/)"})
@@ -740,18 +793,15 @@ class Handler(BaseHTTPRequestHandler):
         cid, problem = resolve_case(cid, instruction, case_names())
         if problem:
             return self._send(400, {"error": problem})
-        with LOCK:
-            busy = [r for r in RUNS.values() if r["case_id"] == cid and r["state"] in ("queued", "running", "waiting_approval", "waiting_answer")]
-        if busy:
-            return self._send(409, {"error": "this case is already running", "run": _public(busy[0])})
-        return self._send(200, _public(start_run(cid, instruction)))
+        return self._send(*start_or_join(cid, instruction, fresh=body.get("fresh") is True))
 
 
 def serve(port: int | None = None) -> ThreadingHTTPServer | None:
     port = int(os.getenv("LAUNCHER_PORT", "8765") if port is None else port)
     if not port:
         return None
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    host = "0.0.0.0" if os.getenv("CLAIMAUDIT_CONTAINER") == "1" else "127.0.0.1"
+    httpd = ThreadingHTTPServer((host, port), Handler)
     httpd.approval_code = secrets.token_urlsafe(16)
     print(f"Local web approval code for this launch: {httpd.approval_code}", flush=True)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()

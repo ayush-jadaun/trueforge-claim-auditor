@@ -448,9 +448,9 @@ def _tool(tc) -> tuple[str, dict]:
         args = json.loads(raw) if isinstance(raw, str) else dict(raw)
     except (ValueError, TypeError):
         args = {"_raw": str(raw)[:2000]}
-    if name == "call_tool" and isinstance(args, dict):
+    if (name == "call_tool" or _g(fn, "name") == "call_tool") and isinstance(args, dict):
         name = args.get("tool_name") or args.get("toolName") or args.get("name") or name
-        inner = args.get("arguments", args.get("args", {}))
+        inner = args.get("arguments", args.get("args", args.get("input", args.get("parameters", {}))))
         if isinstance(inner, str):
             try:
                 inner = json.loads(inner)
