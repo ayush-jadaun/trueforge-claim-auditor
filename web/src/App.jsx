@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Sidebar from "./components/Sidebar.jsx";
+import CodePromptHost from "./components/CodePrompt.jsx";
 import { AppDataProvider, useAppData } from "./lib/appdata.jsx";
 import { isMock } from "./lib/api.js";
 import Assistant from "./pages/Assistant.jsx";
@@ -22,7 +23,9 @@ export function StatusBanners() {
     <>
       {isMock() ? (
         <div className="banner ok" role="status">
-          <span className="grow">Demo data (<code>?mock=1</code>). Nothing here touches the launcher or TrueForge. Open the page without it to use live data.</span>
+          <span className="grow">
+            Demo data. Nothing here touches the launcher or TrueForge. Add <code>?mock=0</code> to the address to go back to live data.
+          </span>
         </div>
       ) : null}
       {launcherOk === false ? (
@@ -89,6 +92,7 @@ export default function App() {
   return (
     <AppDataProvider>
       <Shell />
+      <CodePromptHost />
     </AppDataProvider>
   );
 }

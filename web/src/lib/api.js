@@ -30,6 +30,25 @@ import { mockApi } from "../dev/fixtures.js";
 
 let approvalCode = "";
 
+// How the page asks for the launcher's approval code. The app installs its own dialog (components/CodePrompt.jsx);
+// without one (tests, or before the app has mounted) it falls back to the browser's prompt.
+let askApprovalCode = null;
+export function setApprovalCodeAsker(fn) {
+  askApprovalCode = typeof fn === "function" ? fn : null;
+}
+let asking = null; // one dialog at a time: a second approval made while it's open waits for the same answer
+function askForCode() {
+  asking ||= (async () => {
+    try {
+      const answer = askApprovalCode ? await askApprovalCode() : window.prompt("Enter the local web approval code shown in the launcher terminal");
+      return String(answer || "").trim();
+    } finally {
+      asking = null;
+    }
+  })();
+  return asking;
+}
+
 async function request(method, path, body) {
   if (isMock()) {
     return mockApi(method, path, body);
@@ -37,7 +56,7 @@ async function request(method, path, body) {
   const headers = body !== undefined ? { "Content-Type": "application/json" } : {};
   const approving = method === "POST" && /^\/api\/sessions\/[^/]+\/approval$/.test(path);
   if (approving) {
-    approvalCode ||= window.prompt("Enter the local web approval code shown in the launcher terminal")?.trim() || "";
+    approvalCode ||= await askForCode();
     if (!approvalCode) throw new ApiError("Approval cancelled", 401, null);
     headers["X-Approval-Code"] = approvalCode;
   }
