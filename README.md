@@ -12,6 +12,7 @@ All maths is done by a deterministic rules engine exposed as MCP tools. The mode
 - **Asks you about bill items it doesn't recognise:** you pick the category from options, and it is cited as "set by human".
 - **Imports a real policy wording PDF:** the model drafts the rules, code verifies that every rule's quote is word for word in the PDF and contains the rule's number, and you approve before it is used.
 - **Pre-admission estimate:** gives what the insurer would pay and what you would pay for a hospital quote, plus *"choose a room within your limit and save ₹X"*.
+- **Answers policy questions:** a separate read-only agent explains one policy from its own clauses. It has five lookup tools, so it can't open a claim or send anything.
 - **Batch mode:** a second agent audits all new claims in parallel, using one sub-agent per claim. It can't take actions, and TrueForge enforces that. It can also run on an hourly schedule as an inbox watcher.
 
 ## See it
@@ -32,7 +33,7 @@ See the [finale readiness plan and paired replay](docs/plans/2026-12-15-finale-r
 
 The [system design walkthrough](docs/audit-system-design.md) shows how the 300-row audit went from an incomplete report in 111.3 seconds to a complete summary in 7.8 seconds, with every row available for review.
 
-Run `python -m scripts.verify --count 750 --seed 142613` for the published fixtures, holdouts, [30 replay cases](evaluation/reliability-2026-12-14), unit tests and randomized comparison. This command runs offline. See the [reliability report](docs/reliability-2026-12-14.md) for live results and limitations.
+Run `python -m scripts.verify --count 750 --seed 142613` for the published fixtures, holdouts, [30 replay cases](evaluation/reliability-2026-12-14), unit tests and randomized comparison. This command runs offline. On 16 December, `--count 1000 --seed 161226` passed everything: 21/21 scenarios, 6/6 holdouts, 30/30 replays, 353 Python tests and 1,000/1,000 generated claims. See the [reliability report](docs/reliability-2026-12-14.md) for live results and limitations.
 
 Large bills return a compact audit with numbered detail pages. Ask for a page from the same report to inspect the evidence. The full result remains in the case folder as `audit.json`. For a paged PDF preview, review all rows before approving the save.
 
@@ -50,11 +51,14 @@ Full format, hand-calculation rules and hard cases are in **[RUBRIC.md](RUBRIC.m
 - `sample-normal`: CSV bill, underpaid
 - `sample-pdf-bill`: PDF bill, room-rent proportionate deduction
 - `sample-missing-docs`: hard case, documents missing
+- `sample-settlement-pdf`: the insurer's settlement letter as a PDF, checked line by line
+- `sample-trap-policy`: a policy with clauses that differ from the demo rules, so two payables are shown
+- `sample-estimate`: a hospital quote before admission
 - `sample-policy-pdf`: audited against a policy imported from `policies/wordings/metro-care.pdf` (run `Import policy metro-care.pdf` first)
 
 Optional extra inputs in a case folder: `settlement.csv`/`settlement.pdf` (the insurer's deduction sheet) and `insurer_reply.json` (the insurer's answer to the grievance). See RUBRIC §7–§8.
 
-## Setup (10 lines, plus registering a model)
+## Setup
 
 Requirements: Python ≥ 3.10, Node.js ≥ 22.14, and an API key for a tool-calling model (TrueFoundry gateway, Azure AI Foundry, Anthropic, ...).
 
@@ -65,24 +69,35 @@ pip install -e .
 cp .env.example .env                                  # then set MODEL_1 (and optional MODEL_2, MODEL_3)
 python -m claimaudit.server                           # terminal 1: MCP tools on :8000 (token-protected) + launcher API on :8765
 python -m scripts.start_trueforge                    # terminal 2: TrueForge on :8790
+python scripts/setup_models.py                       # registers the model providers whose keys are in .env
 python scripts/setup_agent.py --schedule              # connector (secret header) + 3 agents + schedules (hourly inbox: paused; daily escalation watcher: active)
 npm --prefix web install
 npm --prefix web run dev                              # terminal 3: the BimaAudit app on http://localhost:3000
 python -m claimaudit.score                            # runs the hand-worked test set and prints the score
 ```
 
-**Before step 7**, register a model in TrueForge. Either fill the provider keys in `.env` and run `python scripts/setup_models.py`, or add the provider in **Settings → Models** at http://localhost:8790. Then put the model name (for example `azure-foundry/deepseek-v4-1-flash-2`) in `MODEL_1`. Every model call goes through TrueForge.
+**Models.** Fill the provider keys in `.env` before running `setup_models.py`, or add a provider in **Settings → Models** at http://localhost:8790 instead. Then set the model names. Our demo setup uses three:
 
-**Optional light tasks in the web launcher:** set `TRUEFOUNDRY_API_KEY` locally, run `python scripts/setup_models.py --haiku-only`, then set `EASY_MODEL=claim-tfy/haiku-4-5` and restart the launcher. Greetings, single arithmetic expressions (including `12.5% of 8,000`), definitions and explicit reads like “show my bill rows” or “summarize this policy” try Haiku first. Python calculates the arithmetic. Read sessions expose only the required lookup tool, even on fallback. Audits, coverage decisions, actions and ambiguous requests use the normal `MODEL_1` → `MODEL_2` chain. The assistant opens a fresh session when switching tasks, retaining the selected claim or policy but not the preceding conversation. Direct TrueForge agent runs remain on the registered primary model.
+| Setting | Value | Key in `.env` | Used for |
+|---|---|---|---|
+| `MODEL_1` | `claim-grok/grok-4-7` | `XAI_API_KEY` | Audits, coverage questions, letters and actions |
+| `MODEL_2` | `azure-foundry/deepseek-v4-1-flash-2` | `AZURE_FOUNDRY_API_KEY`, `AZURE_FOUNDRY_ENDPOINT`, `AZURE_FOUNDRY_MODEL` | Backup when Model 1 fails |
+| `EASY_MODEL` | `claim-tfy/haiku-4-5` | `TRUEFOUNDRY_API_KEY` | Simple read-only requests |
+
+Only `MODEL_1` is required. `.env.example` starts with DeepSeek as `MODEL_1` and no backup. `MODEL_3` is an optional second backup. Use `--grok-only` or `--haiku-only` with `setup_models.py` to register one provider and leave the others unchanged. Restart the launcher and run `setup_agent.py` again after changing `MODEL_1`. Every model call goes through TrueForge.
+
+**Light tasks (`EASY_MODEL`, web app only):** greetings, single arithmetic expressions (including `12.5% of 8,000`), definitions and explicit reads like “show my bill rows” or “summarize this policy” try Haiku first. Python calculates the arithmetic. Read sessions expose only the required lookup tool, even on fallback. Audits, coverage decisions, actions and ambiguous requests use the normal `MODEL_1` → `MODEL_2` chain. The assistant opens a fresh session when switching tasks, retaining the selected claim or policy but not the preceding conversation. Direct TrueForge agent runs remain on the registered primary model.
 
 Notes:
-- **PowerShell:** run terminal 2 as `$env:OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]'; npx -y @truefoundry/trueforge@0.188.0`.
-- **Why the allow-list:** `python -m scripts.start_trueforge` starts the pinned TrueForge version with localhost, 127.0.0.1 and the exact HTTPS `<resource>.services.ai.azure.com` host from `AZURE_FOUNDRY_ENDPOINT` when set. For other providers or custom hosts, use the manual startup command in `docs/dry-run.md`. TrueForge blocks MCP servers on localhost by default, and the allow-list lets it reach our local tools. On some networks (NAT64/IPv6) TrueForge's SSRF guard also blocks the model host: then add that host too, e.g. `'["localhost","127.0.0.1","<resource>.services.ai.azure.com"]'`.
+- **PowerShell:** the commands are the same. Activate the environment with `.venv\Scripts\Activate.ps1` in each terminal.
+- **Why the allow-list:** `python -m scripts.start_trueforge` starts the pinned TrueForge version with localhost, 127.0.0.1 and the exact HTTPS `<resource>.services.ai.azure.com` host from `AZURE_FOUNDRY_ENDPOINT` when set. For other providers or custom hosts, use the manual startup command in `docs/dry-run.md`. TrueForge blocks MCP servers on localhost by default, and the allow-list lets it reach our local tools. On some networks (NAT64/IPv6) TrueForge's SSRF guard also blocks public model hosts. `start_trueforge` adds only the Azure host, so for Grok (`api.x.ai`) and Haiku (`gateway.truefoundry.ai`) use the manual command.
 - **Older Node:** if your Node is older than 22.14, run `npx -y -p node@22.21.0 -p @truefoundry/trueforge@0.188.0 trueforge` instead.
 
 ## Running it
 
-**From the app (http://localhost:3000):** open **Claims**, pick a case and press **Run**, or ask the **Assistant** about the selected claim. Each run is a TrueForge session (Model 1 runs as the registered `claim-auditor` agent when its registration matches the code). The app shows each tool call as it happens and fills the claim screen: line-by-line cuts, the insurer's letter compared line by line, both payables when the policy differs from the demo rules, the rules you can question, flags and actions taken. When the agent wants to send something, the request appears under **Approvals**: approve it, refuse it with a reason, or trust a record-keeping tool for a few minutes. Before any approval request, if a model fails (401/403/404/5xx, connection error, 429 twice, or it goes silent after it has started answering) the app says so and the next model (`MODEL_2`, then `MODEL_3`) takes over in a fresh session; send tools are idempotent. After an approval request the launcher allows extra response time and never automatically replays the instruction. If the stream fails, inspect the original session and mock outbox before retrying.
+**From the app (http://localhost:3000):** **New chat** lists your claims and policies. Press **Audit** on a claim to start in one click, or open a claim or policy first to see its summary and suggested questions. Each chat covers one claim or one policy, and long-term memory is off for every agent, so nothing carries over between chats. Each audit run is a TrueForge session (Model 1 runs as the registered `claim-auditor` agent when its registration matches the code). The app shows each tool call as it happens and fills the claim screen: line-by-line cuts, the insurer's letter compared line by line, both payables when the policy differs from the demo rules, the rules you can question, flags and actions taken. When the agent wants to send something, the request appears under **Approvals**: approve it, refuse it with a reason, or trust a record-keeping tool for a few minutes. Before any approval request, if a model fails (401/403/404/5xx, connection error, 429 twice, or it goes silent after it has started answering) the app says so and the next model (`MODEL_2`, then `MODEL_3`) takes over in a fresh session; send tools are idempotent. Under the first answer, the app shows the model, its tokens and the share read from the provider's cache. After an approval request the launcher allows extra response time and never automatically replays the instruction. If the stream fails, inspect the original session and mock outbox before retrying.
+
+**Policy questions** go to a separate agent with five read-only tools (`explain`, `search_policy`, `room_limits`, `get_policy`, `scan_policy`). When the same question is asked again about an unchanged policy, the app replays the saved answer without calling a model and marks it **Saved answer**; **Ask again** goes to the model. Answers are saved in `.cache/policy_answers.json` for up to 30 days, and any change to the policy files, the audit code or the prompt discards the match. Claim chats are never saved.
 
 **Or directly in TrueForge:**
 
@@ -103,6 +118,9 @@ For a judge's new case, put the folder in `cases/` and type `Audit claim <folder
 | Tool | What it does | Approval |
 |---|---|---|
 | `list_cases`, `get_claim`, `get_policy`, `check_documents` | Read inputs and policy rules | no |
+| `audit_page` | One detail page of a large audit, after checking the report is still current | no |
+| `audit_row` | One claim's audit as a fixed-format row (batch sub-agents) | no |
+| `estimate_out_of_pocket` | Pre-admission estimate: what the insurer would pay, what you would pay and the saving from a room within the limit | no |
 | `read_bill_pdf` | Parses and validates the PDF bill table | no |
 | `audit_claim` | Deterministic audit; returns the report and writes `audit.json` (with a settlement letter: line-by-line comparison; with an unfair policy: payable as written and synthetic comparison) | no |
 | `verify_text` | Checks a draft letter: every figure must come from the audit, whether written with ₹, as a bare or comma-grouped number (`99999`, `1,00,000`) or in words (`twelve thousand`); every % too; required facts present; no promises ("surely", "legally bound") and no deadline a tool did not return | no |
@@ -114,6 +132,7 @@ For a judge's new case, put the folder in `cases/` and type `Audit claim <folder
 | `suggest_categories` / `set_row_category` | Options for an unknown bill item / save the human's choice (`overrides.json`, written under a lock and atomically, so two rows set in one step both survive) | no / **yes** |
 | `mark_accident` | Records an explicit Yes or No about an accident (`facts.json`); the agent asks first whenever the 30-day initial wait would zero the claim | **yes** |
 | `check_escalation` | Wait, Bima Bharosa or Ombudsman, with rule and deadline, plus a timeline card | no |
+| `list_open_grievances`, `escalation_picker` | Every filed grievance with its route and deadline / a card to choose which to escalate | no |
 | `file_bima_bharosa_complaint`, `file_ombudsman_complaint` | Mock escalation filings; refused unless eligible | **yes** |
 | `list_policy_wordings`, `read_policy_pdf` | Read a policy wording PDF as numbered lines | no |
 | `save_policy_pack` | Verify every rule's quote against the PDF, then save as a new policy | **yes** |
@@ -121,7 +140,7 @@ For a judge's new case, put the folder in `cases/` and type `Audit claim <folder
 | `what_if`, `compare_policies`, `room_limits` | Hypotheticals: the engine re-run in memory on a changed copy of the claim (room rate/days, ICU, policy, sum insured, rows left out), the claim under every policy, a policy's room/ICU limits in rupees | no |
 | `explain`, `search_policy` | General questions: a cited glossary (`policies/glossary.yaml`) and keyword/synonym search over a policy's clauses | no |
 
-Gated tools are listed by name in `require_approval_for_tools`, plus the `@destructive` selector so a future action tool can't slip through ungated. They are preloaded (`preload_tools`, with `get_claim`, `audit_claim`, `verify_text` and `read_bill_pdf`; everything else stays deferred), so an approval card names the real tool, not the generic `call_tool`. The model makes one tool call per step (`parallel_tool_calls: false`; `PARALLEL_TOOL_CALLS=1` drops the setting for a provider that rejects it). In the batch agent they are in `disable_tools`, so it can only audit. The server also refuses letters with a figure not in the audit, over 6,000 characters, or after 3 refused drafts; the MCP endpoint answers 401 without the connector's secret header. The launcher API serves only a loopback `Host` (a DNS-rebinding page is refused), only pages on localhost ports 3000/4173 may POST, and bill text in the markdown report is shown as plain text (no HTML, links or images).
+The server has 32 tools: 24 read-only and 8 that need approval. Gated tools are listed by name in `require_approval_for_tools`, plus the `@write` and `@destructive` selectors so a future action tool can't slip through ungated. They are preloaded (`preload_tools`, with `check_escalation`, `get_claim`, `audit_claim`, `verify_text` and `read_bill_pdf`; everything else stays deferred), so an approval card names the real tool, not the generic `call_tool`. The model makes one tool call per step (`parallel_tool_calls: false`; `PARALLEL_TOOL_CALLS=1` drops the setting for a provider that rejects it). In the batch agent they are in `disable_tools`, so it can only audit. The server also refuses letters with a figure not in the audit, over 6,000 characters, or after 3 refused drafts; the MCP endpoint answers 401 without the connector's secret header. The launcher API serves only a loopback `Host` (a DNS-rebinding page is refused), only pages on localhost ports 3000/4173 may POST, and bill text in the markdown report is shown as plain text (no HTML, links or images).
 
 ## What-if and general questions
 
@@ -157,43 +176,44 @@ python scripts/measure_fanout.py --cases sample-normal,sample-settlement-pdf,sam
 
 A React + Vite app on http://localhost:3000, talking to the launcher API on 127.0.0.1:8765. The launcher also serves:
 - `plain` on `/api/result/{case_id}`: a plain-English verdict, the money strip, the cuts grouped by reason and the next steps. It's built in `claimaudit/plain.py` from the engine result, with no model involved.
-- `/api/overview`, `/api/claims` and `/api/grievances`.
+- `/api/overview`, `/api/claims`, `/api/grievances`, `/api/portfolio`, `/api/fanout` and `/api/bill-preview/{case_id}`.
+- `POST /api/runs` starts a claim or policy run (`fresh: true` skips a saved policy answer) and `POST /api/runs/route` says which kind of task a message is.
 - `POST /api/cases/{id}/insurer-reply` (the "Add insurer's reply" button; the same code as `scripts/mock_insurer.py`) and `POST /api/verify`.
-- `/api/policy/{id}` and `/api/policy/{id}/pdf`.
-- TrueForge fallbacks for the browser SDK: `/api/sessions`, `/api/sessions/{sid}/pending`, `POST /api/sessions/{sid}/approval`, `POST /api/sessions/{sid}/messages`, `/api/schedules` (+ `/{name}/run`, `/{name}/runs`) and `/api/approvals`.
+- `/api/policies`, `/api/policy/{id}` and `/api/policy/{id}/pdf`.
+- TrueForge fallbacks for the browser SDK: `/api/sessions`, `/api/sessions/{sid}/pending`, `POST /api/sessions/{sid}/approval`, `POST /api/sessions/{sid}/messages`, `POST /api/sessions/{sid}/answer`, `/api/schedules` (+ `/{name}/run`, `/{name}/runs`) and `/api/approvals`.
 
-The routes are in `claimaudit/webapi.py`. Path parameters are checked against a regex, POST bodies are capped at 32 KB, and only pages on ports 3000 and 4173 of localhost may POST.
+The routes are in `claimaudit/webapi.py` and `claimaudit/launcher.py`. Path parameters are checked against a regex, POST bodies are capped at 32 KB, and only pages on ports 3000 and 4173 of localhost may POST.
 
 ```bash
 python -m claimaudit.server                       # MCP tools on :8000 + launcher API on :8765
 npm --prefix web install && npm --prefix web run dev    # http://localhost:3000 (proxies /api -> :8765 and /tf -> TrueForge :8790)
 ```
 
-The launcher prints a temporary approval code at startup. The launcher-backed web approval dialog asks for this code once per page load. The code changes at restart. Refresh the agent registration after tool schema changes with `python scripts/setup_agent.py`. Use synthetic inputs. The configured provider receives session prompts and tool results, which can include medical details and identifiers.
+The launcher prints a temporary approval code at startup. The app normally sends your decision straight to TrueForge and doesn't need the code. It asks for the code, once per page load, when an approval goes through the launcher: when the direct connection fails, with `?tf=launcher`, or when you trust a tool for a few minutes. The code changes at restart. Refresh the agent registration after tool schema changes with `python scripts/setup_agent.py`. Use synthetic inputs. The configured provider receives session prompts and tool results, which can include medical details and identifiers.
 
 ## Tests
 
 See [reconciliation rules and regression results](docs/engine-hardening.md) for the monetary boundaries, PDF checks and six reproducible stress-test seeds.
 
-- Run `python -m scripts.verify` for the offline checks. This checks the rubric, the 20 scenario folders, the Python suite and 300 generated claims against a separate reference implementation. Use `--count 1000 --seed 43` for a different sample.
+- Run `python -m scripts.verify` for the offline checks. This checks the rubric, the 21 scenario folders, the holdout and replay cases, the Python suite and 300 generated claims against a separate reference implementation. Use `--count 1000 --seed 43` for a different sample.
 - Run `npm --prefix web test` and `npm --prefix web run build` for the web client.
 - See [the test guide](docs/testing-guide.pdf) and [the correction plan](docs/plans/2026-12-13-judge-corrections.md) for acceptance criteria. The original judge calculations are preserved separately from revised expectations.
 - `python -m claimaudit.score --e2e j07-normal` uses a configured TrueForge server and auto-approves actions. Use only an isolated demo instance and mock outbox. A live run can incur provider charges.
 - After a keyword change, run `python -m scripts.sync_rubric` and review the changed category table.
 
 ## Demo
-- `python scripts/demo_setup.py` is the pre-demo go/no-go. It checks TrueForge, the MCP server, the model, both agents' approval config and the offline test set, and resets the run state.
+- `python scripts/demo_setup.py` is the pre-demo go/no-go. It checks TrueForge, the MCP server, the launcher, every configured model including `EASY_MODEL`, the agents' approval config and the offline test set. Add `--ping` to send each model a test message. It also **resets the run state** (audits, extracted bills, insurer replies and the mock outbox), so run it before preparing anything you want to show.
 - The timed 6-minute script is in [docs/demo-script.md](docs/demo-script.md).
 
 ## Cost
 
-The [live evaluation](docs/results.md) measured an average 38,612 input and 3,019 output tokens across 20 Azure judge replays. At USD 0.30 and USD 1.20 per million tokens respectively and INR 85 per dollar, the estimate is INR 1.29 per claim, excluding retries.
+The [live evaluation](docs/results.md) measured an average 38,612 input and 3,019 output tokens across 20 Azure judge replays. At USD 0.30 and USD 1.20 per million tokens respectively and INR 85 per dollar, the estimate is INR 1.29 per claim, excluding retries. A [later 20-session rehearsal](docs/presentation/BimaAudit-8-slides.pdf) on 15 December came to about INR 1.14. Both runs used DeepSeek V4.1 Flash as the main model. We have not measured the cost per claim with Grok as `MODEL_1`.
 
 Check [the regulatory source review](docs/regulatory-review.md) before interpreting a policy comparison. Superseded directions are used only as assumptions of the synthetic demo.
 
 ## Models, tools and reuse
 
-- **Models:** Model 1 is DeepSeek V4.1 Flash (Azure AI Foundry, OpenAI-compatible endpoint), served through TrueForge (`MODEL_1=azure-foundry/deepseek-v4-1-flash-2`). `MODEL_2` and `MODEL_3` are optional fallbacks used by the page's launcher (`MODEL_NAME` still works as Model 1).
+- **Models:** Grok 4.7 (xAI) is the main model, DeepSeek V4.1 Flash (Azure AI Foundry) is the backup and Claude Haiku 4.5 (TrueFoundry gateway) handles simple read-only requests. All are served through TrueForge. The launcher does the switching, so runs started inside TrueForge, the batch agent and the watcher use `MODEL_1` only. The published live results were measured with DeepSeek as the main model.
 - **Web app:** React 19 + Vite (`web/`) with the TrueForge JS SDK, talking to the local launcher API (`claimaudit/launcher.py`, 127.0.0.1:8765).
 - **Libraries:** TrueForge 0.188.0, `trueforge-sdk`, the MCP Python SDK, pdfplumber, fpdf2 and PyYAML.
 - **AI coding tools:** built with AI coding assistance (Claude Code).
