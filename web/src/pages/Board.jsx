@@ -34,20 +34,20 @@ export default function Board() {
       <StatusBanners />
       <header className="topbar">
         <div className="topbar-in">
-          <div style={{ display: "flex", flexDirection: "column" }}>
+          <div className="topbar-title">
             <h1 className="h-title">Claims</h1>
             <span className="h-sub">
               {rows.length} claims
               {ov.data ? (
                 <>
                   {" · "}
-                  <span className="mono">{inr(ov.data.owed_total)}</span> you may be owed
+                  <span className="money">{inr(ov.data.owed_total)}</span> you may be owed
                 </>
               ) : null}
-              {` · ${needYou} need you`}
+              {` · ${needYou} ${needYou === 1 ? "needs" : "need"} you`}
             </span>
           </div>
-          <div className="row" style={{ gap: 10 }}>
+          <div className="topbar-actions">
             <ViewSwitch active="board" />
             <Link to="/" className="btn btn-primary btn-md">
               <Icon name="plus" size={15} width={2.2} />
@@ -78,7 +78,7 @@ export default function Board() {
                       <span className="dot" style={{ background: l.dot }} />
                       {l.label}
                     </span>
-                    <span className="mono" style={{ color: "var(--muted)" }}>{items.length}</span>
+                    <span className="n">{items.length}</span>
                   </div>
                   {items.length ? items.map((r) => <BoardCard key={r.case_id} r={r} approval={byCase[r.case_id]} />) : <div className="lane-empty">{l.empty}</div>}
                 </section>
@@ -94,10 +94,11 @@ export default function Board() {
 function BoardCard({ r, approval }) {
   const name = r.claim_id || r.case_id;
   const owed = r.owed !== null && r.owed !== undefined && Number(r.owed) > 0;
+  // the name wraps onto a second line when it has to; the amount keeps its place at the top right
   const head = (
-    <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
-      <span className="t1 ellipsis">{name}</span>
-      {owed ? <span className="mono" style={{ fontWeight: 600, color: "var(--teal-ink)", fontSize: 13 }}>{inr(r.owed)}</span> : null}
+    <div className="bcard-head">
+      <span className="t1">{name}</span>
+      {owed ? <span className="amt">{inr(r.owed)}</span> : null}
     </div>
   );
 
@@ -107,9 +108,9 @@ function BoardCard({ r, approval }) {
       <Link to={to} className="bcard warn">
         {head}
         <span className="t2">{r.status_label}</span>
-        <div className="row" style={{ justifyContent: "space-between", fontSize: 12 }}>
+        <div className="bcard-foot">
           <span className="act" style={{ color: "var(--warn)" }}>{approval ? `Approve ${String(approval.kind_label || "letter").toLowerCase()}` : "Open the claim"}</span>
-          <span className="muted">{ago(approval ? approval.created_at : r.updated_at)}</span>
+          <span>{ago(approval ? approval.created_at : r.updated_at)}</span>
         </div>
       </Link>
     );
@@ -120,15 +121,21 @@ function BoardCard({ r, approval }) {
     return (
       <Link to="/escalations" className="bcard">
         {head}
-        <span className="t2">Grievance {r.grievance.reference} sent</span>
+        <span className="t2">
+          Grievance sent · <span className="mono" style={{ fontSize: 11.5 }}>{r.grievance.reference}</span>
+        </span>
         {used !== null ? (
           <div className="thin" aria-hidden="true">
-            <div style={{ width: `${(used / TAT) * 100}%`, background: left <= 0 ? "var(--cut)" : "var(--forest)" }} />
+            <div style={{ width: `${(used / TAT) * 100}%`, background: left <= 0 ? "var(--cut)" : "var(--teal)" }} />
           </div>
         ) : null}
-        <div className="row" style={{ justifyContent: "space-between", fontSize: 12 }}>
+        <div className="bcard-foot">
           <span className="muted">{typeof left === "number" ? (left > 0 ? `Reply due in ${left} day${left === 1 ? "" : "s"}` : "Reply overdue") : "Waiting for the insurer"}</span>
-          {used !== null ? <span className="mono muted">{used}/{TAT}</span> : null}
+          {used !== null ? (
+            <span className="money" title={`Day ${used} of the insurer's ${TAT} days`}>
+              {used}/{TAT}
+            </span>
+          ) : null}
         </div>
       </Link>
     );
