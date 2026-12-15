@@ -73,6 +73,8 @@ python -m claimaudit.score                            # runs the hand-worked tes
 
 **Before step 7**, register a model in TrueForge. Either fill the provider keys in `.env` and run `python scripts/setup_models.py`, or add the provider in **Settings → Models** at http://localhost:8790. Then put the model name (for example `azure-foundry/deepseek-v4-1-flash-2`) in `MODEL_1`. Every model call goes through TrueForge.
 
+**Optional light tasks in the web launcher:** set `TRUEFOUNDRY_API_KEY` locally, run `python scripts/setup_models.py --haiku-only`, then set `EASY_MODEL=claim-tfy/haiku-4-5` and restart the launcher. Greetings, single arithmetic expressions (including `12.5% of 8,000`), definitions and explicit reads like “show my bill rows” or “summarize this policy” try Haiku first. Python calculates the arithmetic. Read sessions expose only the required lookup tool, even on fallback. Audits, coverage decisions, actions and ambiguous requests use the normal `MODEL_1` → `MODEL_2` chain. The assistant opens a fresh session when switching tasks, retaining the selected claim or policy but not the preceding conversation. Direct TrueForge agent runs remain on the registered primary model.
+
 Notes:
 - **PowerShell:** run terminal 2 as `$env:OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]'; npx -y @truefoundry/trueforge@0.188.0`.
 - **Why the allow-list:** TrueForge blocks MCP servers on localhost by default, and the allow-list lets it reach our local tools. On some networks (NAT64/IPv6) TrueForge's SSRF guard also blocks the model host: then add that host too, e.g. `'["localhost","127.0.0.1","<resource>.services.ai.azure.com"]'`.

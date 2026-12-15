@@ -237,8 +237,19 @@ export default function Assistant() {
     }
     setSending(true);
     if (label) labels.set(msg, label);
-    setOptimistic(label || msg);
     try {
+      // TrueForge fixes tools and model at session creation. Keep contextual audit
+      // follow-ups in place; change sessions for a new task or calculator result.
+      if (run?.task && (caseId || policyId)) {
+        const { task } = await api.routeTask(msg, policyId);
+        if (task !== run.task || task === "arithmetic") {
+          const next = policyId ? await api.startPolicyRun(policyId, msg) : await api.startRun(caseId, msg);
+          setDraft("");
+          navigate(`/chat/${next.run_id}`);
+          return;
+        }
+      }
+      setOptimistic(label || msg);
       await tf.sendMessage(sid, msg);
       setDraft("");
     } catch (e) {
@@ -760,9 +771,9 @@ function Transcript({ run, view, viewError, res, plain, resultLoading, labels, o
   if (!turns.length) {
     return viewError ? <ErrorNote error={viewError} prefix="Couldn't load this chat" /> : <TranscriptSkeleton />;
   }
-  // the audit is explained on the first turn that ran audit_claim (else the first turn)
+  // A previous audit for this case must not replace a greeting, calculation or lookup.
   let auditIdx = turns.findIndex((t) => t.steps.some((s) => s.tool === "audit_claim"));
-  if (auditIdx < 0) auditIdx = 0;
+  if (auditIdx < 0 && (!run?.task || run.task === "standard")) auditIdx = 0;
   const files = (plain && plain.facts && plain.facts.files) || [];
   return (
     <>
