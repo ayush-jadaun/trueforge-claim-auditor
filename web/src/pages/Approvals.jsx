@@ -6,7 +6,7 @@ import { useDocumentTitle, useLoad } from "../lib/hooks.js";
 import { ago, count, inr } from "../lib/format.js";
 import { APPROVING_DOES, LETTER_TOOLS, VERDICT, kindLabel, recipient, redraftLine } from "../lib/labels.js";
 import { Check, Icon } from "../components/Icons.jsx";
-import { Empty, ErrorNote, MoneyText, Pill, Skeleton, SkeletonCard } from "../components/ui.jsx";
+import { AutoTextarea, Empty, ErrorNote, MoneyText, Pill, Skeleton, SkeletonCard } from "../components/ui.jsx";
 import { ArgsSummary, MAX_REASON, TrustControl, badFigures, editReason, figuresBadge, letterText, trustText, useDecision, useVerify } from "../components/LetterCard.jsx";
 import QuestionCard from "../components/QuestionCard.jsx";
 import { StatusBanners } from "../App.jsx";
@@ -87,15 +87,15 @@ export default function Approvals() {
               return (
                 <Link key={a.id} to={`/approvals/${encodeURIComponent(a.id)}`} className="ap-item" aria-current={sel && sel.id === a.id ? "true" : undefined}>
                   <span className="a1">
-                    {a.kind_label}
+                    <span title={a.kind_label}>{a.kind_label}</span>
                     {sched ? <Pill tone="neutral">Watcher</Pill> : null}
                   </span>
-                  <span className="a2">
-                    {a.kind === "question" ? `“${String(a.question || "").slice(0, 70)}${String(a.question || "").length > 70 ? "…" : ""}”` : (r && r.claim_id) || a.case_id || "—"}
+                  <span className="a2" title={a.kind === "question" ? String(a.question || "") : undefined}>
+                    {a.kind === "question" ? `“${String(a.question || "")}”` : (r && r.claim_id) || a.case_id || "—"}
                     {a.kind === "question" ? null : a.tool_name === "submit_grievance" && r && Number(r.owed) > 0 ? (
                       <>
                         {" "}
-                        · asks <span className="mono">{inr(r.owed)}</span>
+                        · asks <span className="money">{inr(r.owed)}</span>
                       </>
                     ) : a.tool_name === "send_document_request" && a.arguments.to ? (
                       ` · to ${a.arguments.to}`
@@ -113,16 +113,16 @@ export default function Approvals() {
 
         <main className="ap-main">
           {justDone ? (
-            <div className="banner ok fade-in" role="status" style={{ borderRadius: 12, border: "1px solid var(--ok-line)" }}>
+            <div className="banner notice ok fade-in" role="status">
               <Check size={15} />
               <span className="grow">{justDone.text}</span>
-              <button className="btn btn-ghost" style={{ height: 24 }} onClick={() => setJustDone(null)}>
+              <button className="link-btn" onClick={() => setJustDone(null)}>
                 Dismiss
               </button>
             </div>
           ) : null}
           {awaiting ? (
-            <div className="banner fade-in" role="status" style={{ borderRadius: 12, border: "1px solid var(--line-2)" }}>
+            <div className="banner notice fade-in" role="status">
               <span className="spin" />
               <span className="grow">Waiting for the agent's new draft… It shows up here when it's ready.</span>
             </div>
@@ -159,12 +159,12 @@ export default function Approvals() {
           ) : approvalsLoading ? (
             <SkeletonCard lines={6} />
           ) : (
-            <div className="card card-pad">
-              <h1 style={{ fontSize: 26, fontWeight: 650, letterSpacing: "-0.02em" }}>{missingId ? "This one has been decided" : "You're all caught up"}</h1>
-              <p className="muted" style={{ fontSize: 15 }}>
+            <div className="card card-pad" style={{ padding: 24 }}>
+              <h1 className="h-page">{missingId ? "This one has been decided" : "You're all caught up"}</h1>
+              <p className="h-lead">
                 {missingId ? "It isn't waiting for you any more. Pick another one on the left, or check the claim." : "Nothing is waiting for your OK. Scheduled watcher runs that want to file something show up here too."}
               </p>
-              <div className="row" style={{ gap: 8 }}>
+              <div className="row" style={{ gap: 8, marginTop: 4 }}>
                 <Link className="btn btn-outline btn-sm" to="/escalations">
                   Escalations
                 </Link>
@@ -205,9 +205,9 @@ function ApprovalDetail({ a, row, readOnly, onDone }) {
 
   return (
     <>
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <h1 style={{ fontSize: 26, fontWeight: 650, letterSpacing: "-0.02em" }}>The agent wants to send this {noun}</h1>
-        <p className="muted" style={{ fontSize: 15 }}>
+      <div className="ap-intro">
+        <h1 className="h-page">{noun === "change" ? "The agent wants to make this change" : `The agent wants to send this ${noun}`}</h1>
+        <p className="h-lead">
           {isLetter ? "Read it like you'd read any letter. Green figures were checked against the audit. Approve, edit, or say no." : "Check what it wants to change. Approve, or say no."}
         </p>
       </div>
@@ -227,9 +227,9 @@ function ApprovalDetail({ a, row, readOnly, onDone }) {
           {files.length ? (
             <>
               <span className="k">Attached</span>
-              <span className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <span className="row" style={{ gap: 6, flexWrap: "wrap" }}>
                 {files.map((f) => (
-                  <span key={f} style={{ fontSize: 12, padding: "2px 8px", borderRadius: 6, background: "var(--chip)" }}>
+                  <span key={f} className="file-chip" title={f}>
                     {f}
                   </span>
                 ))}
@@ -268,7 +268,7 @@ function ApprovalDetail({ a, row, readOnly, onDone }) {
         )}
         <div className="card-foot" style={{ padding: "12px 24px", color: "var(--muted)" }}>
           <span>{isLetter ? `${count(text.length)} characters` : kindLabel(a)}</span>
-          <button className="btn btn-ghost" style={{ height: 20, padding: 0, fontSize: 13 }} onClick={() => setRaw(!raw)} aria-expanded={raw}>
+          <button className="link-btn" onClick={() => setRaw(!raw)} aria-expanded={raw}>
             <Icon name="code" size={14} />
             {raw ? "Hide technical details" : "Technical details"}
           </button>
@@ -289,27 +289,31 @@ function ApprovalDetail({ a, row, readOnly, onDone }) {
       </div>
 
       <div className="actionbar">
-        <label className="field" style={{ flex: "1 1 240px" }}>
-          Note to the agent (optional)
-          <input className="input" maxLength={MAX_REASON} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. mention I was in ICU for one night" disabled={disabled} />
+        <label className="field">
+          <span>
+            Note to the agent <span className="hint">(optional)</span>
+          </span>
+          <AutoTextarea maxLength={MAX_REASON} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. mention I was in ICU for one night" disabled={disabled} />
         </label>
-        <button className="btn btn-danger btn-lg" disabled={disabled} onClick={() => d.deny(editing ? editReason(edited, note) : note.trim())}>
-          {d.busy === "deny" ? "Sending…" : editing ? "Send my edit back" : "Don't send"}
-        </button>
-        {isLetter ? (
-          <button className="btn btn-outline btn-lg" disabled={disabled} onClick={() => setEditing(!editing)} aria-pressed={editing}>
-            {editing ? "Cancel edit" : "Edit letter"}
+        <div className="actionbar-btns">
+          <button className="btn btn-danger btn-md" disabled={disabled} onClick={() => d.deny(editing ? editReason(edited, note) : note.trim())}>
+            {d.busy === "deny" ? "Sending…" : editing ? "Send my edit back" : "Don't send"}
           </button>
-        ) : null}
-        <button className="btn btn-primary btn-lg" style={{ padding: "0 18px" }} disabled={disabled || editing} onClick={() => d.approve({ trust: trust && a.trustable })}>
-          <Icon name="check" size={16} width={2.4} />
-          {d.busy === "approve" ? "Sending…" : isLetter ? "Approve & send" : "Approve"}
-        </button>
-        <div style={{ flexBasis: "100%" }}>
+          {isLetter ? (
+            <button className="btn btn-outline btn-md" disabled={disabled} onClick={() => setEditing(!editing)} aria-pressed={editing}>
+              {editing ? "Cancel edit" : "Edit letter"}
+            </button>
+          ) : null}
+          <button className="btn btn-primary btn-md" disabled={disabled || editing} onClick={() => d.approve({ trust: trust && a.trustable })}>
+            <Icon name="check" size={15} width={2.4} />
+            {d.busy === "approve" ? "Sending…" : isLetter ? "Approve & send" : "Approve"}
+          </button>
+        </div>
+        <div className="actionbar-note">
           <TrustControl approval={a} checked={trust} onChange={setTrust} disabled={disabled} />
         </div>
         {readOnly || d.error ? (
-          <span className={readOnly ? "muted" : "err"} style={{ flexBasis: "100%", fontSize: 13 }}>
+          <span className={`actionbar-note ${readOnly ? "muted" : "err"}`}>
             {readOnly ? "TrueForge isn't reachable on :8790, so this is read-only. " : `${d.error} `}
             <a href={d.sessionUrl} target="_blank" rel="noreferrer">
               Approve in TrueForge
@@ -325,26 +329,28 @@ function QuestionDetail({ q, readOnly, onDone }) {
   const lead = q.intro && q.intro !== q.question ? q.intro : "";
   return (
     <>
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <h1 style={{ fontSize: 26, fontWeight: 650, letterSpacing: "-0.02em" }}>The agent has a question for you</h1>
-        <p className="muted" style={{ fontSize: 15 }}>
-          It paused until you answer. Pick an option or type a short answer.
-        </p>
+      <div className="ap-intro">
+        <h1 className="h-page">The agent has a question for you</h1>
+        <p className="h-lead">It paused until you answer. Pick an option or type a short answer.</p>
       </div>
-      <div className="card card-pad" style={{ gap: 14 }}>
-        {lead ? <p className="prose muted">{lead}</p> : null}
-        <p className="prose" style={{ fontWeight: 600, fontSize: 16 }}>
-          {q.question || "The agent asked a question."}
-        </p>
-        <QuestionCard q={q} readOnly={readOnly} onAnswered={onDone} />
-        <span className="muted" style={{ fontSize: 12 }}>
-          {q.case_id ? `Claim ${q.case_id} · ` : ""}
-          {q.session_title || q.session_id}
-          {q.created_at ? ` · ${ago(q.created_at)}` : ""}
-        </span>
-        <Link to={`/session/${encodeURIComponent(q.session_id)}`} style={{ fontWeight: 600, fontSize: 13, alignSelf: "flex-start" }}>
-          Open the chat
-        </Link>
+      <div className="doc-card">
+        <div className="card-pad" style={{ padding: 24, gap: 14 }}>
+          {lead ? <p className="prose muted">{lead}</p> : null}
+          <p className="prose" style={{ fontWeight: 600, fontSize: 16 }}>
+            {q.question || "The agent asked a question."}
+          </p>
+          <QuestionCard q={q} readOnly={readOnly} onAnswered={onDone} />
+        </div>
+        <div className="card-foot" style={{ padding: "12px 24px", color: "var(--muted)", flexWrap: "nowrap" }}>
+          <span className="ellipsis" title={q.session_title || q.session_id}>
+            {q.case_id ? `Claim ${q.case_id} · ` : ""}
+            {q.session_title || q.session_id}
+            {q.created_at ? ` · ${ago(q.created_at)}` : ""}
+          </span>
+          <Link to={`/session/${encodeURIComponent(q.session_id)}`} className="link">
+            Open the chat
+          </Link>
+        </div>
       </div>
     </>
   );
