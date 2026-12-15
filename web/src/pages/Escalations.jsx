@@ -8,6 +8,7 @@ import { GRIEVANCE_STATUS, WATCHER_AGENT, escalateTask } from "../lib/labels.js"
 import { tf } from "../tf/index.js";
 import { Icon } from "../components/Icons.jsx";
 import { Empty, ErrorNote, Pill, Skeleton, Spinner } from "../components/ui.jsx";
+import Select from "../components/Select.jsx";
 import { StatusBanners } from "../App.jsx";
 
 const WATCHER = "claim-escalation-watcher";
@@ -40,15 +41,17 @@ export default function Escalations() {
       <StatusBanners />
       <header className="topbar">
         <div className="topbar-in">
-          <div style={{ display: "flex", flexDirection: "column" }}>
+          <div className="topbar-title">
             <h1 className="h-title">Escalations</h1>
-            <span className="h-sub">Every open grievance, its deadline, and the next door if the insurer refuses</span>
+            <span className="h-sub" title="Every open grievance, its deadline, and the next door if the insurer refuses">
+              Every open grievance, its deadline, and the next door if the insurer refuses
+            </span>
           </div>
-          <span className="h-sub">IRDAI 14-day rule · Ombudsman Rules 14(3)–(5)</span>
+          <span className="h-sub" style={{ flex: "none", whiteSpace: "nowrap" }}>IRDAI 14-day rule · Ombudsman Rules 14(3)–(5)</span>
         </div>
       </header>
       <main className="main">
-        <div className="stats" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
+        <div className="stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
           <div className="stat">
             <span className="k">Open grievances</span>
             <span className="v">{g.data ? open.length : "—"}</span>
@@ -82,24 +85,24 @@ export default function Escalations() {
 
         {drafts.map((a) => (
           <article key={a.id} className="card card-16" style={{ borderColor: "var(--warn-line)", overflow: "hidden" }}>
-            <div className="row" style={{ padding: "20px 22px", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <div className="row" style={{ gap: 10 }}>
-                  <h2 style={{ fontSize: 18 }}>{(byCase[a.case_id] && byCase[a.case_id].claim_id) || a.case_id}</h2>
+            <div className="gcard-head" style={{ borderBottom: 0, alignItems: "center" }}>
+              <div>
+                <div className="gcard-title">
+                  <h2>{(byCase[a.case_id] && byCase[a.case_id].claim_id) || a.case_id}</h2>
                   <Pill tone="warn">Not filed yet</Pill>
                 </div>
-                <span className="muted" style={{ fontSize: 14 }}>
+                <span className="gcard-sub">
                   Grievance drafted
                   {byCase[a.case_id] && Number(byCase[a.case_id].owed) > 0 ? (
                     <>
                       {" "}
-                      for <span className="mono">{inr(byCase[a.case_id].owed)}</span>
+                      for <span className="money">{inr(byCase[a.case_id].owed)}</span>
                     </>
                   ) : null}
                   . The clock starts once you approve it.
                 </span>
               </div>
-              <Link to={`/approvals/${encodeURIComponent(a.id)}`} className="btn btn-primary">
+              <Link to={`/approvals/${encodeURIComponent(a.id)}`} className="btn btn-primary btn-md">
                 Review &amp; approve
               </Link>
             </div>
@@ -138,16 +141,16 @@ function WatcherCard({ escDrafts }) {
 
   return (
     <section className="card card-16" style={{ overflow: "hidden" }}>
-      <div className="row" style={{ padding: 20, gap: 18, flexWrap: "wrap" }}>
-        <span style={{ width: 44, height: 44, borderRadius: 12, background: "var(--sel)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
-          <Icon name="clock" size={20} stroke="var(--teal)" />
+      <div className="feature">
+        <span className="ico-tile">
+          <Icon name="clock" size={19} width={1.9} />
         </span>
-        <div className="grow" style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-          <span className="row" style={{ gap: 10, fontSize: 15, fontWeight: 600 }}>
+        <div className="feature-text">
+          <b>
             Escalation watcher{s ? ` · ${cronText(s.cron, s.timezone).replace(/^Every/, "every")}` : ""}
             {s ? <Pill tone={s.status === "active" ? "ok" : "neutral"}>{s.status === "active" ? "Active" : "Paused"}</Pill> : null}
-          </span>
-          <span className="muted" style={{ fontSize: 13 }}>
+          </b>
+          <span>
             {sch.loading && !sch.data ? (
               "Checking the schedule…"
             ) : s ? (
@@ -161,13 +164,13 @@ function WatcherCard({ escDrafts }) {
             )}
           </span>
         </div>
-        <button className="btn btn-primary" onClick={runNow} disabled={busy || !s}>
-          <Icon name="play" size={15} fill="fill" />
+        <button className="btn btn-primary btn-md" onClick={runNow} disabled={busy || !s}>
+          <Icon name="play" size={13} fill="fill" />
           {busy ? "Starting…" : "Run watcher now"}
         </button>
       </div>
       {started ? (
-        <div className="banner ok" role="status" style={{ borderTop: "1px solid var(--line)", borderBottom: 0 }}>
+        <div className="banner in-card ok" role="status" style={{ borderTop: "1px solid var(--line)", borderBottom: 0 }}>
           <span className="grow">
             Watcher started. If anything is due it pauses for you in <Link to="/approvals">Approvals</Link>
             {started.session_id ? (
@@ -181,13 +184,13 @@ function WatcherCard({ escDrafts }) {
         </div>
       ) : null}
       {error ? (
-        <div style={{ padding: "0 20px 14px" }}>
+        <div style={{ padding: "0 var(--inset) 14px" }}>
           <ErrorNote error={error} prefix="Couldn't start the watcher" />
         </div>
       ) : null}
-      <div className="card-foot" style={{ padding: "12px 20px", color: "var(--muted)" }}>
-        <span className="row" style={{ gap: 14, flexWrap: "wrap" }}>
-          <span>Last runs:</span>
+      <div className="card-foot" style={{ color: "var(--muted)" }}>
+        <span className="row" style={{ gap: "4px 14px", flexWrap: "wrap" }}>
+          <span>Last runs</span>
           {runs.loading && !runs.data ? <Spinner /> : (runs.data || []).length ? (
             runs.data.slice(0, 3).map((r) => (
               <span key={r.id} className="row" style={{ gap: 6 }}>
@@ -201,7 +204,7 @@ function WatcherCard({ escDrafts }) {
           )}
         </span>
         {escDrafts.length ? (
-          <Link to={`/approvals/${encodeURIComponent(escDrafts[0].id)}`} style={{ fontWeight: 600 }}>
+          <Link to={`/approvals/${encodeURIComponent(escDrafts[0].id)}`} className="link">
             {plural(escDrafts.length, "complaint")} waiting for you
           </Link>
         ) : null}
@@ -236,19 +239,21 @@ function EscalateBar({ due, picked, onClear }) {
     <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="esc-bar">
         <Icon name="warn" size={18} stroke="var(--warn)" />
-        <span className="grow" style={{ fontSize: 14 }}>
+        <span className="grow">
           <b style={{ fontWeight: 600 }}>{plural(due.length, "case")} can be escalated now.</b>{" "}
           <span className="muted">Tick the ones to take further. The watcher drafts each complaint and waits for your OK before filing.</span>
         </span>
-        <button className="btn btn-outline btn-md" disabled={!!busy || !picked.length} onClick={() => go(picked, "picked")}>
-          {busy === "picked" ? "Starting…" : `Escalate selected${picked.length ? ` (${picked.length})` : ""}`}
-        </button>
-        <button className="btn btn-primary btn-md" disabled={!!busy} onClick={() => go(due.map((d) => d.case_id), "all")}>
-          {busy === "all" ? "Starting…" : "Escalate all due"}
-        </button>
+        <div className="esc-bar-btns">
+          <button className="btn btn-outline btn-md" disabled={!!busy || !picked.length} onClick={() => go(picked, "picked")}>
+            {busy === "picked" ? "Starting…" : `Escalate selected${picked.length ? ` (${picked.length})` : ""}`}
+          </button>
+          <button className="btn btn-primary btn-md" disabled={!!busy} onClick={() => go(due.map((d) => d.case_id), "all")}>
+            {busy === "all" ? "Starting…" : "Escalate all due"}
+          </button>
+        </div>
       </div>
       {started ? (
-        <div className="banner ok" role="status" style={{ borderRadius: 12, border: "1px solid var(--line-2)" }}>
+        <div className="banner notice ok" role="status">
           <span className="grow">
             Watcher started for {started.ids.join(", ")}. Each complaint pauses in <Link to="/approvals">Approvals</Link> for your OK
             {started.session_id ? (
@@ -282,10 +287,10 @@ function GrievanceCard({ it, row, onChanged, picked, onPick }) {
   const stepState = (r, filed) => (filed ? "done" : r && r.eligible ? "due" : r ? "open" : "");
   return (
     <article className="card card-16" style={{ overflow: "hidden", borderColor: it.due ? "var(--warn-line)" : undefined }}>
-      <div className="row" style={{ padding: "20px 22px", justifyContent: "space-between", alignItems: "flex-start", gap: 16, borderBottom: "1px solid var(--line)", flexWrap: "wrap" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-            <h2 style={{ fontSize: 18 }}>
+      <div className="gcard-head">
+        <div>
+          <div className="gcard-title">
+            <h2>
               <Link to={`/claims/${it.case_id}`} style={{ color: "var(--ink)" }}>
                 {name}
               </Link>
@@ -299,42 +304,42 @@ function GrievanceCard({ it, row, onChanged, picked, onPick }) {
               </label>
             ) : null}
           </div>
-          <span className="muted" style={{ fontSize: 14 }}>
+          <span className="gcard-sub">
             Grievance <span className="mono">{it.reference}</span>
             {row && row.policy_name ? ` · ${row.policy_name}` : ""}
             {it.amount_in_dispute !== null && it.amount_in_dispute !== undefined ? (
               <>
                 {" "}
-                · asks <span className="mono">{inr(it.amount_in_dispute)}</span>
+                · asks <span className="money">{inr(it.amount_in_dispute)}</span>
               </>
             ) : null}
             {row && row.paid !== null && row.paid !== undefined ? (
               <>
                 {" "}
-                · paid <span className="mono">{inr(row.paid)}</span> of <span className="mono">{inr(row.allows)}</span> allowed
+                · paid <span className="money">{inr(row.paid)}</span> of <span className="money">{inr(row.allows)}</span> allowed
               </>
             ) : null}
           </span>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+        <div className="gcard-clock">
           {it.days_left_in_window !== null && it.days_left_in_window !== undefined && !resolved ? (
-            <span className="mono" style={{ fontSize: 24, fontWeight: 600 }}>
-              {it.days_left_in_window} <span style={{ fontSize: 14, color: "var(--muted)", fontWeight: 400, fontFamily: "var(--font)" }}>{it.days_left_in_window === 1 ? "day left" : "days left"}</span>
-            </span>
+            <b>
+              {it.days_left_in_window} <small>{it.days_left_in_window === 1 ? "day left" : "days left"}</small>
+            </b>
           ) : null}
-          <span style={{ fontSize: 12, color: "var(--muted)" }}>
+          <span>
             day {age} of {TAT}
             {it.follow_up_date ? ` · follow up ${shortDate(it.follow_up_date)}` : ""}
           </span>
         </div>
       </div>
       {it.status === "invalid" ? (
-        <div className="banner cut" style={{ borderBottom: "1px solid var(--cut-line)" }}>
+        <div className="banner in-card cut" style={{ borderBottom: "1px solid var(--cut-line)" }}>
           <Icon name="warn" size={15} stroke="var(--cut)" />
           <span className="grow">The insurer's reply on file can't be read: {it.detail || "check insurer_reply.json"}. Add the reply again below.</span>
         </div>
       ) : it.detail && it.status !== "wait" ? (
-        <div className="banner" style={{ borderBottom: "1px solid var(--line)" }}>
+        <div className="banner in-card" style={{ borderBottom: "1px solid var(--line)" }}>
           <span className="grow">Next step: {it.detail}</span>
         </div>
       ) : null}
@@ -358,7 +363,7 @@ function GrievanceCard({ it, row, onChanged, picked, onPick }) {
       </div>
       <div className="card-foot">
         <span className="muted">Got a reply? Add it and the agent will check it against the audit.</span>
-        <button className="btn btn-ghost" style={{ height: 22, padding: 0, fontSize: 13 }} onClick={() => setForm(!form)} aria-expanded={form}>
+        <button className="link-btn" onClick={() => setForm(!form)} aria-expanded={form}>
           {form ? "Close" : "Add insurer's reply"}
         </button>
       </div>
@@ -378,21 +383,24 @@ function LadderStep({ r, title, filed, state, fallback, last }) {
         {title}
       </span>
       <span className="t2">{filed ? <>Filed · <span className="mono">{filed}</span></> : r ? r.reason : fallback}</span>
-      {r && r.rule ? <span className="t2" style={{ fontSize: 12 }}>{r.rule}</span> : null}
+      {r && r.rule ? <span className="t2 rule">{r.rule}</span> : null}
       {!filed && r ? (
         r.eligible ? (
-          <span className="pill pill-warn" style={{ alignSelf: "flex-start" }}>
-            Open now{r.deadline ? ` · until ${shortDate(r.deadline)}` : ""}
-          </span>
+          <span className="pill pill-warn">Open now{r.deadline ? ` · until ${shortDate(r.deadline)}` : ""}</span>
         ) : r.from ? (
-          <button disabled className="btn btn-muted btn-xs" style={{ alignSelf: "flex-start", height: 34 }}>
-            Available from {shortDate(r.from)}
-          </button>
+          <span className="pill pill-neutral">Available from {shortDate(r.from)}</span>
         ) : null
       ) : null}
     </div>
   );
 }
+
+const REPLY_OPTIONS = [
+  { value: "rejected", label: "Rejected the grievance" },
+  { value: "partial", label: "Paid part of it" },
+  { value: "accepted", label: "Paid it in full" },
+  { value: "none", label: "No reply yet" },
+];
 
 function ReplyForm({ caseId, onSaved }) {
   const [decision, setDecision] = useState("rejected");
@@ -426,17 +434,12 @@ function ReplyForm({ caseId, onSaved }) {
     }
   }
   return (
-    <form onSubmit={save} style={{ padding: "16px 22px", borderTop: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 10 }}>
+    <form onSubmit={save} className="form">
       <div className="form-row">
-        <label className="field">
-          What did they say?
-          <select className="input" value={decision} onChange={(e) => setDecision(e.target.value)}>
-            <option value="rejected">Rejected the grievance</option>
-            <option value="partial">Paid part of it</option>
-            <option value="accepted">Paid it in full</option>
-            <option value="none">No reply yet</option>
-          </select>
-        </label>
+        <div className="field">
+          <span>What did they say?</span>
+          <Select block label="What did the insurer say?" value={decision} onChange={setDecision} options={REPLY_OPTIONS} />
+        </div>
         {needsDate ? (
           <label className="field">
             Reply date
@@ -446,7 +449,7 @@ function ReplyForm({ caseId, onSaved }) {
         {decision === "partial" || decision === "accepted" ? (
           <label className="field">
             Amount they paid (₹)
-            <input className="input mono" inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder="e.g. 3000" required />
+            <input className="input money" inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder="e.g. 3,000" required />
           </label>
         ) : null}
         <button className="btn btn-primary btn-md" disabled={busy}>
