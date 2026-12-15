@@ -53,25 +53,29 @@ export default function Batch() {
       <StatusBanners />
       <header className="topbar">
         <div className="topbar-in">
-          <div style={{ display: "flex", flexDirection: "column" }}>
+          <div className="topbar-title">
             <h1 className="h-title">Batch inbox</h1>
-            <span className="h-sub">A second agent audits every new claim in parallel. It can read and audit, never send.</span>
+            <span className="h-sub" title="A second agent audits every new claim in parallel. It can read and audit, never send.">
+              A second agent audits every new claim in parallel. It can read and audit, never send.
+            </span>
           </div>
-          <button className="btn btn-primary" onClick={runAll} disabled={busy || !s}>
-            <Icon name="play" size={15} fill="fill" />
-            {busy ? "Starting…" : "Audit all new claims"}
-          </button>
+          <div className="topbar-actions">
+            <button className="btn btn-primary btn-md" onClick={runAll} disabled={busy || !s}>
+              <Icon name="play" size={13} fill="fill" />
+              {busy ? "Starting…" : "Audit all new claims"}
+            </button>
+          </div>
         </div>
       </header>
       <main className="main">
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16 }}>
-          <section className="card row" style={{ padding: 20, gap: 18, gridColumn: "span 2", minWidth: 0 }}>
-            <span style={{ width: 44, height: 44, borderRadius: 12, background: "var(--sel)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
-              <Icon name="batch" size={20} stroke="var(--teal)" />
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "stretch" }}>
+          <section className="card feature" style={{ flex: "2 1 420px", minWidth: 0, flexWrap: "nowrap" }}>
+            <span className="ico-tile">
+              <Icon name="batch" size={19} width={1.9} />
             </span>
-            <div className="grow" style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-              <span style={{ fontSize: 15, fontWeight: 600 }}>Inbox watcher{s ? ` · ${cronText(s.cron, s.timezone).replace(/^Every/, "every")}` : ""}</span>
-              <span className="muted" style={{ fontSize: 13 }}>
+            <div className="feature-text" style={{ flex: "1 1 0" }}>
+              <b>Inbox watcher{s ? ` · ${cronText(s.cron, s.timezone).replace(/^Every/, "every")}` : ""}</b>
+              <span>
                 {sch.loading && !sch.data
                   ? "Checking the schedule…"
                   : s
@@ -89,7 +93,7 @@ export default function Batch() {
         </div>
 
         {started ? (
-          <div className="banner ok" role="status" style={{ borderRadius: 12, border: "1px solid var(--line-2)" }}>
+          <div className="banner notice ok" role="status">
             <span className="grow">
               Batch started. Results land below as each claim finishes; anything to send moves to <Link to="/approvals">Approvals</Link>
               {started.session_id ? (
@@ -115,18 +119,19 @@ export default function Batch() {
 function FanoutCard({ fan, last, fresh }) {
   const f = fan.data;
   if (f && f.sequential && f.fanout) {
+    // speedup is sequential ÷ parallel: below 1 the parallel run was the slower one, so say "slower", not "0.55× faster"
+    const speed = Number(f.speedup);
+    const faster = speed >= 1;
     return (
-      <section className="stat">
+      <section className="stat" style={{ flex: "1 1 280px" }}>
         <span className="k">Measured fan-out · {plural((f.cases || []).length, "claim")}</span>
-        <span className="fan">
-          <span className="mono" style={{ fontSize: 15 }}>
-            Sequential {secs(f.sequential.seconds)} · Parallel {secs(f.fanout.seconds)}
+        {speed > 0 ? (
+          <span className="v" style={faster ? { color: "var(--teal-ink)" } : undefined}>
+            {faster ? f.speedup : (1 / speed).toFixed(1)}× <small style={faster ? { color: "inherit" } : undefined}>{faster ? "faster" : "slower in parallel"}</small>
           </span>
-          {f.speedup ? (
-            <span className="mono" style={{ fontSize: 24, fontWeight: 600, color: "var(--teal-ink)" }}>
-              {f.speedup}× faster
-            </span>
-          ) : null}
+        ) : null}
+        <span className="s money" style={{ color: "var(--ink-2)" }}>
+          Sequential {secs(f.sequential.seconds)} · Parallel {secs(f.fanout.seconds)}
         </span>
         <span className="s">
           {f.measured_at ? `measured ${shortDate(f.measured_at)}` : "measured"} by scripts/measure_fanout.py · one sub-agent per claim
@@ -136,7 +141,7 @@ function FanoutCard({ fan, last, fresh }) {
     );
   }
   return (
-    <section className="stat">
+    <section className="stat" style={{ flex: "1 1 280px" }}>
       <span className="k">Last batch run</span>
       <span className="v" style={{ fontSize: 24 }}>{last ? ago(last.triggered_at || last.created_at || last.scheduled_for) || last.status : "—"}</span>
       <span className="s">
@@ -152,9 +157,9 @@ function Portfolio({ pf, byId, byCase, loaded, offline }) {
   return (
     <section className="card" style={{ overflow: "hidden" }}>
       <div className="card-head">
-        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        <div className="stack" style={{ gap: 1 }}>
           <h2>Portfolio</h2>
-          <span className="mono" style={{ fontSize: 14, fontWeight: 600 }}>{p ? p.headline : pf.loading ? "Working it out…" : "—"}</span>
+          <span className="h-sub money break">{p ? p.headline : pf.loading ? "Working it out…" : "—"}</span>
         </div>
         <span className="h-sub">Anything to send moves to Approvals</span>
       </div>
@@ -170,7 +175,7 @@ function Portfolio({ pf, byId, byCase, loaded, offline }) {
             <thead>
               <tr>
                 <th scope="col" style={{ width: "30%" }}>Claim</th>
-                <th scope="col" style={{ width: "16%", textAlign: "right" }}>You're owed</th>
+                <th scope="col" className="r" style={{ width: "16%" }}>You're owed</th>
                 <th scope="col" style={{ width: "22%" }}>Result</th>
                 <th scope="col" style={{ width: "32%" }}>Next step</th>
               </tr>
@@ -183,13 +188,13 @@ function Portfolio({ pf, byId, byCase, loaded, offline }) {
                 const owed = r.owed !== null && r.owed !== undefined && Number(r.owed) > 0;
                 return (
                   <tr key={r.case_id}>
-                    <th scope="row" style={{ fontWeight: 600 }}>
-                      <Link to={`/claims/${encodeURIComponent(r.case_id)}`} style={{ color: "var(--ink)", display: "flex", flexDirection: "column", gap: 2 }}>
+                    <th scope="row">
+                      <Link to={`/claims/${encodeURIComponent(r.case_id)}`} className="claim-cell" title={(row && row.claim_id) || r.case_id}>
                         <span>{(row && row.claim_id) || r.case_id}</span>
-                        {row && row.claim_id && row.claim_id !== r.case_id ? <span className="muted" style={{ fontSize: 12, fontWeight: 400 }}>{r.case_id}</span> : null}
+                        {row && row.claim_id && row.claim_id !== r.case_id ? <span>{r.case_id}</span> : null}
                       </Link>
                     </th>
-                    <td className="mono" style={{ textAlign: "right", color: owed ? "var(--teal-ink)" : "var(--muted)", fontWeight: owed ? 600 : 400 }}>
+                    <td className="money r" style={{ color: owed ? "var(--teal-ink)" : "var(--muted-2)", fontWeight: owed ? 600 : 400 }}>
                       {owed ? inr(r.owed) : "—"}
                     </td>
                     <td>
