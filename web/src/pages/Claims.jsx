@@ -52,36 +52,41 @@ export default function Claims() {
       <StatusBanners />
       <header className="topbar">
         <div className="topbar-in">
-          <div style={{ display: "flex", flexDirection: "column" }}>
+          <div className="topbar-title">
             <h1 className="h-title">Claims</h1>
             <span className="h-sub">{loaded ? `${rows.length} claims · ${audited} audited` : "Loading…"}</span>
           </div>
-          <div className="row" style={{ gap: 10 }}>
+          <div className="topbar-actions">
             <ViewSwitch active="list" />
-            <label className="search-box" style={{ width: 240 }}>
+            <label className="search-box" style={{ width: 260 }}>
               <Icon name="search" size={15} stroke="var(--muted)" />
               <span className="sr">Search claims</span>
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by claim, policy" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQ("")} placeholder="Search claims or policies" />
+              {q ? (
+                <button type="button" className="search-clear" aria-label="Clear search" onClick={() => setQ("")}>
+                  <Icon name="x" size={11} width={2.6} />
+                </button>
+              ) : null}
             </label>
             <Link to="/batch" className="btn btn-outline btn-md" aria-disabled={!newOnes.length}>
-              <Icon name="play" size={14} fill="fill" />
+              <Icon name="play" size={13} fill="fill" />
               Run all new
             </Link>
           </div>
         </div>
       </header>
-      <main className="main" style={{ gap: 24 }}>
-        <section className="card card-16" style={{ border: "1.5px dashed var(--sel-ring)", padding: 24, display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
-          <span style={{ width: 48, height: 48, borderRadius: 12, background: "var(--sel)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
-            <Icon name="upload" size={22} stroke="var(--teal)" />
+      <main className="main">
+        <section className="card card-16 feature" style={{ borderStyle: "dashed", borderColor: "var(--line-3)", boxShadow: "none" }}>
+          <span className="ico-tile">
+            <Icon name="upload" size={19} width={1.9} />
           </span>
-          <div className="grow" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <span style={{ fontSize: 16, fontWeight: 600 }}>Start a new audit</span>
-            <span className="muted" style={{ fontSize: 14 }}>
+          <div className="feature-text">
+            <b>Start a new audit</b>
+            <span>
               Put the hospital bill (PDF or CSV), the claim form and the insurer's settlement letter in a new folder under <span className="mono">cases/</span>. It shows up here, ready to audit.
             </span>
           </div>
-          <Link to="/" className="btn btn-primary">
+          <Link to="/" className="btn btn-primary btn-md">
             New chat
           </Link>
         </section>
@@ -89,11 +94,11 @@ export default function Claims() {
         <ErrorNote error={error} prefix="Couldn't start the audit" />
 
         <section className="card" style={{ overflow: "hidden" }}>
-          <div className="card-head" style={{ padding: "12px 16px" }}>
+          <div className="card-head">
             <div className="seg" role="tablist" aria-label="Filter claims">
               {FILTERS.map((f) => (
                 <button key={f.id} role="tab" aria-selected={f.id === filter.id} onClick={() => setParams(f.id === "all" ? {} : { f: f.id }, { replace: true })}>
-                  {f.label} <span className="mono" style={{ color: "var(--muted)" }}>{rows.filter(f.test).length}</span>
+                  {f.label} <span className="n">{rows.filter(f.test).length}</span>
                 </button>
               ))}
             </div>
@@ -120,13 +125,13 @@ export default function Claims() {
               <table className="t" style={{ minWidth: 860 }}>
                 <thead>
                   <tr>
-                    <th scope="col" style={{ width: "25%" }}>Claim</th>
-                    <th scope="col" style={{ width: "11%", textAlign: "right" }}>Billed</th>
-                    <th scope="col" style={{ width: "12%", textAlign: "right" }}>Policy allows</th>
-                    <th scope="col" style={{ width: "11%", textAlign: "right" }}>Insurer paid</th>
-                    <th scope="col" style={{ width: "11%", textAlign: "right" }}>You're owed</th>
+                    <th scope="col" style={{ width: "26%" }}>Claim</th>
+                    <th scope="col" className="r" style={{ width: "11%" }}>Billed</th>
+                    <th scope="col" className="r" style={{ width: "12%" }}>Policy allows</th>
+                    <th scope="col" className="r" style={{ width: "11%" }}>Insurer paid</th>
+                    <th scope="col" className="r" style={{ width: "11%" }}>You're owed</th>
                     <th scope="col" style={{ width: "18%" }}>Status</th>
-                    <th scope="col" style={{ width: "12%" }}>Updated</th>
+                    <th scope="col" style={{ width: "11%" }}>Updated</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -151,7 +156,7 @@ export default function Claims() {
 function Money({ v, owed }) {
   const has = v !== null && v !== undefined;
   return (
-    <td className="mono" style={{ textAlign: "right", color: !has ? "var(--muted)" : owed && Number(v) > 0 ? "var(--teal-ink)" : undefined, fontWeight: owed && has && Number(v) > 0 ? 600 : undefined }}>
+    <td className="money r" style={{ color: !has ? "var(--muted-2)" : owed && Number(v) > 0 ? "var(--teal-ink)" : undefined, fontWeight: owed && has && Number(v) > 0 ? 600 : undefined }}>
       {has ? inr(v) : "—"}
     </td>
   );
@@ -163,9 +168,9 @@ function ClaimRow({ r, onRun, busy }) {
   return (
     <tr className="hoverable">
       <th scope="row">
-        <Link to={`/claims/${encodeURIComponent(r.case_id)}`} style={{ display: "flex", flexDirection: "column", gap: 2, color: "var(--ink)" }}>
-          <span style={{ fontWeight: 600 }}>{name}</span>
-          <span className="muted" style={{ fontSize: 12 }}>{claimSub(r)}</span>
+        <Link to={`/claims/${encodeURIComponent(r.case_id)}`} className="claim-cell" title={name}>
+          <span>{name}</span>
+          <span>{claimSub(r)}</span>
         </Link>
       </th>
       <Money v={r.billed} />
@@ -177,7 +182,7 @@ function ClaimRow({ r, onRun, busy }) {
       </td>
       <td>
         {r.audited ? (
-          <span className="muted" style={{ fontSize: 13 }}>{ago(r.updated_at) || "—"}</span>
+          <span className="muted" style={{ fontSize: 13, whiteSpace: "nowrap" }}>{ago(r.updated_at) || "—"}</span>
         ) : (
           <button className="btn btn-outline btn-xs" onClick={() => onRun(r.case_id, isEstimate(r) ? `Estimate what claim ${r.case_id} will pay before admission` : undefined)} disabled={!!busy}>
             {busy === r.case_id ? "Starting…" : isEstimate(r) ? "Estimate" : "Run"}
