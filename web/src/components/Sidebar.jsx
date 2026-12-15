@@ -99,12 +99,12 @@ export default function Sidebar() {
               <div className="sb-results">
                 {results.length ? (
                   results.map((r) => (
-                    <Link key={r.case_id} to={`/claims/${r.case_id}`} className="sb-item" onClick={() => (setQ(""), setSearching(false))} style={{ height: 30, fontSize: 13 }}>
+                    <Link key={r.case_id} to={`/claims/${r.case_id}`} className="sb-item" title={r.claim_id || r.case_id} onClick={() => (setQ(""), setSearching(false))} style={{ height: 32, fontSize: 13 }}>
                       <span className="grow ellipsis">{r.claim_id || r.case_id}</span>
                     </Link>
                   ))
                 ) : (
-                  <span className="sb-title" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 500 }}>No claim matches “{q}”</span>
+                  <span className="sb-none">No claim matches “{q}”</span>
                 )}
               </div>
             ) : null}
@@ -147,7 +147,7 @@ export default function Sidebar() {
             );
           })
         ) : (
-          <span style={{ fontSize: 12, color: "var(--muted)", padding: "0 8px" }}>No chats yet</span>
+          <span className="sb-none">No chats yet</span>
         )}
       </div>
 
@@ -155,9 +155,9 @@ export default function Sidebar() {
         <span className="avatar sb-hide" aria-hidden="true">
           You
         </span>
-        <div className="grow sb-hide" style={{ display: "flex", flexDirection: "column" }}>
-          <span style={{ fontSize: 13, fontWeight: 600 }}>Policyholder</span>
-          <span style={{ fontSize: 11.5, color: "var(--muted)", display: "flex", alignItems: "center", gap: 5 }}>
+        <div className="grow sb-who sb-hide">
+          <b>Policyholder</b>
+          <span>
             <span className="dot" style={{ width: 6, height: 6, background: launcherOk === false ? "var(--cut)" : "var(--teal)" }} />
             {launcherOk === false ? "Assistant offline" : "Assistant online"}
           </span>
