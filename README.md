@@ -17,13 +17,17 @@ All maths is done by a deterministic rules engine exposed as MCP tools. The mode
 
 ## See it
 
-| Audit card in the TrueForge chat | Insurer letter rebutted line by line |
+The app on a live run with Grok 4.7 and synthetic claims, 16 December 2026.
+
+| Start a chat: pick a claim or policy | Audit result in the chat |
 |---|---|
-| ![audit card](docs/img/audit-card.png) | ![letter rebuttal](docs/img/letter-rebuttal.png) |
-| **Every action waits for approval** | **Escalation timeline** |
-| ![approval](docs/img/approval.png) | ![escalation](docs/img/escalation.png) |
-| **Pre-admission estimate with room what-if** | **Batch agent (one sub-agent per claim)** |
-| ![estimate](docs/img/estimate.png) | ![batch](docs/img/batch.png) |
+| ![start page](docs/img/start.png) | ![audit result](docs/img/audit-card.png) |
+| **Every letter waits for your approval** | **Insurer's letter, line by line** |
+| ![approval](docs/img/approval.png) | ![insurer's letter](docs/img/letter-rebuttal.png) |
+| **Pre-admission estimate with a cheaper room** | **Escalations and the daily watcher** |
+| ![estimate](docs/img/estimate.png) | ![escalations](docs/img/escalation.png) |
+| **Batch inbox and portfolio** | **Policies you can ask about** |
+| ![batch](docs/img/batch.png) | ![policies](docs/img/policies.png) |
 
 ## Reliability checks
 
