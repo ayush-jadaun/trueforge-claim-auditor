@@ -2,7 +2,7 @@
 
 A hospital bills ₹78,000. The insurer pays ₹37,350. What can the patient question? In [this synthetic claim](cases/sample-settlement-pdf), the policy permits a room-related reduction on surgery but not on pharmacy. After co-pay, the engine calculates ₹44,100 payable and a **₹6,750 shortfall**. BimaAudit shows the rows and policy clauses, drafts a grievance and waits for the policyholder’s decision.
 
-**Use synthetic data only.** No payments, emails or real filings are made. Prompts and tool results can reach the configured model provider. The policy packs are fictional; this is not legal advice.
+**Use synthetic data only.** No payments or real filings are made. Approved letters and emails go to a mock outbox; when `DEMO_INBOX` is set, a copy is also emailed to that one team-owned demo inbox, never to the insurer, hospital or regulator. Prompts and tool results can reach the configured model provider. The policy packs are fictional; this is not legal advice.
 
 [Judge rubric](RUBRIC.md) · [Expected answers](tests/cases) · [Results](docs/results.md) · [Demo checklist](docs/dry-run.md) · [Documentation index](docs/README.md)
 
@@ -51,7 +51,7 @@ The [other samples](cases) cover a PDF bill, policy conflicts, a pre-admission e
 
 - **TrueForge 0.188.0** runs every model call. A fresh audit creates a session. The model orchestrates tools and drafts text; Python computes the numbers. The report and `audit.json` are the evidence, not a model’s paraphrase.
 - **[32 MCP tools](docs/architecture.md)** include eight approval-gated operations. The filing tools recheck the live claim and write only to a mock outbox. The batch agent cannot file. The escalation watcher can draft due complaints; each filing still needs approval.
-- **[Emails to the hospital or the insurer](docs/architecture.md#emails-to-the-hospital-or-the-insurer)** are written by a separate email agent. Ask "Email the hospital about row 3" on an audited claim. It has three tools on their own MCP connector (`email_brief`, `check_email` and the approval-gated `send_email`), so the audit, batch and watcher agents above are unchanged and cannot send one. Every figure in an email is checked against the audit, and an approved email is written to the mock outbox only. An email is signed with `policyholder_name` from `claim.json` when it is given, and "address it to Ms Rao, Grievance Officer" sets the salutation ("Dear Ms Rao,").
+- **[Emails to the hospital or the insurer](docs/architecture.md#emails-to-the-hospital-or-the-insurer)** are written by a separate email agent. Ask "Email the hospital about row 3" on an audited claim. It has three tools on their own MCP connector (`email_brief`, `check_email` and the approval-gated `send_email`), so the audit, batch and watcher agents above are unchanged and cannot send one. Every figure in an email is checked against the audit, and an approved email is written to the mock outbox (plus the optional copy to the one demo inbox above). An email is signed with `policyholder_name` from `claim.json` when it is given, and "address it to Ms Rao, Grievance Officer" sets the salutation ("Dear Ms Rao,").
 - **Replies in Indian languages:** write in Hindi, Marathi, Tamil or another language (or ask for one, e.g. `क्लेम <id> का ऑडिट करें और जवाब हिंदी में दें`) and the agent explains in that language. The audit itself, every figure, the card, the report and the `Result` line are the same as for English; letters and emails to the insurer or hospital stay in English and pass the same figure checks. Only the exact English `Audit claim <id>` can be replayed from the answer cache, so a request in another language always runs live.
 - **[Government rules](docs/architecture.md#government-rules-on-screen)** are shown as such in the app: who made the rule, its reference, whether it is in force and a link to the official text, whether or not anything breaks it.
 - **[Redis](docs/architecture.md#answer-cache)** can reuse grounded policy and claim reads, validated previews, what-if calculations and unchanged no-action audits. Answer replays are labelled and use no new model tokens. **Ask again** or **Re-audit live** bypasses the saved answer. A missed or unavailable cache does not prevent a live run. Local JSON fallback is policy-only.
@@ -86,6 +86,18 @@ Scanned bills are unsupported. Unknown categories need human input. A model can 
 **Azure VM.** `./deploy/deploy.sh infra` creates the VM with Terraform, and `./deploy/deploy.sh push` ships the committed code and your `.env`, starts the Compose stack and puts Caddy (HTTPS and a password) in front. `./deploy/deploy.sh info` prints the URL and login. Secrets stay in the git-ignored `deploy/.secrets/`.
 
 **CD (pull mode).** `push` also installs a systemd timer on the VM. Every 2 minutes, [deploy/autodeploy.sh](deploy/autodeploy.sh) fetches `main` from GitHub. If `main` has moved and every CI check on that commit passed, it updates the code in `/opt/bimaaudit/app` (`.env` and case files are kept) and runs `docker compose up -d --build`. GitHub needs no secrets and no SSH access. A failed commit is skipped until a newer one lands. Logs: `journalctl -u bimaaudit-autodeploy`.
+
+**Demo email delivery (optional, not in Terraform).** An Azure Communication Services email resource sends the demo copies (see [docs/architecture.md](docs/architecture.md#emails-to-the-hospital-or-the-insurer)). It was created with the Azure CLI (`az extension add --name communication`):
+
+```bash
+az communication email create -n <prefix>-email -g <rg> --location global --data-location India
+az communication email domain create --domain-name AzureManagedDomain --email-service-name <prefix>-email -g <rg> --location global --domain-management AzureManaged
+az communication create -n <prefix>-acs -g <rg> --location global --data-location India
+az communication update -n <prefix>-acs -g <rg> --linked-domains <domain resource id>
+az communication list-key -n <prefix>-acs -g <rg> --query primaryConnectionString -o tsv
+```
+
+Put `ACS_CONNECTION_STRING`, `ACS_SENDER` (`DoNotReply@<fromSenderDomain>`) and `DEMO_INBOX` in the VM's `.env` only; Compose passes them to the `mcp` service.
 
 **Pause CD before a demo:** on the VM, run `touch /opt/bimaaudit/PAUSE`; remove the file to resume. To stop it completely, run `sudo systemctl disable --now bimaaudit-autodeploy.timer`.
 

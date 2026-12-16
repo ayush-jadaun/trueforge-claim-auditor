@@ -78,6 +78,10 @@ services:
     environment:
       <<: [*app, *cache]
       LAUNCHER_PORT: "0"
+      # Optional demo copy of approved sends to one team inbox (claimaudit/delivery.py); empty = off.
+      ACS_CONNECTION_STRING: ${ACS_CONNECTION_STRING:-}
+      ACS_SENDER: ${ACS_SENDER:-}
+      DEMO_INBOX: ${DEMO_INBOX:-}
     volumes: *data
     depends_on:
       redis: {condition: service_started}

@@ -19,7 +19,7 @@ from mcp.types import ToolAnnotations
 
 from claimaudit import (escalation, estimate, glossary, guidance, letter, pdfbill, policy_ingest, portfolio, security, textcheck,
                         whatif)
-from claimaudit import answer_cache, views
+from claimaudit import answer_cache, delivery, views
 from claimaudit.pipeline import run_case
 from claimaudit.loader import CLAIM_FIELDS, EXTRACTION_RECORD, load_bill_rows, load_case, verified_extraction
 from claimaudit.overrides import apply_overrides, save_override, write_json_atomic, suggest_categories as _suggest
@@ -106,7 +106,14 @@ def _outbox(kind: str, case_id: str, payload: dict, prefix: str, res: dict | Non
         idx = _index()
         idx[f"{kind}:{case_id}:{fingerprint(res)}"] = ref
         write_json_atomic(_index_path(), idx)
+    party = payload.get("to") or DEMO_PARTY.get(kind, kind)
+    delivery.deliver(kind, payload.get("subject") or f"{ref} (claim {case_id})", payload.get("text", ""), party)
     return ref
+
+
+# Who a filing is addressed to, for the demo copy's subject (the copy goes only to DEMO_INBOX).
+DEMO_PARTY = {"insurer": "insurer grievance portal", "bima_bharosa": "Bima Bharosa (IRDAI)",
+              "ombudsman": "Insurance Ombudsman"}
 
 
 def _context(d: Path) -> tuple[dict, dict, dict | None]:
