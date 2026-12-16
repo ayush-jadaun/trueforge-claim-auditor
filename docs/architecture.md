@@ -80,6 +80,7 @@ A rule made by the regulator or the government is shown as one, not as a policy 
 
 ## Other requests
 
+- **Language.** The agent replies in Hindi when the person writes in Hindi or asks for it, and in English otherwise (rule 7 in `agent/instructions.md`; one sentence in the policy agent's instructions). Routing, tools and the engine do not change. The card, report, `action_summary` and `Result` line stay as the tools return them; amounts keep ₹ and Western digits, so `score.check_chat` checks a Hindi reply the same way. Letters and emails stay in English. A Hindi message is never the cached `Audit claim <id>` group (`tests/test_language.py`).
 - Ask “If the room was ₹3,000/day, what would I get?” on `sample-settlement-pdf`. `what_if` uses a copy, never the real filing amount. Allowed changes include room or ICU rates and days, policy, sum insured and rows to remove. The launcher also serves `POST /api/what-if` and `GET /api/room-limits/{policy_id}`.
 - Run `Import policy metro-care.pdf` before auditing `sample-policy-pdf` on a new installation. A quoted passage must match the wording, but a matching quote is not proof of a correct legal interpretation.
 - Run `Audit all new claims` on `claim-auditor-batch`. A worker returns a structured row via `audit_row`. The parent can call `batch_summary`. [Historical measurements](fanout.json) on four cases found fan-out slower and more expensive than a single call. See [results](results.md).

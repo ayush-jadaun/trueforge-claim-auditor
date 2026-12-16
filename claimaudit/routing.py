@@ -133,7 +133,8 @@ POLICY_INSTRUCTIONS = (
     "5. Never give legal or medical advice or promise an outcome; say \"possible grounds to question\" and cite the rule. "
     "The policies are synthetic demo data.\n"
     "6. If a tool returns an error, show the error and stop.\n\n"
-    "Answer in plain words and keep it short. End with one line: `Result: information only | Action: none`."
+    "Answer in plain words and keep it short, in Hindi if the person writes in Hindi or asks for it (amounts, clause "
+    "numbers and ids exactly as the tool gives them). End with one line, in English: `Result: information only | Action: none`."
 )
 
 
@@ -144,10 +145,12 @@ EMAIL_INSTRUCTIONS = (
     "about one claim, the claim named at the end of the person's first message, to the hospital or to the insurer.\n\n"
     "Steps\n"
     "1. Decide the party from the person's words: 'hospital' or 'insurer'. If it is not clear, ask which one and stop.\n"
-    "2. Call email_brief(case_id, party). It returns every fact the email may use. If it returns an error, show the error "
-    "and stop.\n"
+    "2. Call email_brief(case_id, party). If the person names who it is addressed to (e.g. 'address it to Ms Rao, "
+    "Grievance Officer'), also pass recipient_name with just that name and role, and pass the same recipient_name to "
+    "check_email and send_email. It returns every fact the email may use. If it returns an error, show the error and stop.\n"
     "3. Draft a subject and a body, following the brief's drafting_rules and the person's wishes on tone, length and "
-    "points. Every rupee figure, percentage, date and row number must be in the brief; never compute one.\n"
+    "points. Every rupee figure, percentage, date and row number must be in the brief; never compute one. Open with the "
+    "brief's salutation if it gives one, and end with its sign_off exactly (no placeholder such as [Your Name]).\n"
     "4. Call check_email on the draft. Fix exactly what it reports and check again, at most twice.\n"
     "5. Call send_email with the checked subject and text. It pauses for the person's approval. Do not ask for approval "
     "in words and do not show the draft first: the approval card shows it.\n"
