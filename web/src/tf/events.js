@@ -85,6 +85,30 @@ function ts(ev) {
   return Number.isNaN(d.getTime()) ? null : d.getTime();
 }
 
+// For a direct audit, the tool owns the financial figures. Never display a
+// rewritten table or extra monetary commentary alongside the verified report.
+function auditReply(turn) {
+  const request = /^audit claim ([\w-]+)$/i.exec(turn.userText);
+  if (!request || !turn.text) return turn.text;
+  const step = turn.steps.findLast((s) => s.thread === "main" && s.tool === "audit_claim");
+  if (step?.args.case_id !== request[1]) return turn.text;
+  const { card, report } = step.response || {};
+  if (typeof card !== "string" || typeof report !== "string" || !card || !report) return turn.text;
+  const blocks = `${card.trim()}\n\n${report.trim()}`;
+  const tail = turn.text.slice(card.trim().length).trimStart();
+  const verdict = report.split("\n")[2]?.replaceAll("**", "");
+  const actions = turn.approvals.map((a) => a.response?.action_summary).filter(Boolean);
+  if (turn.text.startsWith(card.trim()) && tail.startsWith(report.trim())) {
+    let prose = tail.slice(report.trim().length);
+    if (verdict) prose = prose.replace(`Result: ${verdict}`, "");
+    for (const action of actions) prose = prose.replaceAll(action, "");
+    if (!/₹|\b(?:INR|Rs\.?|rupees?)\s*\d|\d\s*(?:%|rupees?\b)/i.test(prose)) return turn.text;
+  }
+  const decision = turn.approvals.at(-1)?.decision;
+  if (decision?.status === "deny") actions.push("The last request was declined.");
+  return [blocks, ...actions, "Showing the audit tool’s report without unverified commentary."].join("\n\n");
+}
+
 /**
  * items: [{turnId|turn_id, event}] or bare events (then turn ids come from turn.created order).
  * Returns {status, turns:[...], pending:[...] (open approvals), questions:[...] (open ask_user_question calls), updatedAt}.
@@ -196,6 +220,7 @@ export function buildView(items, sessionId = null) {
   }
   // attach tool responses to approvals (the reference of a sent letter comes back here)
   for (const t of turns) for (const a of t.approvals) a.response = calls.get(a.tool_call_id)?.response ?? null;
+  for (const t of turns) t.text = auditReply(t);
   const pending = [];
   for (const t of turns) for (const a of t.approvals) if (!a.decision && !ENDED.has(t.status)) pending.push(a);
   // a question is open until a user.tool_response (or the tool's response) for it appears, or its turn ends

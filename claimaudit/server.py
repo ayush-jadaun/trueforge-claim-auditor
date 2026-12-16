@@ -18,7 +18,7 @@ from mcp.types import ToolAnnotations
 
 from claimaudit import (escalation, estimate, glossary, guidance, letter, pdfbill, policy_ingest, portfolio, security, textcheck,
                         whatif)
-from claimaudit import views
+from claimaudit import answer_cache, views
 from claimaudit.pipeline import run_case
 from claimaudit.loader import CLAIM_FIELDS, EXTRACTION_RECORD, load_bill_rows, load_case, verified_extraction
 from claimaudit.overrides import apply_overrides, save_override, write_json_atomic, suggest_categories as _suggest
@@ -304,7 +304,8 @@ def audit_response(res: dict, case_id: str) -> dict:
             "No further tools. Output the supplied card and report verbatim, in that order. "
             "Explain that all listed problems must be resolved before re-auditing."
         )
-    out["final_format"] = "Copy card then report unchanged, including after denial. Do not add columns or rewrite tables."
+    out["final_format"] = ("Copy card then report unchanged, including after denial. Do not add columns or rewrite tables. "
+                           "Explain deductions by name only. No figures outside the copied blocks, exact verdict and action_summary.")
     out.update(card=render_card(res), report=render_markdown(res), _untrusted_notice=UNTRUSTED)
     return out if views.fits(out, views.FULL_AUDIT_BUDGET) else views.compact_audit(res, out, case_id)
 
@@ -348,7 +349,9 @@ def read_bill_pdf(case_id: str, start_row: int = 1, preview_id: str = "") -> dic
         return _bad(case_id)
     if not (d / "bill.pdf").exists():
         return {"error": "this case has no bill.pdf"}
-    out = _parsed_pdf(d)
+    # Only the preview may reuse a parse. Saving re-reads the PDF and verifies review_id.
+    out = answer_cache.read_through("pdf", d, {}, lambda: _parsed_pdf(d),
+        lambda r: bool(r.get("rows") and r.get("pdf_digest")) and not pdfbill.validate_rows(r["rows"], r["stated_total"], r.get("error")))
     review_id = _review_id(d, out) if out["rows"] else ""
     if start_row < 1 or start_row > max(1, len(out["rows"])) or (start_row > 1 and preview_id != review_id):
         return {"error": "Check the page or restart the PDF preview. The previous review is not valid."}
@@ -787,7 +790,8 @@ def what_if(case_id: str, changes: dict) -> dict:
     d = _case_dir(case_id)
     if not d:
         return _bad(case_id)
-    return _safe(whatif.what_if, d, changes)
+    return answer_cache.read_through("whatif", d, changes, lambda: _safe(whatif.what_if, d, changes),
+                                     lambda r: r.get("what_if", {}).get("status") == "ok")
 
 
 @mcp.tool(annotations=READ)
@@ -835,15 +839,22 @@ def search_policy(policy_id: str, query: str) -> dict:
 
 def app():
     """The MCP streamable-HTTP app behind the shared-secret check (security.TokenAuth)."""
-    return security.TokenAuth(mcp.streamable_http_app(host="127.0.0.1"), security.get_or_create_token())
+    from mcp.server.transport_security import TransportSecuritySettings
+    hosts = ["127.0.0.1:*", "localhost:*", "[::1]:*"]
+    if os.getenv("CLAIMAUDIT_CONTAINER") == "1":
+        hosts.append("mcp:8000")
+    transport = TransportSecuritySettings(allowed_hosts=hosts, allowed_origins=[f"http://{h}" for h in hosts])
+    return security.TokenAuth(mcp.streamable_http_app(transport_security=transport), security.get_or_create_token())
 
 
 def main():
     import uvicorn
     from claimaudit import launcher
+    launcher._env()
     if launcher.serve():  # the app in web/ talks to this (127.0.0.1:8765); LAUNCHER_PORT=0 turns it off
         print(f"launcher API on http://127.0.0.1:{os.getenv('LAUNCHER_PORT', '8765')}", flush=True)
-    uvicorn.run(app(), host="127.0.0.1", port=int(os.getenv("MCP_PORT", "8000")), log_level="warning")
+    host = "0.0.0.0" if os.getenv("CLAIMAUDIT_CONTAINER") == "1" else "127.0.0.1"
+    uvicorn.run(app(), host=host, port=int(os.getenv("MCP_PORT", "8000")), log_level="warning")
 
 
 if __name__ == "__main__":

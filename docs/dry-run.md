@@ -1,50 +1,28 @@
-# Dry run: the day before, and 10 minutes before the slot
+# Demo laptop checklist
 
-The live run is 20 points, and a setup failure of our own caps it at 7. Do this on the demo laptop, on the venue network.
+**Finish all setup, configuration and testing before 11:00 AM IST on 16 December 2026.** Choose one stack. Native and Docker share the host claim folders but not the same TrueForge database or mock outbox. Do not process the same claim in both.
 
-## 1. Start (three terminals)
+## Docker (recommended)
 
-```bash
-python -m claimaudit.server                 # MCP tools :8000 (needs the connector's secret header) + launcher API :8765
-OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1","<model host>"]' npx -y @truefoundry/trueforge@0.188.0
-npm --prefix web run dev                    # the app on http://localhost:3000
-```
+1. Follow [Docker setup](setup.md#docker). Confirm `docker compose ps -a` shows five healthy services and a successful setup job. Use http://localhost:4173 and http://localhost:18790.
+2. Run `docker compose run --rm score`. Expect `Score: 21/21`. This does not consume credits or demonstrate a live model.
+3. With host Python, `python scripts/check_docker.py` checks the proxy and configured model names. Before enabling judge mode, `python scripts/check_docker.py --live` exercises a fresh policy lookup and a Redis replay. This spends model credits and does **not** prove the backup provider is available.
+4. Set `JUDGE_MODE=1` in `.env` and run `docker compose up -d --wait`. Confirm `http://localhost:4173/api/cache` reports `judge`. If prompted for an approval code, retrieve it privately with `docker compose logs launcher`. It changes when the launcher restarts.
 
-**Model host in the allow-list.** On NAT64 / IPv6-only networks (seen on our own Wi-Fi), TrueForge's SSRF guard blocks the model provider (`Outbound URL blocked for host ...`; feedback #16). Put the model's host in the list, e.g. `<resource>.services.ai.azure.com` for Azure AI Foundry. It does no harm on other networks, so always include it.
+## Native alternative
 
-PowerShell: `$env:OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1","<model host>"]'; npx -y @truefoundry/trueforge@0.188.0`
+Follow [native setup](setup.md#native). Set `JUDGE_MODE=1` before starting services. Confirm http://localhost:3000 and http://localhost:8790 respond. The launcher terminal prints the approval code. Check `http://127.0.0.1:8765/api/cache` for `judge`.
 
-## 2. Go / no-go
+`python scripts/demo_setup.py --ping` is a **destructive rehearsal utility** for a disposable native checkout. It re-registers agents, probes configured models, runs offline scoring and calls `reset_demo.py`. That removes audits, extracted bills, overrides, simulated replies and the native mock outbox. It does not clear the Docker outbox, confirmed facts or all caches. Do not run it on prepared evidence or the shared Docker case tree. A warning for an optional service is not proof it works.
 
-```bash
-python scripts/setup_agent.py --schedule    # once per TrueForge start: connector (with secret header) and agents
-python scripts/demo_setup.py --ping         # must end with GO
-```
+If an Azure host is blocked, check the configured resource’s HTTPS endpoint and restart with `python -m scripts.start_trueforge` before freeze. Use only approved provider hosts. Do not change settings during judging.
 
-`demo_setup.py` checks:
-- TrueForge is reachable.
-- The MCP server is up and refuses calls without its secret (401).
-- The launcher and the page are up.
-- Every model in the chain is configured in TrueForge, and with `--ping` each one actually answers through TrueForge.
-- Both agents exist, all 7 action tools need approval, and the batch agent cannot act.
-- TrueForge sees all MCP tools.
-- It resets the demo state and runs the offline test set (36/36).
+## Rehearse the live path before freeze
 
-If **model 1 answers NO**: is the model host in the allow-list? Is the key still valid (Settings → Models)? The page's fallback switches to Model 2/3 by itself, but only if they are configured and answer here.
+- Start `Audit claim sample-normal`. Expect ₹39,200 payable and ₹4,200 shortfall. Deny a grievance and check no new receipt exists. If testing approval, use a separate synthetic copy and check the mock reference.
+- Start `Audit claim sample-missing-docs`. Check the document list and the proposed request. Review `sample-settlement-pdf` for the pharmacy deduction and net shortfall. A PDF **bill** requires review before saving extracted rows; an insurer’s settlement PDF is a different input.
+- Click **TrueForge session** in the chat header and confirm the session shows tool calls. A chat without that button was a saved answer and has no session, which means judge mode is off. Keep a clearly labelled sample approval available in case neither unseen input needs one. Use the [timed script](demo-script.md). Do not use scripted auto-approval for the live demonstration.
 
-## 3. One full run per path (about 3 minutes)
+## At handover
 
-1. Page → `sample-normal` → **Run** → **Review & approve in TrueForge** → Approve once. The page shows *Finished*; *Actions taken* shows the grievance reference.
-2. Page → `sample-trap-policy` → Run. Check the *Rules you can question* tab and the two payables; deny with a reason (e.g. "make it shorter") and see a shorter letter come back for approval.
-3. Page → `sample-missing-docs` → Run → approve the document request.
-4. In TrueForge chat: `Audit claim sample-settlement-pdf` (the PDF letter).
-
-Then `python scripts/reset_demo.py` (clears the outbox, audits and refusal counters) and run `demo_setup.py` again.
-
-## 4. Judges' inputs
-
-Copy each folder into `cases/` (for example `cases/judge-normal`). The page's case list reloads when you open the page. If a bill is a PDF, keep it as `bill.pdf`; the agent shows the parsed rows and waits for approval before saving them.
-
-## 5. After the freeze
-
-No code changes. Only `.env` values (keys, model names) and the allow-list may change, and only if `demo_setup.py --ping` says NO.
+Copy only the two unseen inputs into fresh `cases/<id>/` folders, reload the claims list and start both with `Audit claim <id>` immediately. Or use **New chat → Claims → Upload claim** once per input and select **Upload and audit**, which sends the same instruction. Rehearse the upload with a copy of `sample-normal` under a new name before the freeze. Show each result before Q&A ends. A hard case can stop or ask; do not invent answers. After freeze, only normal user operations are allowed: load the inputs, enter the same instruction, and approve or decline steps. **No changes to code, prompts, models, keys, network allowlists or settings.**

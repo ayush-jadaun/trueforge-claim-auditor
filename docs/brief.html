@@ -1,43 +1,29 @@
-<!doctype html><html><head><meta charset="utf-8"><title>Claim Auditor brief</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>BimaAudit: A Health Insurance Claim Auditor on TrueForge</title>
+<link rel="stylesheet" href="fonts/charter.css">
 <style>
-@page{size:A4;margin:12mm}body{font:11.4px/1.38 "Segoe UI",Arial,sans-serif;color:#111;margin:0}
-h1{font-size:21px;margin:0 0 2px}h2{font-size:13.5px;margin:7px 0 2px;color:#0b5394;border-bottom:1px solid #cfd8e3}
-p,ul{margin:2px 0}ul{padding-left:16px}table{border-collapse:collapse;width:100%;font-size:12.5px}td,th{border:1px solid #cfd8e3;padding:2px 4px;text-align:left}
-.sub{color:#555}.todo{background:#fff3cd}
+@page{size:A4;margin:10mm 20mm 13mm}body{margin:0;color:#111;font:11pt/15pt Charter,Georgia,serif}header{text-align:center}h1{margin:0;font:bold 15.5pt/19pt Charter,Georgia,serif}header div{font:10.5pt/14pt Charter,Georgia,serif;margin:4pt 0 8pt;padding-bottom:6pt;border-bottom:.5pt solid #666}a{color:#173d84;text-decoration:none}p{margin:0;text-align:justify}h2{font:bold 12.5pt/16pt Helvetica,Arial,sans-serif;margin:9pt 0 2pt}code{font:9pt Consolas,monospace}figure{margin:6pt 2pt 7pt}svg{display:block;width:100%;font:10pt Helvetica,Arial,sans-serif}.group{font:bold 8.5pt Helvetica,Arial,sans-serif}.node{text-anchor:middle;font:8.6pt Helvetica,Arial,sans-serif}.edges{stroke:#171717;fill:none;stroke-width:1;marker-end:url(#end)}.small{font:7.3pt Helvetica,Arial,sans-serif}figcaption{text-align:center;font:9pt/12pt Charter,Georgia,serif;margin-top:3pt}figcaption b{font-family:Arial,sans-serif}
 </style></head><body>
-<h1>Claim Auditor — health-insurance claim audit agent on TrueForge</h1>
-<p class="sub">Team Simpletons · Forge-a-thon Finale, IIT Bombay · repo github.com/ayush-jadaun/trueforge-claim-auditor</p>
-
-<h2>User and task</h2>
-<p>An Indian policyholder (or their family / a hospital TPA desk) whose reimbursement claim came back short. Today they get a settlement letter with unexplained deductions — room-rent "proportionate deduction", non-payable items, co-pay, sub-limits — and no easy way to check it. Claim Auditor takes the claim folder (claim.json + itemised hospital bill as CSV or PDF), recomputes what the policy says should be paid, line by line with the bill row and policy clause behind every number, and — after the person approves — files a grievance for the shortfall or requests missing documents.</p>
-
-<h2>How it works on TrueForge</h2>
-<ul>
-<li><b>Agent loop in a TrueForge session</b> (agent <code>claim-auditor</code>, created via <code>trueforge-sdk</code>); turns, tool calls and approvals visible in the TrueForge UI.</li>
-<li><b>MCP server</b> (Python, streamable HTTP) with 31 tools including 23 read tools (audit, PDF and policy reading, letter rebuttal, escalation check, pre-admission estimate, batch summary) and 8 action tools.</li>
-<li><b>Human approval</b>: all 8 action tools (confirm accident answer, save extracted bill, set category, save policy pack, grievance, document request, Bima Bharosa and Ombudsman filings) are listed by name in <code>require_approval_for_tools</code>; a test fails if any destructive tool is not. Actions go to a mock outbox, and each tool re-checks the audit and refuses if it does not support the action.</li>
-<li><b>Numbers never come from the model.</b> A deterministic rules engine does all maths in a fixed 12-step order; categories come from a published keyword table, so judges can compute the same answer by hand.</li>
-<li><b>Beyond the audit</b>: a pre-admission estimate (what you'd pay, and how much a room within your limit saves); rebuts the insurer's settlement letter line by line (agreed / over-deducted / inconsistent letter); escalates a rejected grievance to Bima Bharosa or the Insurance Ombudsman with deadlines from IRDAI's 14-day rule and Ombudsman Rules 14(3)–(5); imports a policy wording PDF where code verifies every rule's quote against the PDF before a human approves it.</li>
-<li><b>TrueForge depth</b>: tool-generated generative-UI cards, <code>ask_user_question</code> for unknown bill items and escalation route, a batch agent that fans out one sub-agent per claim with gated tools disabled by config, and an hourly schedule as an inbox watcher.</li>
-<li><b>Safe on bad input</b>: total mismatch, qty×rate errors, unmappable items, missing fields or unknown policy stop the run with flags and no amount; duplicates, out-of-window rows, waiting periods, overpayment and missing documents are flagged.</li>
-</ul>
-
-<h2>Test results</h2>
-<table><tr><th>Suite</th><th>Result</th></tr>
-<tr><td>Live judge replays with revised glove and safety expectations, plus six fresh synthetic claims</td><td><b>20/20 + 6/6</b></td></tr>
-<tr><td>Generated claims and estimates against a separate rubric implementation, seed 731941</td><td><b>500/500</b></td></tr>
-<tr><td>Python checks including replays and workflow tests</td><td><b>167 passed</b></td></tr>
-</table>
-
-<h2>Models used</h2>
-<p><b>DeepSeek V4.1 Flash</b> (Azure AI Foundry, OpenAI-compatible) served through TrueForge as <code>azure-foundry/deepseek-v4-1-flash-2</code>, temperature 0; the model only orchestrates and drafts. The 20 live judge replays averaged 38.6k input and 3.0k output tokens, approximately INR 1.29 per claim at the stated evaluation rates. Live approvals were scripted.</p>
-
-<h2>Known limitations</h2>
-<ul>
-<li>Four synthetic policies; real policy wordings vary (e.g. some apply proportionate deduction differently). New policies = new YAML rule pack.</li>
-<li>PDF bills must be text PDFs in the documented table layout; scanned/photographed bills are out of scope.</li>
-<li>Categorisation is keyword-based: an unusual description stops the run for a human rather than guessing.</li>
-<li>Single claim per run; no cashless pre-authorisation, no multi-policy coordination. Not legal advice.</li>
-</ul>
-<p class="sub">Reused / declared: TrueForge, trueforge-sdk, MCP Python SDK, pdfplumber, fpdf2, PyYAML. Use only synthetic cases. Prompts and tool results may reach the configured model provider.</p>
+<header><h1>BimaAudit: A Health Insurance Claim Auditor on TrueForge</h1>
+<div><b>Team Simpletons</b> (TM-EE7CC39ADE6) &nbsp;·&nbsp; Team Leader: Ayush Jadaun &nbsp;·&nbsp; <a href="https://github.com/ayush-jadaun/trueforge-claim-auditor">GitHub Link</a></div></header>
+<p><b>Overview.</b> BimaAudit helps Indian policyholders check whether an insurer paid the right amount on a hospital claim. In our <a href="https://github.com/ayush-jadaun/trueforge-claim-auditor/tree/main/cases/sample-settlement-pdf">sample settlement</a>, the insurer paid ₹37,350 on a ₹78,000 bill. It halved both the surgeon’s fee and the pharmacy charge because the room exceeded the rent limit. Clause 4.3 permits the first deduction but excludes medicines. Restoring ₹7,500 to the pharmacy line adds ₹750 in co-pay. The policy therefore allows ₹44,100, leaving a <b>₹6,750 shortfall</b>.</p>
+<h2>1 &nbsp;System Architecture</h2>
+<p>The policyholder selects a claim in the web app and enters <code>Audit claim &lt;id&gt;</code>. The launcher starts a TrueForge session (Fig. 1). The agent calls <code>get_claim</code> and <code>audit_claim</code> through the Model Context Protocol (MCP). A Python rules engine checks the bill against the policy and the insurer’s settlement. It records each deduction, its bill row and the relevant policy clause in <code>audit.json</code>.</p>
+<figure><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 768 236" role="img" aria-label="System architecture and human approval path">
+<defs><marker id="end" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L7 4 L0 8" stroke="#111" fill="none"/></marker></defs>
+<g fill="#f6f8fb" stroke="#aab9cc"><rect x="1" y="1" width="172" height="233" rx="4"/><rect x="192" y="1" width="340" height="233" rx="4"/><rect x="551" y="1" width="216" height="233" rx="4"/></g>
+<g class="group"><text x="9" y="16">Policyholder (browser)</text><text x="201" y="16">Orchestration (Docker)</text><text x="560" y="16">Audit and evidence (Python)</text></g>
+<g stroke="#295c9b" fill="#dae8f7"><ellipse cx="87" cy="48" rx="65" ry="20"/><rect x="16" y="103" width="142" height="42" rx="3"/><rect x="212" y="103" width="122" height="42" rx="3"/><rect x="391" y="103" width="122" height="42" rx="3"/><rect x="572" y="103" width="174" height="42" rx="3"/></g>
+<g stroke="#417dcc" fill="#eaf1fb"><rect x="391" y="28" width="122" height="40" rx="3"/><rect x="212" y="179" width="122" height="41" rx="3"/><rect x="391" y="179" width="122" height="41" rx="3"/></g>
+<g stroke="#616161" fill="#eee"><path d="M572 29H746V66Q703 58 659 66T572 66Z"/><path d="M572 185A87 7 0 0 1 746 185V216A87 7 0 0 1 572 216Z"/><ellipse cx="659" cy="185" rx="87" ry="7"/></g>
+<g class="node"><text x="87" y="52">Policyholder</text><text x="87" y="120">BimaAudit web app</text><text x="87" y="135">React / Nginx</text><text x="273" y="120">Launcher API</text><text x="273" y="135">launcher.py</text><text x="452" y="120">TrueForge session</text><text x="452" y="135">claim-auditor</text><text x="452" y="45">Model provider</text><text x="452" y="59">via TrueForge</text><text x="659" y="120">MCP server · 32 tools</text><text x="659" y="135">server.py / engine.py</text><text x="659" y="44">Claim, bill, settlement</text><text x="659" y="57">and policy rules</text><text x="273" y="196">Redis cache</text><text x="273" y="210">eligible reads only</text><text x="452" y="196">Human approval</text><text x="452" y="210">allow or deny</text><text x="659" y="204">audit.json and</text><text x="659" y="217">local mock outbox</text></g>
+<g class="edges"><path d="M87 68V102"/><path d="M158 124H211"/><path d="M334 124H390"/><path d="M513 124H571"/><path d="M452 103V69"/><path d="M659 67V102"/><path d="M273 145V178"/><path d="M452 145V178"/><path d="M659 145V177"/><path d="M16 133H9V228H452V221"/></g>
+<g class="small"><text x="94" y="89">selects claim</text><text x="163" y="118">/api/runs</text><text x="341" y="118">new run</text><text x="522" y="118">tool call</text><text x="459" y="89">prompt</text><text x="666" y="89">inputs</text><text x="280" y="165">lookup</text><text x="459" y="165">request</text><text x="666" y="165">writes</text><text x="21" y="218">user decision</text></g></svg><figcaption><b>Fig. 1.</b> The audit record is saved for every audit. Only an approved filing can produce a mock receipt.</figcaption></figure>
+<p><b>Audit checks.</b> The engine counts duplicate charges once. If the bill total differs from the sum of its rows by more than ₹1, the audit stops without quoting a payable amount. The insurer’s settlement totals must agree to the paisa.</p>
+<p>TrueForge requires approval for eight of the 32 tools. The agent drafts a grievance or requests missing documents. Before filing, the server checks the figures again and prevents duplicate filings. A separate batch agent can audit claims but cannot file. The escalation watcher flags overdue grievances and waits for approval before filing a complaint.</p>
+<h2>2 &nbsp;Models and Evaluation</h2>
+<p>All model calls go through TrueForge. We used Grok 4.7 for audits, DeepSeek V4.1 Flash on Azure as backup and Claude Haiku 4.5 for simple lookups. The launcher stops retries after an approval request. Judge mode disables the cache. Across 20 earlier DeepSeek runs, we estimated ₹1.29 per claim, excluding retries.</p>
+<p>The engine matched all 100 reference audits. The automated check accepted 82 of 100 live outcomes. Review cleared 17 false alerts, bringing the result to <b>50/50 normal and 49/50 hard cases</b>, including retries and two safe pauses. One explanation quoted ₹5,900 before correcting the deduction to ₹5,000. We added a safeguard that shows the tool report when the model introduces extra amounts. All six targeted retests passed. We denied 29 approval requests in the original run. Nothing was filed. Offline, all 21 published cases passed and a separate checker agreed on 1,000 generated inputs.</p>
+<p><b>Efficiency.</b> On a 300-row bill, returning a summary with detail pages on request cut token use from 280,945 to 19,475 (93.1% fewer). The full audit retained all 300 rows and flagged 150 duplicates.</p>
+<h2>3 &nbsp;Limitations</h2>
+<p>We tested synthetic claims under fictional policies. The agent reads CSVs and text PDFs, not scans. Unknown items need review. Filings are simulated. Providers may see claim data.</p>
 </body></html>

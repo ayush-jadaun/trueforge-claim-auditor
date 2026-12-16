@@ -20,7 +20,7 @@ const claimTone = (r) => (r.stage === "waiting_for_you" ? "warn" : r.stage === "
 const claimStatus = (r) => r.status_label || (r.audited ? "Audited" : "Not audited");
 
 // ------------------------------------------------------------------ step 1: what to talk about
-export function StartPage({ tab, setTab, rows, rowsLoaded, policies, policiesLoading, policiesError, offline, approvalFor, busy, onAudit, onPickClaim, onPickPolicy }) {
+export function StartPage({ tab, setTab, rows, rowsLoaded, policies, policiesLoading, policiesError, offline, approvalFor, busy, onAudit, onPickClaim, onPickPolicy, onUpload }) {
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();
   const shown = useMemo(() => rows.filter((r) => !needle || [r.claim_id, r.case_id, r.policy_name, r.status_label].some((v) => String(v || "").toLowerCase().includes(needle))), [rows, needle]);
@@ -57,6 +57,12 @@ export function StartPage({ tab, setTab, rows, rowsLoaded, policies, policiesLoa
           </label>
         ) : null}
         {tab === "claims" && waiting ? <span className="h-sub">{plural(waiting, "claim")} waiting for you</span> : null}
+        {tab === "claims" && onUpload ? (
+          <button type="button" className="btn btn-outline btn-md" style={{ marginLeft: waiting ? 0 : "auto" }} disabled={offline} onClick={onUpload}>
+            <Icon name="upload" size={15} />
+            Upload claim
+          </button>
+        ) : null}
       </div>
 
       <div id="panel-start" role="tabpanel" aria-labelledby={`tab-${tab}`}>
@@ -75,7 +81,7 @@ export function StartPage({ tab, setTab, rows, rowsLoaded, policies, policiesLoa
             </div>
           ) : (
             <Empty title={offline ? "Claims aren't available" : needle ? "No claims match" : "No claims yet"}>
-              {offline ? "Your claims show here once the launcher is running." : needle ? "Try a different search." : "Put a claim folder under cases/ and it shows up here."}
+              {offline ? "Your claims show here once the launcher is running." : needle ? "Try a different search." : "Upload a claim, or put its folder under cases/, and it shows up here."}
             </Empty>
           )
         ) : policies.length ? (

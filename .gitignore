@@ -22,10 +22,16 @@ cases/*/settlement.extracted.*
 # saved answers to repeat policy questions (claimaudit/answer_cache.py)
 .cache/
 
+# Local rehearsals contain copied worktrees and session evidence, not release fixtures.
+/finale4/
+/judge-panel-live/
+/judge-panel/
+/panel3/
+/round2-fresh/
+/round2-review/
+
 # local tooling and build output
 claimaudit.egg-info/
 .claude/
-video/*.log
-video/node_modules/
 web/node_modules/
 web/dist/

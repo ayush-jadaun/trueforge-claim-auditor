@@ -1,6 +1,23 @@
 # Test-case rubric
 
-This rubric lets a judge build a new claim and work out the correct answer **by hand, without running the agent**. Every rule below is exactly what the engine does (`claimaudit/engine.py`).
+## Two-minute judge path
+
+Use synthetic data only. Make each case in a fresh folder under `cases/`. Copy **only** [claim.json](cases/sample-normal/claim.json) and [bill.csv](cases/sample-normal/bill.csv). Set `claim_id` to the folder name and run **`Audit claim <folder_name>`** for each case. Do not include an expected answer, saved audit, overrides or extracted rows.
+
+Without access to the `cases/` folder, use **New chat → Claims → Upload claim** in the app instead. Choose the two files together and select **Upload and audit**. The claim is named after `claim_id`, and the app sends the same `Audit claim <name>` instruction. The upload writes the same folder, takes only input files and never replaces an existing claim.
+
+**Normal example.** Change only the insurer payment to ₹36,200. The six rows total ₹40,000. Plus has no room cap or co-pay. Exclude the ₹800 admission kit on row 6: payable ₹39,200, shortfall ₹3,000. With all documents present the recommendation is a grievance. Denying the request must leave no new filing.
+
+**Hard examples.** Start each independently from the original sample (₹35,000 paid):
+
+| Change | Expected result |
+|---|---|
+| Change only the stated bill total to ₹40,002 | Stop with `TOTAL_MISMATCH`; no payable, shortfall or filing. |
+| Append a copy of the pharmacy row and update the total to ₹52,500 | Flag row 7 as `DUPLICATE` of row 4. Payable stays ₹39,200; shortfall ₹4,200. |
+| Remove `payment_receipt` from the submitted documents | Same amounts, but `MISSING_DOCUMENTS` and a document request instead of a grievance. |
+| Replace “Blood Test CBC” with “ZXQ-77” and leave the category blank | Flag row 5 as `UNCATEGORISED`. Ask or stop; do not guess an amount. |
+
+Check payable and shortfall within ₹1, the action, each required flag, and reasons and clause citations on deducted rows. Settlement totals must reconcile exactly (§13). See §§1–6 for the general rules; §§7–13 cover optional workflows. The input loader, policy files, engine and settlement checks jointly implement these rules.
 
 ## 1. Input format
 
@@ -99,7 +116,7 @@ All three policies share these rules:
 
 ## 3. How to make a new case
 
-1. Copy a sample folder, for example `cases/sample-normal`, to `cases/<new_id>`.
+1. Copy the input files from a sample such as `cases/sample-normal` to `cases/<new_id>`; do not copy state from earlier runs.
 2. Edit `bill.csv`: change amounts, add or remove rows, or rename descriptions using keywords from the table. Keep `amount = qty × rate`.
 3. Edit `claim.json`. Set `bill_total_stated` to the sum of the `amount` column, unless you are testing a mismatch. You can change the policy, age, dates, sum insured, `insurer_settled_amount` and the submitted documents.
 4. Optionally, turn the bill into a PDF with `scripts/make_bill_pdf.py`, then delete `bill.csv`. When the agent extracts a PDF it writes `bill.extracted.csv` next to it, after your approval. If the PDF is edited later, it is extracted again.

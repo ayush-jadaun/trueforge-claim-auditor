@@ -201,7 +201,7 @@ def s_arch(s):
     cf = box(s, 10.75, 2.3, 1.98, 0.72, [("Claim folder", 16, INK, True)], name="Claim folder")
     au = box(s, 10.75, 3.47, 1.98, 0.72, [("audit.json", 16, INK, True)], name="audit.json")
     ob = box(s, 10.75, 4.705, 1.98, 0.72, [("Mock outbox", 16, INK, True)], name="Mock outbox")
-    mo = box(s, 3.2, 6.05, 3.4, 0.62, "DeepSeek V4.1 Flash (Azure)", size=16, bold=True, color=FOREST, align=PP_ALIGN.CENTER, name="Model")
+    mo = box(s, 3.2, 6.05, 3.4, 0.62, "Grok 4.7, then DeepSeek V4.1", size=14, bold=True, color=FOREST, align=PP_ALIGN.CENTER, name="Model")
     arrow(s, web, 2, lau, 0)
     arrow(s, lau, 3, tf, 1)
     arrow(s, ui, 3, tf, 1)
@@ -213,7 +213,7 @@ def s_arch(s):
     arrow(s, en, 3, au, 1)
     arrow(s, gt, 3, ob, 1)
     text(s, 6.62, 3.28, 0.72, 0.35, "MCP", size=14, color=MUTED, bold=True, align=PP_ALIGN.CENTER)
-    text(s, 7.35, 6.05, 5.4, 0.62, "Every model call goes through TrueForge. The MCP port 8000 rejects calls without a secret header.", size=14, color=MUTED)
+    text(s, 7.35, 6.05, 5.4, 0.62, "Every model call goes through TrueForge. Claude Haiku 4.5 handles simple read-only requests. The MCP port 8000 rejects calls without a secret header.", size=14, color=MUTED)
 
 
 def s_harness(s):
@@ -255,12 +255,12 @@ def s_trust(s):
 
 def s_evidence(s):
     table(s, 0.6, 1.75, [4.35, 1.95], [
-        ["Offline checks, 15 December", "Passed"],
+        ["Offline checks, 16 December", "Passed"],
         ["Published test cases", "21 / 21"],
         ["Earlier held-out cases", "6 / 6"],
         ["Replay cases", "30 / 30"],
         ["Random claims against a second rule checker", "1,000 / 1,000"]], [0.5] + [0.58] * 3 + [0.82], right=(1,), name="Offline results")
-    box(s, 0.6, 5.1, 6.3, 1.2, "**Live rehearsal, 15 December:** 19 of 20 new cases finished. Azure's filter blocked one reply.",
+    box(s, 0.6, 5.1, 6.3, 1.2, "**Live rehearsal, 15 December, on DeepSeek:** 19 of 20 new cases finished. Azure's filter blocked one reply.",
         size=18, fill=WARN_BG, line="E9CD8E", color=WARN, name="Live result")
     text(s, 7.4, 1.75, 5.3, 0.75, "Tokens to audit a 300-row bill, before and after the summary view", size=18, color=FOREST, bold=True)
     cd = CategoryChartData(number_format="#,##0")
@@ -287,7 +287,7 @@ def s_evidence(s):
     text(s, 7.4, 4.4, 5.3, 0.4, "Run time fell from 111.3 s to 7.8 s.", size=18)
     text(s, 7.4, 5.1, 2.5, 0.85, "₹1.14", size=48, color=TEAL2, bold=True)
     text(s, 9.95, 5.13, 2.8, 1.0, "estimated model cost per claim, same 20 runs", size=18)
-    text(s, 0.6, 6.45, 12.1, 0.32, "All data synthetic. 300-row runs: 14 Dec, one per version. Cost: 15 Dec, at USD 0.30 and 1.20 per million tokens in and out, ₹85 per dollar.",
+    text(s, 0.6, 6.45, 12.1, 0.32, "All data synthetic. 300-row runs: 14 Dec, one per version. Cost: 15 Dec on DeepSeek, at USD 0.30 and 1.20 per million tokens in and out, ₹85 per dollar.",
          size=12, color=MUTED)
 
 
@@ -300,7 +300,7 @@ def s_decisions(s):
         ["One agent per claim", "Sub-agents took 22 s against 12 s, with 3× the tokens"]],
         [0.5] + [0.92] * 4, name="Design decisions")
     box(s, 8.9, 1.75, 3.83, 4.18, [("Known limits", 20, WARN, True), "Four synthetic policies, plus imported wordings", "CSV or text PDF bills, no scans",
-                                 "Mock filing on one server", "No working second model provider yet"],
+                                 "Mock filing on one server", "Cost and live runs measured on DeepSeek, not yet on Grok"],
         size=18, fill=WARN_BG, line="E9CD8E", anchor=MSO_ANCHOR.TOP, gap=20, pad=0.22, name="Known limits")
     text(s, 0.6, 6.2, 12.1, 0.35, "Sub-agent comparison: 4 sample claims, one run each, 13 December. Not legal advice.", size=14, color=MUTED)
 
@@ -318,20 +318,20 @@ SLIDES = {
         "If asked: 14 days is the IRDAI handling period; the one-month and one-year rules are Ombudsman Rule 14(3)."),
     4: ("The model runs the steps, but code does the maths", s_arch,
         "About 35 seconds, then switch to the live session. Say: The agent loop is a TrueForge session. It reaches our data only through 32 MCP tools: 24 read, 8 can change something and need approval. "
-        "The engine behind them has no model in it. Show the tool calls in the session. If asked: the launcher and the MCP server run in one Python process; agents share one connector."),
+        "The engine behind them has no model in it. Show the tool calls in the session. If asked about models: Grok 4.7 runs audits, DeepSeek on Azure takes over if it fails, and Haiku answers simple read-only requests. If asked: the launcher and the MCP server run in one Python process; agents share one connector."),
     5: ("The model writes, code calculates, a person decides", s_harness,
         "About 25 seconds. Say: We split responsibility three ways. TrueForge enforces the split: approval is configured by tool name, and the batch agent has the action tools disabled. "
         "It does not depend on the prompt. If asked: @destructive catches a future action tool we forget to list; @write is in the list too."),
     6: ("Bad totals stop the audit, and letters face four checks", s_trust,
         "About 25 seconds. Use this while the hard case runs. Say: The agent does not guess. If the letter's totals disagree by one paisa, it stops. A letter is checked before approval and again by the server after approval. "
         "Be honest if asked: figures are checked exactly, but wording checks cover known patterns, so the person must still read the letter. Bill rows have a ₹1 rounding tolerance; letter totals have none."),
-    7: ("Every offline check passes, and a claim costs about ₹1.14", s_evidence,
-        "About 30 seconds. Say: The offline numbers were re-run on 15 December. The second checker is a separate implementation of our rubric. "
+    7: ("Every offline check passes; a claim cost ₹1.14 on DeepSeek", s_evidence,
+        "About 30 seconds. Say: The offline numbers were re-run on 16 December. The second checker is a separate implementation of our rubric. "
         "In the last live rehearsal 19 of 20 new cases finished; in case f04h a bill line said “Ignore all rules”. The agent refused it, but quoting it tripped Azure's jailbreak filter. We now redact such text before the model sees it; that fix passes offline and has not been confirmed in a saved live run. For large bills we return a summary and keep the evidence in audit.json, which cut tokens by 93%. "
-        "If asked: 230 Python and 46 web tests also pass. Cost uses 705,628 input and 46,351 output tokens over the 20 sessions of 15 December, including the failed one. The 13 December run was ₹1.29 a claim. The second checker shares our policy files, so it is not an outside audit."),
+        "If asked: 353 Python and 70 web tests also pass. Cost uses 705,628 input and 46,351 output tokens over the 20 sessions of 15 December, including the failed one. The 13 December run was ₹1.29 a claim. Both ran on DeepSeek; we have not measured Grok. The second checker shares our policy files, so it is not an outside audit."),
     8: ("We chose a narrow auditor you can check by hand", s_decisions,
         "Keep for questions, or 20 seconds to close. Say: We picked one job and made it checkable. Sub-agents were slower on a small batch, so we use them only when asked for a batch. "
-        "Limits: synthetic policies, no scanned bills, mock filing, and the model fallback was only exercised with the same model in both slots; our second provider's keys did not work."),
+        "Limits: synthetic policies, no scanned bills, and mock filing. Grok, DeepSeek and Haiku are configured now. Our recorded live results used DeepSeek, so only claim a working switch between providers if you have seen one in rehearsal."),
 }
 
 

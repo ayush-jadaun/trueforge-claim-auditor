@@ -1,0 +1,17 @@
+probe,elapsed_seconds,source,session_created,tokens
+bill,5.284,TrueForge,true,4327
+bill hit,0.138,Redis,false,0
+fresh bill,4.206,TrueForge,true,4327
+changed bill,3.825,TrueForge,true,4334
+updated hit,0.04,Redis,false,0
+policy,3.963,TrueForge,true,4471
+policy hit,0.036,Redis,false,0
+coverage,3.344,TrueForge,true,7320
+coverage hit,0.037,Redis,false,0
+judge,3.513,TrueForge,true,4334
+policy fallback,0.341,local,false,0
+claim fallback,4.953,TrueForge,true,4334
+audit,26.155,TrueForge,true,23706
+audit hit,0.103,Redis,false,0
+insurer,26.817,TrueForge,true,25234
+insurer hit,0.118,Redis,false,0

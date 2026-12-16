@@ -5,6 +5,9 @@ description = "Health insurance claim auditor agent on TrueForge"
 requires-python = ">=3.10"
 dependencies = ["mcp==2.3.0", "trueforge-sdk==0.188.0", "pyyaml>=6", "pdfplumber>=0.11", "fpdf2>=2.7", "pytest>=8"]
 
+[project.optional-dependencies]
+cache = ["redis>=5,<7", "cryptography>=42"]
+
 [tool.setuptools]
 packages = ["claimaudit"]
 

@@ -1,16 +1,16 @@
 # BimaAudit web app (`web/`)
 
-React 19 + Vite front end for the claim auditor. It talks to the launcher (`claimaudit/server.py`, port 8765) for claims, audits and runs, and to TrueForge (port 8790) for chat sessions, approvals and schedules.
+React 19 + Vite front end for the claim auditor. The browser uses `/api` for the launcher and `/tf` for TrueForge. In the [Docker stack](../docs/setup.md#docker), Nginx serves the app at http://localhost:4173 and the separate TrueForge console is on http://localhost:18790. Do not start Vite preview on the same port.
 
-## Run
+## Native development
 
 ```bash
 cd web
-npm install
+npm ci
 npm run dev        # http://localhost:3000
 npm run build      # production build in dist/
 npm run preview    # serves dist/ on :4173 with the same proxy
-npm test           # vitest: format helpers + TrueForge adapter
+npm test           # vitest: formatting, prompts, runs, select and TrueForge adapter
 ```
 
 Start the launcher first (`python -m claimaudit.server`) and TrueForge on `:8790`.
@@ -31,11 +31,20 @@ The launcher's POST origin check must allow `http://localhost:3000` (and `:4173`
 - `?mock=1`: uses the built-in sample data (`src/dev/fixtures.js`). It does not touch the launcher or TrueForge. `?mock=0` turns it off.
 - `?tf=launcher`: forces the launcher fallback for all TrueForge calls (`/api/sessions/...`, `/api/schedules/...`). `?tf=sdk` forces the JS SDK with no fallback. If you don't set either, the app tries the SDK through `/tf`. On a network error, 403, 404 or 5xx it switches to the launcher for the rest of the tab. A 400/409/413/422 counts as a real answer and does not trigger the switch.
 
+## Approval code
+
+Approvals normally go straight to TrueForge through `/tf`. When one goes through the launcher (after the switch above, with `?tf=launcher`, or when trusting a tool for a few minutes), the app asks for the code printed in the launcher terminal (`docker compose logs launcher` in Docker). The page keeps it in memory only and asks again after a reload or a wrong code.
+
+## New chat
+
+The start page lists claims and policies in two tabs. **Audit** (or **Estimate**) on a row starts a run in one click. **Upload claim** on the Claims tab adds a new claim without touching the `cases/` folder: choose or drop its files, check what each is saved as (`claim.json`, `bill.csv`, `bill.pdf`, `settlement.csv`, `settlement.pdf`, `estimate.json` or `quote.csv`; a file that is not an input is left out), and check the name, which is suggested from `claim_id`. **Upload and audit** saves the claim and starts `Audit claim <name>`; **Upload only** saves it and opens its brief. The rules are in `src/lib/upload.js`. Opening a claim or policy shows a brief with the next step and suggested questions, worked out in `src/lib/prompts.js` with no model call. A chat stays on one claim or one policy. Once a run has a session, the chat header shows **TrueForge session**, which opens that session (turns, tool calls and approvals) in the TrueForge console in a new tab. A repeated policy question can come back as a **Saved answer**. With Redis enabled, read-only claim questions and unchanged no-action audits may also be replayed. **Ask again** and **Re-audit live** send `fresh: true` to the original claim or policy. A replay creates no TrueForge session, so its chat has no **TrueForge session** button. The next message starts a new run. Context-dependent follow-ups in a live session keep their history. See [cache rules](../docs/architecture.md#answer-cache).
+
 ## Routes
 
 | Route | Screen |
 | ----- | ------ |
-| `/`, `/chat/:runId`, `/session/:sessionId` | Assistant (new chat, live run, any TrueForge session) |
+| `/welcome` | Landing page (click the BimaAudit logo) |
+| `/`, `/chat/:runId`, `/session/:sessionId` | Assistant (new chat, live run, any TrueForge session). `/?case=` and `/?policy=` open a brief directly |
 | `/approvals`, `/approvals/:id` | Letters and emails waiting for your OK |
 | `/claims/:caseId` | One claim: why it was cut, line by line, letter, rights, activity |
 | `/escalations` | Open grievances, deadlines, escalation watcher |
@@ -43,10 +52,10 @@ The launcher's POST origin check must allow `http://localhost:3000` (and `:4173`
 | `/batch` | Inbox watcher / batch audit |
 | `/policy/:policyId` | Policy reader (`?case=` highlights the clauses used in a claim) |
 | `/overview` | Dashboard |
-| `/settings` | Connection status, model chain (read-only), theme |
+| `/settings` | Connection status, `MODEL_1` to `MODEL_3` (read-only; `EASY_MODEL` is not shown), cache status and reuse estimates, theme |
 
 ## Rules the code follows
 
-- Every ₹ figure comes from the API. The UI only formats it (Indian grouping).
+- The rules engine computes amounts. For direct `Audit claim <id>` replies with matching tool evidence, the chat can fall back to the tool card and report if the model changes a block or adds currency figures. This is not a general verifier for free-form replies.
 - Model and file text is shown as plain text, never as HTML. Raw JSON is never shown to users.
-- Nothing is sent without an explicit Approve click.
+- Filing tools require individual approvals and produce mock receipts. Temporary trust is limited to eligible record-keeping tools.

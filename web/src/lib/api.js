@@ -91,11 +91,14 @@ const enc = encodeURIComponent;
 export const api = {
   health: () => request("GET", "/api/health"),
   config: () => request("GET", "/api/config"),
+  cache: () => request("GET", "/api/cache"),
   cases: () => request("GET", "/api/cases"),
+  // a new claim from the app: files = [{ name, data (base64) }], saved as cases/<case_id>/ (never over an existing claim)
+  uploadCase: (case_id, files) => request("POST", "/api/cases", { case_id, files }),
   runs: () => request("GET", "/api/runs"),
   run: (id) => request("GET", `/api/runs/${enc(id)}`),
-  startRun: (case_id, instruction) => request("POST", "/api/runs", { case_id, instruction }),
-  routeTask: (instruction, policy_id) => request("POST", "/api/runs/route", { instruction, policy_id }),
+  startRun: (case_id, instruction, { fresh = false } = {}) => request("POST", "/api/runs", fresh ? { case_id, instruction, fresh: true } : { case_id, instruction }),
+  routeTask: (instruction, policy_id, case_id) => request("POST", "/api/runs/route", { instruction, policy_id, case_id }),
   // fresh: skip a saved answer to the same question and ask the model again
   startPolicyRun: (policy_id, instruction, { fresh = false } = {}) => request("POST", "/api/runs", fresh ? { policy_id, instruction, fresh: true } : { policy_id, instruction }),
   policies: () => request("GET", "/api/policies"),

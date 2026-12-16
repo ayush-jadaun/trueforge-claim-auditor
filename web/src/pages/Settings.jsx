@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useAppData } from "../lib/appdata.jsx";
-import { useDocumentTitle } from "../lib/hooks.js";
-import { isMock } from "../lib/api.js";
+import { useDocumentTitle, useLoad } from "../lib/hooks.js";
+import { api, isMock } from "../lib/api.js";
 import { Pill } from "../components/ui.jsx";
 import { StatusBanners } from "../App.jsx";
 
@@ -67,6 +67,8 @@ export default function Settings() {
       return "system";
     }
   });
+  const { data: cache } = useLoad(api.cache, [], { interval: 10000, enabled: !isMock() });
+  const attempts = (cache?.hits || 0) + (cache?.misses || 0);
   const models = (config && config.models) || [];
   const slots = [1, 2, 3].map((n) => models.find((m) => Number(m.slot) === n) || null);
 
@@ -84,7 +86,7 @@ export default function Settings() {
       <main className="main" style={{ maxWidth: 1040, width: "100%" }}>
         <Block title="Connection" sub="The agent runs on TrueForge in the background. You never need to open it.">
           <Status ok={tfOk} label="TrueForge" detail={`${host(config && config.trueforge_url, "localhost:8790")}${tfMode === "launcher" ? " · via launcher" : ""}`} />
-          <Status ok={launcherOk} label="Launcher API" detail={isMock() ? "sample data (?mock=1)" : "127.0.0.1:8765"} />
+          <Status ok={launcherOk} label="Launcher API" detail={isMock() ? "sample data (?mock=1)" : `${window.location.host}/api`} />
           <p className="footnote" style={{ marginTop: 10 }}>
             The chat talks to TrueForge directly when it can, and through the launcher otherwise. Add <span className="mono">?tf=launcher</span> to the address to force the launcher path.
           </p>
@@ -118,6 +120,32 @@ export default function Settings() {
             </p>
           </div>
         </Block>
+
+        {cache && (
+          <Block title="Answer cache" sub="Since launcher startup. Approvals and filings always stay live.">
+            <div className="set-row">
+              <span className="name">Storage</span>
+              <Pill tone={cache.backend === "redis" ? "ok" : "neutral"}>
+                {{ redis: "Redis connected", offline: "Redis unavailable · policies only", local: "Local · policies only", judge: "Judge mode · disabled" }[cache.backend]}
+              </Pill>
+            </div>
+            <div className="set-row">
+              <span className="name">Answers reused</span>
+              <span className="val mono">{cache.hits || 0} / {attempts} {attempts ? `(${Math.round(100 * (cache.hits || 0) / attempts)}%)` : ""}</span>
+            </div>
+            <div className="set-row">
+              <span className="name">Estimated tokens saved</span>
+              <span className="val mono">{(cache.tokens_saved || 0).toLocaleString("en-IN")}</span>
+            </div>
+            {cache.priced_hits > 0 && (
+              <div className="set-row">
+                <span className="name">Estimated savings · {cache.priced_hits} priced hits</span>
+                <span className="val mono">USD {cache.estimated_usd.toFixed(4)}</span>
+              </div>
+            )}
+            <p className="footnote">Use Ask again or Re-audit live to skip a saved answer. Set JUDGE_MODE=1 and restart for live judging.</p>
+          </Block>
+        )}
 
         <Block title="Appearance">
           <div role="radiogroup" aria-label="Theme" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 140px))", gap: 12 }}>

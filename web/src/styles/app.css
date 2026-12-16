@@ -261,6 +261,23 @@ h1, h2, h3, p { margin: 0; }
 .code-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .code-input { font-family: var(--mono); letter-spacing: 0.02em; height: 40px; }
 @media (prefers-reduced-motion: no-preference) { .code-dialog-back { animation: fade 140ms ease-out; } }
+/* upload a claim: the same dialog, wider, with one row per chosen file */
+.upload-dialog { max-width: 560px; max-height: calc(100vh - 40px); overflow-y: auto; }
+.upload-drop { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 12px; border: 1.5px dashed var(--line-3); border-radius: var(--r-md); background: var(--surface-2); color: var(--ink-2); font-weight: 600; cursor: pointer; transition: border-color 120ms ease-out, background-color 120ms ease-out; }
+.upload-drop:hover { border-color: var(--teal-ink); background: var(--sel-2); }
+.upload-drop.off { opacity: 0.6; cursor: default; }
+#upload-files:focus-visible + .upload-drop { border-color: var(--teal-ink); box-shadow: 0 0 0 3px var(--sel-ring); }
+.upload-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.upload-files li { display: flex; align-items: center; gap: 10px; }
+.upload-files li.out .upload-file { opacity: 0.55; }
+.upload-file { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.upload-file b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-file small { font-size: 12px; color: var(--muted); }
+.upload-as { flex: 0 1 250px; width: auto; }
+.upload-files .chip-x { margin-right: 0; }
+.upload-note { font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.upload-note.warn { color: var(--warn); }
+.upload-dialog .code-dialog-actions { flex-wrap: wrap; }
 
 /* tables (.t from the design) */
 .t { width: 100%; border-collapse: separate; border-spacing: 0; overflow: clip; font-size: 14px; line-height: 20px; }

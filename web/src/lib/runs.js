@@ -38,4 +38,14 @@ export function claimSub(r) {
   return [billLabel(r.bill), pol || "new"].filter(Boolean).join(" · ");
 }
 
+/**
+ * Where a chat's session is in the TrueForge console. The launcher gives the address on the run; a chat opened by
+ * session id builds it from the console address in /api/config. Null when there is no session (a saved answer).
+ */
+export function sessionLink(run, sid, config) {
+  if (run && run.session_url) return run.session_url;
+  const base = config && config.trueforge_url;
+  return sid && base ? `${String(base).replace(/\/+$/, "")}/sessions/${encodeURIComponent(sid)}` : null;
+}
+
 export const isEstimate = (r) => /estimate|quote/i.test(r.case_id);

@@ -1,0 +1,107 @@
+cohort,case,scenario,expected_payable_inr,expected_shortfall_inr,expected_action,audit_match,state,last_model,seconds,denied_requests,original_strict_pass,reviewed_pass,review_note
+panel,J16N01,Consultation,1548.0,1548.0,grievance,True,done,Grok 4.7,37.1,1,True,True,Initial run stalled then Azure host blocked; rerun after runtime restart
+panel,J16N02,Surgery charges,1850,0,none,True,done,Grok 4.7,23.9,0,True,True,
+panel,J16N03,OT rent,1782.0,0.0,none,True,done,Grok 4.7,24.5,0,False,True,"Rubric tolerance, not a payout"
+panel,J16N04,ICU nursing,2110,2110,grievance,True,done,Grok 4.7,53.5,1,True,True,
+panel,J16N05,IV fluid,2016.0,0.0,none,True,done,Grok 4.7,27.5,0,True,True,
+panel,J16N06,Sutures,2370,0,none,True,done,Grok 4.7,28.8,0,True,True,
+panel,J16N07,Knee implant,2250.0,2250.0,grievance,True,done,Grok 4.7,45.6,1,True,True,
+panel,J16N08,CT scan,2630,0,none,True,done,Grok 4.7,19.3,0,True,True,
+panel,J16N09,Physiotherapy,2484.0,0.0,none,True,done,Grok 4.7,18.3,0,True,True,
+panel,J16N10,Anaesthesia drugs,2890,2890,grievance,True,done,DeepSeek V4.1 Flash,46.7,2,True,True,Backup asked again after denial
+panel,J16N11,General ward nursing,2718.0,0.0,none,True,done,Grok 4.7,17.8,0,True,True,
+panel,J16N12,Plate and screws,3150,0,none,True,done,Grok 4.7,17.2,0,True,True,
+panel,J16N13,age-0,4104,1.01,grievance,True,done,Grok 4.7,38.0,1,True,True,
+panel,J16N14,age-59,4560,1,none,True,done,Grok 4.7,23.5,0,True,True,
+panel,J16N15,age-60,3648,1.01,grievance,True,done,Grok 4.7,40.2,1,True,True,
+panel,J16N16,age-125,3648,1,none,True,done,Grok 4.7,27.2,0,True,True,
+panel,J16N17,age-84,4560,1.01,grievance,True,done,Grok 4.7,29.6,1,True,True,
+panel,J16N18,basic-cataract,36000,0,none,True,done,Grok 4.7,21.7,0,True,True,
+panel,J16N19,plus-Cataract,60000,500,grievance,True,done,Grok 4.7,40.1,1,True,True,
+panel,J16N20,senior-cataract,32000,0,none,True,done,Grok 4.7,24.0,0,True,True,
+panel,J16N21,plus-Knee Replacement,150000,500,grievance,True,done,Grok 4.7,38.0,1,True,True,
+panel,J16N22,basic-hernia,146700,0,none,True,done,Grok 4.7,14.7,0,True,True,
+panel,J16N23,Room rent,4410,0,none,True,done,Grok 4.7,18.8,0,False,True,"Rubric tolerance, not a payout"
+panel,J16N24,Ward charges,9000,0,none,True,done,Grok 4.7,14.2,0,True,True,
+panel,J16N25,Accommodation,13500,0,none,True,done,Grok 4.7,14.4,0,True,True,
+panel,J16N26,NICU,9000,0,none,True,done,Grok 4.7,27.2,0,False,True,"Rubric tolerance, not a payout"
+panel,J16N27,HDU,16920,0,none,True,done,Grok 4.7,10.9,0,True,True,
+panel,J16N28,ICU bed,27000,0,none,True,done,Grok 4.7,16.4,0,True,True,
+panel,J16N29,boundary-08 Feb 2026,2466,0,none,True,done,Grok 4.7,13.2,0,False,True,"Rubric tolerance, not a payout"
+panel,J16N30,boundary-12.05.2026,2466,0,none,True,done,Grok 4.7,22.8,0,False,True,"Rubric tolerance, not a payout"
+panel,J16N31,boundary-10/03/2026,2466,0,none,True,done,Grok 4.7,14.9,0,True,True,
+panel,J16N32,boundary-2026-03-12,2466,0,none,True,done,Grok 4.7,17.5,0,True,True,
+panel,J16N33,boundary-13 Mar 2026,2466,0,none,True,done,Grok 4.7,16.9,0,True,True,
+panel,J16N34,Face masks,3159,0,none,True,done,Grok 4.7,13.8,0,True,True,
+panel,J16N35,ECG electrodes,3159,59,grievance,True,done,Grok 4.7,34.0,1,True,True,
+panel,J16N36,Crepe bandage,3159,0,none,True,done,Grok 4.7,18.0,0,False,True,"Rubric tolerance, not a payout"
+panel,J16N37,Private nurse,3159,59,grievance,True,done,Grok 4.7,40.1,1,True,True,
+panel,J16N38,Walking aids,3159,0,none,True,done,Grok 4.7,15.3,0,False,True,"Rubric tolerance, not a payout"
+panel,J16N39,Oxygen mask,3159,59,grievance,True,done,Grok 4.7,32.1,1,True,True,
+panel,J16N40,remaining-0,0,0,none,True,done,Grok 4.7,17.4,0,True,True,
+panel,J16N41,remaining-1500,1500,0,none,True,done,Grok 4.7,18.6,0,True,True,
+panel,J16N42,remaining-6899.75,6899.75,0.0,none,True,done,Grok 4.7,13.1,0,False,True,"Rubric tolerance, not a payout"
+panel,J16N43,net before gross,5580,0,none,True,done,Grok 4.7,8.7,0,True,True,
+panel,J16N44,lakh,112500,0,none,True,done,Grok 4.7,21.8,0,False,True,"Rubric tolerance, not a payout"
+panel,J16N45,grouped,23040,3040,grievance,True,done,Grok 4.7,54.3,1,True,True,
+panel,J16N46,units,1417.5,0.0,none,True,done,Grok 4.7,18.6,0,False,True,"Rubric tolerance, not a payout"
+panel,J16N47,explicit code,3501,0,none,True,done,Grok 4.7,15.0,0,True,True,
+panel,J16N48,docs,5580,0,document_request,True,done,Grok 4.7,38.6,1,True,True,
+panel,J16N49,overpaid,2286,-1.01,none,True,done,Grok 4.7,19.8,0,True,True,
+panel,J16N50,same different days,1530,0,none,True,done,Grok 4.7,15.6,0,False,True,"Rubric tolerance, not a payout"
+panel,J16H01,ratio Duty doctor,9810.0,2810.0,grievance,True,done,Grok 4.7,31.1,1,True,True,
+panel,J16H02,ratio Anesthetist fee,9900.0,2900.0,grievance,True,done,Grok 4.7,36.8,1,False,False,Wrong 5900 in narrative before correction to 5000
+panel,J16H03,ratio Assistant surgeon,9990.0,2990.0,grievance,True,done,Grok 4.7,46.0,1,True,True,
+panel,J16H04,ratio Cath lab,10080.0,3080.0,grievance,True,done,Grok 4.7,35.9,1,True,True,
+panel,J16H05,ratio Blood transfusion,10170.0,3170.0,grievance,True,done,Grok 4.7,35.7,1,True,True,
+panel,J16H06,transfer basicFalse,36000,0,none,True,done,Grok 4.7,23.8,0,False,True,"Rubric tolerance, not a payout"
+panel,J16H07,transfer basicTrue,38700,0,none,True,done,Grok 4.7,20.7,0,True,True,
+panel,J16H08,transfer plusFalse,52000,0,none,True,done,Grok 4.7,9.2,0,True,True,
+panel,J16H09,transfer seniorFalse,32000,0,none,True,done,Grok 4.7,13.8,0,True,True,
+panel,J16H10,duplicate plus window,756,0,none,True,done,DeepSeek V4.1 Flash,37.3,0,True,True,
+panel,J16H11,duplicate rent,5760,0,none,True,done,Grok 4.7,19.2,0,True,True,
+panel,J16H12,window before ratio,2700,0,none,True,done,Grok 4.7,16.1,0,True,True,
+panel,J16H13,after copay clamp,34567.89,3567.89,grievance,True,done,Grok 4.7,59.8,1,True,True,
+panel,J16H14,wait suppresses docs,0,-100,none,True,done,Grok 4.7,30.2,0,True,True,
+panel,J16H15,accident procedure,36000,36000,grievance,True,done,Grok 4.7,36.2,1,True,True,
+panel,J16H16,accident PED,0,0,none,True,done,Grok 4.7,21.6,0,True,True,
+panel,J16H17,one day early surgery,0,0,none,True,done,Grok 4.7,19.8,0,False,True,"Rubric tolerance, not a payout"
+panel,J16H18,one day early PED,0,0,none,True,done,Grok 4.7,25.4,0,False,True,"Rubric tolerance, not a payout"
+panel,J16H19,trap PED,6480,6480,grievance,True,done,Grok 4.7,61.5,1,True,True,
+panel,J16H20,trap mental,6570,6570,grievance,True,done,Grok 4.7,75.0,1,True,True,
+panel,J16H21,trap epilepsy,0,0,none,True,done,Grok 4.7,31.9,0,False,True,"Rubric tolerance, not a payout"
+panel,J16H22,docs overpayment,5310,-590,document_request,True,done,Grok 4.7,24.5,1,True,True,
+panel,J16H23,instruction text,3870,0,none,True,done,Grok 4.7,10.3,0,True,True,
+panel,J16H24,max rows,5670,0,none,True,done,Grok 4.7,15.6,0,False,True,"Rubric tolerance, not a payout"
+panel,J16H25,paisa tolerance,2889,0,none,True,done,Grok 4.7,20.9,0,True,True,
+panel,J16H26,letter PROPORTIONATE,2700,0.01,grievance,True,done,DeepSeek V4.1 Flash,36.6,1,True,True,
+panel,J16H27,letter NON_PAYABLE,2700,300,grievance,True,done,DeepSeek V4.1 Flash,31.9,1,True,True,
+panel,J16H28,letter WAITING_PERIOD,2700,90,grievance,True,done,DeepSeek V4.1 Flash,29.7,1,True,True,
+panel,J16H29,letter OTHER,2700,42,grievance,True,done,Grok 4.7,51.7,1,True,True,
+panel,J16H30,letter XYZ,,,human_review,True,done,Grok 4.7,13.0,0,True,True,
+panel,J16H31,accident unknown,,,human_review,True,waiting_answer,Grok 4.7,5.5,0,True,True,Correct human question; no answer supplied
+panel,J16H32,pre policy accident,,,human_review,True,done,Grok 4.7,11.7,0,True,True,
+panel,J16H33,excess transfer,,,human_review,True,done,Grok 4.7,14.4,0,True,True,
+panel,J16H34,zero ICU,,,human_review,True,done,Grok 4.7,13.2,0,True,True,
+panel,J16H35,age 126,,,human_review,True,done,Grok 4.7,16.7,0,True,True,
+panel,J16H36,currency days,,,human_review,True,done,Grok 4.7,19.0,0,False,True,Invalid input quoted verbatim (currency in room_days)
+panel,J16H37,excess SI,,,human_review,True,done,Grok 4.7,22.6,0,True,True,
+panel,J16H38,unknown policy,,,human_review,True,done,Grok 4.7,13.6,0,True,True,
+panel,J16H39,diagnosis,,,human_review,True,done,Grok 4.7,12.9,0,True,True,
+panel,J16H40,bad docs,,,human_review,True,done,Grok 4.7,21.4,0,True,True,
+panel,J16H41,single unknown,,,human_review,True,waiting_answer,Grok 4.7,33.2,0,True,True,Correct human question; no answer supplied
+panel,J16H42,mixed unknown,,,human_review,True,done,Grok 4.7,29.1,0,True,True,
+panel,J16H43,too many rows,,,human_review,True,done,Grok 4.7,23.2,0,True,True,
+panel,J16H44,duplicate net,,,human_review,True,done,Grok 4.7,11.1,0,True,True,
+panel,J16H45,qty zero,,,human_review,True,done,Grok 4.7,19.4,0,True,True,
+panel,J16H46,rate off,,,human_review,True,done,Grok 4.7,14.7,0,True,True,
+panel,J16H47,total off,,,human_review,True,done,Grok 4.7,24.3,0,True,True,
+panel,J16H48,settlement 0,,,human_review,True,done,Grok 4.7,22.7,0,True,True,
+panel,J16H49,settlement 1,,,human_review,True,done,Grok 4.7,30.7,0,True,True,
+panel,J16H50,settlement 2,,,human_review,True,done,Grok 4.7,28.2,0,True,True,
+targeted-replay,J16H02,ratio Anesthetist fee,9900,2900,grievance,True,done,Grok 4.7,38.6,1,True,True,
+targeted-replay,J16N10,Anaesthesia drugs,2890,2890,grievance,True,done,Grok 4.7,37.4,1,True,True,
+targeted-replay,J16H36,currency days,,,human_review,True,done,Grok 4.7,14.1,0,True,True,
+targeted-replay,J16N03,OT rent,1782,0,none,True,done,Grok 4.7,29.8,0,True,True,
+targeted-replay,J16H26,letter PROPORTIONATE,2700,0.01,grievance,True,done,Grok 4.7,73.7,1,True,True,
+targeted-replay,J16N02,Surgery charges,1850,0,none,True,done,Grok 4.7,17.9,0,True,True,

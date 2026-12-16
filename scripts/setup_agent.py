@@ -40,6 +40,11 @@ def load_env():
         for line in env.read_text(encoding="utf-8").splitlines():
             if "=" in line and not line.lstrip().startswith("#"):
                 k, v = line.split("=", 1)
+                if os.getenv("CLAIMAUDIT_CONTAINER") == "1" and k.strip() not in {
+                    "XAI_API_KEY", "TRUEFOUNDRY_API_KEY", "ANTHROPIC_API_KEY", "AZURE_FOUNDRY_API_KEY",
+                    "AZURE_FOUNDRY_ENDPOINT", "AZURE_FOUNDRY_MODEL",
+                }:
+                    continue  # Compose controls service URLs, ports and the shared connector token.
                 if not os.environ.get(k.strip()):  # .env fills unset or empty vars; real env values win
                     os.environ[k.strip()] = v.strip()
 
@@ -113,7 +118,8 @@ def main():
     model = chain[0]
     tf = TrueForge(base_url=os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790"),
                    token=os.getenv("TRUEFORGE_TOKEN") or None, timeout=60)
-    url = f"http://127.0.0.1:{os.getenv('MCP_PORT', '8000')}/mcp"
+    host = "mcp" if os.getenv("CLAIMAUDIT_CONTAINER") == "1" else "127.0.0.1"
+    url = f"http://{host}:{os.getenv('MCP_PORT', '8000')}/mcp"
     sys.path.insert(0, str(ROOT))
     from claimaudit.security import HEADER, get_or_create_token  # the MCP server refuses requests without this secret
     tf.settings.mcp_servers.create_or_update(manifest=T.RemoteMcpServerManifest(
@@ -126,12 +132,20 @@ def main():
                  manifest(model, connector, batch=True))
     upsert_agent(tf, "claim-escalation-watcher", "Daily: finds overdue grievances and drafts Bima Bharosa / Ombudsman "
                  "complaints; every filing waits for approval.", watcher_manifest(model, connector))
-    if "--schedule" in sys.argv:
+    if "--schedule-paused" in sys.argv:
+        existing = {s.name for s in tf.schedules.list()}
+        for name, (agent, cron, task, _) in SCHEDULES.items():
+            if name not in existing:
+                schedule = T.ScheduleManifest(cron=cron, task=task, timezone="Asia/Kolkata", status="paused")
+                tf.schedules.create(agent_name=agent, name=name, manifest=schedule)
+                print(f"created paused schedule {name}")
+    elif "--schedule" in sys.argv:
         print(f"schedule claim-inbox-watcher {upsert_schedule(tf, 'claim-inbox-watcher')} "
               "(hourly, PAUSED: use 'Run now' or resume it in Schedules)")
         print(f"schedule claim-escalation-watcher {upsert_schedule(tf, 'claim-escalation-watcher')} "
               "(daily 09:00 Asia/Kolkata, ACTIVE: each run pauses for your approval before anything is filed)")
-    print("Open http://localhost:8790 -> Agents -> claim-auditor -> Try, then type: Audit claim <case_id>")
+    public = os.getenv("TRUEFORGE_PUBLIC_URL", "http://localhost:8790")
+    print(f"Open {public} -> Agents -> claim-auditor -> Try, then type: Audit claim <case_id>")
 
 
 if __name__ == "__main__":

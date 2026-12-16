@@ -1,0 +1,144 @@
+name: bimaaudit
+
+x-python: &python
+  image: bimaaudit-backend:local
+  pull_policy: never
+  init: true
+
+x-app: &app
+  CLAIMAUDIT_CONTAINER: "1"
+  TRUEFORGE_BASE_URL: http://trueforge:8790
+  TRUEFORGE_PUBLIC_URL: http://localhost:18790
+  MCP_CONNECTOR_NAME: ${MCP_CONNECTOR_NAME:-claim-auditor-tools}
+  MCP_TOKEN_FILE: /state/mcp-token
+  MCP_PORT: "8000"
+  MODEL_1: ${MODEL_1:-${MODEL_NAME:-claim-grok/grok-4-7}}
+  MODEL_2: ${MODEL_2:-}
+  MODEL_3: ${MODEL_3:-}
+  EASY_MODEL: ${EASY_MODEL:-}
+  PRELOAD_TOOLS: ${PRELOAD_TOOLS:-0}
+  PARALLEL_TOOL_CALLS: ${PARALLEL_TOOL_CALLS:-0}
+
+x-data: &data
+  - ./cases:/app/cases
+  - outbox:/app/outbox
+  - custom-policies:/app/policies/custom
+  - state:/state
+  - ./docs/fanout.json:/app/docs/fanout.json:ro
+
+x-cache: &cache
+  REDIS_URL: redis://redis:6379/0
+  JUDGE_MODE: ${JUDGE_MODE:-0}
+  ANSWER_CACHE_SCOPE: ${ANSWER_CACHE_SCOPE:-bimaaudit}
+
+services:
+  # Mount expected answers only into the offline scorer, never the running agent.
+  score:
+    <<: *python
+    profiles: ["verify"]
+    network_mode: none
+    volumes: ["./tests/cases:/fixtures:ro"]
+    command: ["python", "-m", "claimaudit.score", "--cases", "/fixtures"]
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  trueforge:
+    image: bimaaudit-trueforge:0.188.0
+    build:
+      context: .
+      dockerfile: docker/trueforge.Dockerfile
+    init: true
+    restart: unless-stopped
+    environment:
+      AZURE_FOUNDRY_ENDPOINT: ${AZURE_FOUNDRY_ENDPOINT:-}
+    ports: ["127.0.0.1:18790:8790"]
+    volumes:
+      - trueforge-data:/home/node/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8790/').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
+
+  mcp:
+    <<: *python
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: [*app, *cache]
+      LAUNCHER_PORT: "0"
+    volumes: *data
+    depends_on:
+      redis: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1',8000),2).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  setup:
+    <<: *python
+    environment: *app
+    volumes:
+      - state:/state
+      - type: bind
+        source: ./.env
+        target: /app/.env
+        read_only: true
+        bind: {create_host_path: false}
+    depends_on:
+      mcp: {condition: service_healthy}
+      trueforge: {condition: service_healthy}
+    command: ["sh", "-ec", "python -m scripts.setup_models && python -m scripts.setup_agent --schedule-paused"]
+
+  launcher:
+    <<: *python
+    restart: unless-stopped
+    # Import by package name so webapi and the HTTP handler share the same RUNS registry.
+    command: ["python", "-c", "from claimaudit import launcher; launcher.serve(); import threading; threading.Event().wait()"]
+    environment:
+      <<: [*app, *cache]
+      WATCHDOG_SECONDS: ${WATCHDOG_SECONDS:-12}
+      FIRST_RESPONSE_SECONDS: ${FIRST_RESPONSE_SECONDS:-60}
+      LAST_MODEL_SECONDS: ${LAST_MODEL_SECONDS:-180}
+      CACHE_PRICES_USD: ${CACHE_PRICES_USD:-}
+      ANSWER_CACHE_DIR: /state/cache
+    volumes: *data
+    depends_on:
+      setup: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/health',timeout=2)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    restart: unless-stopped
+    ports: ["127.0.0.1:4173:80"]
+    depends_on:
+      launcher: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  trueforge-data:
+  state:
+  outbox:
+  custom-policies:

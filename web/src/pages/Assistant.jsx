@@ -5,7 +5,7 @@ import { useAppData, useClaimRows } from "../lib/appdata.jsx";
 import { useAutosize, useDocumentTitle, useLoad } from "../lib/hooks.js";
 import { claimToAudit } from "../lib/cases.js";
 import { followUps } from "../lib/prompts.js";
-import { isEstimate } from "../lib/runs.js";
+import { isEstimate, sessionLink } from "../lib/runs.js";
 import { ago, count, dropEmptyResultLine, inr, plural, seconds, clauseNumber, stripCaseContext } from "../lib/format.js";
 import { CUT, RUN_PILL, VERDICT, kindLabel, stepLabel } from "../lib/labels.js";
 import { tf } from "../tf/index.js";
@@ -13,6 +13,7 @@ import { BotAvatar, Check, Icon } from "../components/Icons.jsx";
 import { ErrorNote, FileBadge, MoneyText, Pill, RichText, Skeleton, Spinner } from "../components/ui.jsx";
 import LetterCard, { letterText } from "../components/LetterCard.jsx";
 import QuestionCard from "../components/QuestionCard.jsx";
+import UploadClaim from "../components/UploadClaim.jsx";
 import { StatusBanners } from "../App.jsx";
 import { ClaimBrief, HowItWorks, PolicyBrief, PolicyRail, StartPage, estimateInstruction, policyTitle } from "./NewChat.jsx";
 
@@ -78,7 +79,7 @@ export default function Assistant() {
   const [sp] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { tfOk, launcherOk, approvals, claims, cases, reloadApprovals, reloadSessions } = useAppData();
+  const { tfOk, launcherOk, config, approvals, claims, cases, reloadApprovals, reloadSessions, reloadClaims } = useAppData();
   const rows = useClaimRows();
   const rowsLoaded = Array.isArray(claims) || cases.length > 0;
 
@@ -110,6 +111,8 @@ export default function Assistant() {
   }, [runId]);
 
   const sid = (run && run.session_id) || sp.get("s") || sessionId || null;
+  // the same session in the TrueForge console (turns, tool calls, approvals); a saved answer has none
+  const tfSession = sessionLink(run, sid, config);
 
   // ---- the TrueForge session (all turns, steps, approvals)
   const [view, setView] = useState(null);
@@ -197,7 +200,7 @@ export default function Assistant() {
   const working = (run && (run.state === "queued" || run.state === "running")) || (lastTurn && lastTurn.status === "running") || !!optimistic;
   const readOnly = chatMode && tfOk === false;
   const asking = questions.length > 0;
-  // a saved answer has no session behind it: the next message starts a new chat on the same policy
+  // A replay has no session: the next message starts a new chat on the same selection.
   const noSession = !!(run && run.cached && !sid);
   const canSend = !sending && !working && !pending.length && !asking && !readOnly && (chatMode ? !!sid || noSession : !!(picked || pickedPolicy));
 
@@ -219,6 +222,17 @@ export default function Assistant() {
 
   /** The Audit / Estimate button on a claim: one click from the list or the brief, no message needed. */
   const auditClaim = (r) => begin(() => api.startRun(r.case_id, isEstimate(r) ? estimateInstruction(r.case_id) : `Audit claim ${r.case_id}`), r.case_id);
+
+  /** A claim uploaded from the start page: audit it with the same instruction as any other claim, or open its brief. */
+  const [uploading, setUploading] = useState(false);
+  function uploaded(saved, audit) {
+    setUploading(false);
+    reloadClaims();
+    const id = saved.case_id;
+    const estimate = saved.files.includes("estimate.json") && !saved.files.includes("claim.json");
+    if (audit) begin(() => api.startRun(id, estimate ? estimateInstruction(id) : `Audit claim ${id}`), id);
+    else setPicked(id);
+  }
 
   async function send(text, label) {
     const msg = String(text || "").replace(/\s+/g, " ").trim();
@@ -267,8 +281,9 @@ export default function Assistant() {
       // TrueForge fixes tools and model at session creation. Keep contextual audit
       // follow-ups in place; change sessions for a new task or calculator result.
       if (run?.task && (caseId || policyId)) {
-        const { task } = await api.routeTask(msg, policyId);
-        if (task !== run.task || task === "arithmetic") {
+        const { task, standalone } = await api.routeTask(msg, policyId, caseId);
+        const repeat = msg.toLowerCase() === run.instruction?.trim().toLowerCase();
+        if (task !== run.task || task === "arithmetic" || repeat || standalone) {
           const next = policyId ? await api.startPolicyRun(policyId, msg) : await api.startRun(caseId, msg);
           setDraft("");
           navigate(`/chat/${next.run_id}`);
@@ -296,7 +311,9 @@ export default function Assistant() {
   }
 
   /** "Ask again" on a saved answer: the same question, sent to the model this time. */
-  const askAgain = () => begin(() => api.startPolicyRun(policyId, run.instruction, { fresh: true }));
+  const askAgain = () => begin(() => policyId
+    ? api.startPolicyRun(policyId, run.instruction, { fresh: true })
+    : api.startRun(caseId, run.instruction, { fresh: true }));
 
   // ---- suggested questions: worked out from this chat's claim or policy, minus what was already asked here
   const asked = [run && stripCaseContext(run.instruction), ...((view && view.turns) || []).map((t) => stripCaseContext(t.userText)), optimistic].filter(Boolean);
@@ -325,29 +342,36 @@ export default function Assistant() {
             <h1 title={title}>{title}</h1>
             {chatMode && pill ? <Pill tone={pill.tone}>{pill.label}</Pill> : null}
           </div>
-          {caseId ? (
-            <div className="row" style={{ gap: 8, flex: "none" }}>
-              <Link className="btn btn-outline btn-md" to={`/claims/${caseId}`}>
-                Full audit
-              </Link>
-              {plain && plain.policy ? (
-                <Link className="btn btn-outline btn-md" to={`/policy/${plain.policy.id}?case=${caseId}`}>
-                  Policy
+          <div className="row" style={{ gap: 8, flex: "none" }}>
+            {tfSession ? (
+              <a className="btn btn-outline btn-md" href={tfSession} target="_blank" rel="noreferrer" title="Open this session in TrueForge: its turns, tool calls and approvals">
+                TrueForge session
+              </a>
+            ) : null}
+            {caseId ? (
+              <>
+                <Link className="btn btn-outline btn-md" to={`/claims/${caseId}`}>
+                  Full audit
                 </Link>
-              ) : null}
-            </div>
-          ) : policyId ? (
-            <Link className="btn btn-outline btn-md" to={`/policy/${policyId}`}>
-              Read the policy
-            </Link>
-          ) : null}
+                {plain && plain.policy ? (
+                  <Link className="btn btn-outline btn-md" to={`/policy/${plain.policy.id}?case=${caseId}`}>
+                    Policy
+                  </Link>
+                ) : null}
+              </>
+            ) : policyId ? (
+              <Link className="btn btn-outline btn-md" to={`/policy/${policyId}`}>
+                Read the policy
+              </Link>
+            ) : null}
+          </div>
         </header>
         {run && run.notices && run.notices.length ? (
           <NoticeBanner key={`${run.run_id}:${run.notices.length}`} text={run.notices[run.notices.length - 1]} />
         ) : null}
         {chatMode && tfOk === false ? (
           <div className="banner warn" role="status">
-            <span className="grow">TrueForge isn't reachable on :8790, so the chat is read-only.</span>
+            <span className="grow">TrueForge isn't reachable, so the chat is read-only.</span>
           </div>
         ) : null}
 
@@ -368,6 +392,7 @@ export default function Assistant() {
                 onAudit={auditClaim}
                 onPickClaim={setPicked}
                 onPickPolicy={setPickedPolicy}
+                onUpload={() => setUploading(true)}
               />
             ) : !chatMode && pickedPolicy ? (
               <PolicyBrief policy={policyMeta} policyId={pickedPolicy} loading={policyPending} canSend={canSend} onBack={() => (setPickedPolicy(""), setTab("policies"))} onAsk={(q) => send(q)} />
@@ -486,6 +511,7 @@ export default function Assistant() {
           </div>
         </div>
       </section>
+      {uploading ? <UploadClaim existing={rows.map((r) => r.case_id)} onClose={() => setUploading(false)} onDone={uploaded} /> : null}
       {policyId ? <PolicyRail policy={policyMeta} policyId={policyId} /> : onStart ? <HowItWorks /> : <Tracker caseId={caseId} res={res} loading={result.loading && !!caseId} row={row} pending={pending} />}
     </>
   );
@@ -529,7 +555,7 @@ function Transcript({ run, view, viewError, res, plain, resultLoading, labels, o
     <>
       {turns.map((t, i) => {
         const last = i === turns.length - 1;
-        const showPlain = i === auditIdx && (plain || (resultLoading && t.status !== "running"));
+        const showPlain = !run?.cached && i === auditIdx && (plain || (resultLoading && t.status !== "running"));
         const user = labels[t.userText] || stripCaseContext(t.userText);
         return (
           <TurnView
@@ -590,13 +616,13 @@ function RunMeta({ run, onFresh }) {
       <div className="run-meta" role="note">
         <Icon name="check" size={14} width={2.6} stroke="var(--teal)" />
         <span className="grow">
-          Saved answer{run.model_label ? `, first given by ${run.model_label}` : ""}
-          {saved.at ? ` ${ago(saved.at)}` : ""}. The question and the policy files are unchanged, so no model was called
+          {saved.kind === "audit" ? "Saved audit · read-only" : "Saved answer"} · {saved.source || "local"}
+          {saved.at ? ` · ${ago(saved.at)}` : ""}. Inputs unchanged. No model call, TrueForge session or action
           {tokens ? ` (about ${count(tokens)} tokens saved)` : ""}.
         </span>
         <button type="button" className="link-btn" onClick={onFresh}>
           <Icon name="refresh" size={13} width={2.2} />
-          Ask again
+          {saved.kind === "audit" ? "Re-audit live" : "Ask again"}
         </button>
       </div>
     );

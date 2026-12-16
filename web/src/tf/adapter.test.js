@@ -149,6 +149,25 @@ describe("SDK wire format (spike, against a fake fetch)", () => {
 
 describe("buildView", () => {
   const callTool = (id, tool, args) => ({ id, type: "function", function: { name: "call_tool", arguments: JSON.stringify({ tool_name: tool, arguments: args }) } });
+  it("uses the tool report instead of a corrected but unsupported amount in audit prose", () => {
+    const card = "```openui\nCard()\n```";
+    const report = "## Claim audit — x\n\n**Insurer underpaid by ₹2,900.00**\nRoom limit ₹5,000.00";
+    const blocks = `${card}\n\n${report}`;
+    const reply = (text, request = "Audit claim x") => buildView([
+      { type: "turn.created", turn_id: "t", input: [{ type: "user.message", content: request }] },
+      { type: "model.message", tool_calls: [callTool("a", "audit_claim", { case_id: "x" })] },
+      { type: "tool.response", tool_call_id: "a", content: JSON.stringify({ card, report }) },
+      { type: "model.message", content: text },
+    ]).turns[0].text;
+    const wrong = `${blocks}\nRoom limit ₹5,900.00 — correction ₹5,000.00`;
+    expect(reply(wrong)).toContain(blocks);
+    expect(reply(wrong)).not.toContain("5,900");
+    expect(reply(wrong.replace("₹5,900", "INR 5,900"))).not.toContain("5,900");
+    const clean = `${blocks}\nRoom rent was capped.\nResult: Insurer underpaid by ₹2,900.00 | Action: none`;
+    expect(reply(clean)).toBe(clean);
+    expect(reply("What-if ₹6,000", "What if the room cost less?")).toBe("What-if ₹6,000");
+  });
+
   it("unwraps call_tool", () => {
     expect(toolOf(callTool("c", "submit_grievance", { case_id: "x", text: "Dear" }))).toEqual({ name: "submit_grievance", args: { case_id: "x", text: "Dear" } });
     expect(toolOf({ id: "c", function: { name: "audit_claim", arguments: '{"case_id":"x"}' }, toolInfo: { type: "mcp", name: "audit_claim" } })).toEqual({ name: "audit_claim", args: { case_id: "x" } });
