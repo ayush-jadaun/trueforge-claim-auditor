@@ -103,6 +103,10 @@ h1, h2, h3, p { margin: 0; }
 .topbar-title .h-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .h-page { font-size: 24px; line-height: 30px; font-weight: 650; letter-spacing: -0.02em; text-wrap: balance; }
 .h-lead { font-size: 15px; line-height: 1.5; color: var(--muted); max-width: 68ch; }
+/* a way back, then where you are: the breadcrumb gives up its width first */
+.topbar-lead { display: flex; align-items: center; gap: 14px; }
+.topbar-lead .btn { flex: none; }
+.topbar-lead .crumbs { flex: 1 1 0; min-width: 0; }
 .crumbs { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; line-height: 20px; white-space: nowrap; }
 .crumbs a { color: var(--muted); flex: none; }
 .crumbs a:hover { color: var(--ink); }

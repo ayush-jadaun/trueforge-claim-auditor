@@ -4,6 +4,7 @@ import { api } from "../lib/api.js";
 import { useClaimRows } from "../lib/appdata.jsx";
 import { useDocumentTitle, useLoad } from "../lib/hooks.js";
 import { clauseNumber, inr } from "../lib/format.js";
+import { recallOrigin } from "../lib/origin.js";
 import { Icon } from "../components/Icons.jsx";
 import { Empty, ErrorNote, Pill, Skeleton } from "../components/ui.jsx";
 import { StatusBanners } from "../App.jsx";
@@ -35,6 +36,8 @@ export default function Policy() {
   const rows = useClaimRows();
   const [mode, setMode] = useState("reader");
   const [q, setQ] = useState("");
+  // the chat, claim or approval this was opened from; nothing when the tab opened straight on the policy
+  const back = useMemo(() => recallOrigin(), []);
   const p = pol.data;
   useDocumentTitle(p ? p.name : "Policy");
 
@@ -78,11 +81,19 @@ export default function Policy() {
       <StatusBanners />
       <header className="topbar">
         <div className="topbar-in">
-          <nav aria-label="Breadcrumb" className="crumbs">
-            <span>Policies</span>
-            <span aria-hidden="true">/</span>
-            <b title={p ? p.name : policyId}>{p ? p.name : policyId}</b>
-          </nav>
+          <div className="topbar-lead">
+            {back ? (
+              <Link to={back.to} className="btn btn-outline btn-sm">
+                <Icon name="back" size={14} width={2.2} />
+                {back.label}
+              </Link>
+            ) : null}
+            <nav aria-label="Breadcrumb" className="crumbs">
+              <span>Policies</span>
+              <span aria-hidden="true">/</span>
+              <b title={p ? p.name : policyId}>{p ? p.name : policyId}</b>
+            </nav>
+          </div>
           <div className="topbar-actions">
             <div className="seg" role="radiogroup" aria-label="View as">
               <button role="radio" aria-checked={mode === "reader"} onClick={() => setMode("reader")}>

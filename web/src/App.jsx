@@ -1,9 +1,10 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Sidebar from "./components/Sidebar.jsx";
 import CodePromptHost from "./components/CodePrompt.jsx";
 import { AppDataProvider, useAppData } from "./lib/appdata.jsx";
 import { isMock } from "./lib/api.js";
+import { rememberOrigin } from "./lib/origin.js";
 import Assistant from "./pages/Assistant.jsx";
 import Approvals from "./pages/Approvals.jsx";
 import Claim from "./pages/Claim.jsx";
@@ -40,7 +41,9 @@ export function StatusBanners() {
 }
 
 function Shell() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  // the policy wording offers a link back to wherever it was opened from
+  useEffect(() => rememberOrigin(pathname, search), [pathname, search]);
   if (pathname === "/welcome") {
     return (
       <Suspense fallback={null}>
