@@ -83,7 +83,7 @@ export default function Settings() {
           </div>
         </div>
       </header>
-      <main className="main" style={{ maxWidth: 1040, width: "100%" }}>
+      <main className="main">
         <Block title="Connection" sub="The agent runs on TrueForge in the background. You never need to open it.">
           <Status ok={tfOk} label="TrueForge" detail={`${host(config && config.trueforge_url, "localhost:8790")}${tfMode === "launcher" ? " · via launcher" : ""}`} />
           <Status ok={launcherOk} label="Launcher API" detail={isMock() ? "sample data (?mock=1)" : `${window.location.host}/api`} />
