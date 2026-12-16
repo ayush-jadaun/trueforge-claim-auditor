@@ -65,12 +65,12 @@ export default function Problem() {
                       </motion.div>
                     )}
                   </AnimatePresence>
-                  <span className="mono pb-amt">{inr(c.amt)}</span>
+                  <span className="money pb-amt">{inr(c.amt)}</span>
                 </li>
               ))}
               <li className="pb-total">
                 <span>Net payable</span>
-                <span className="mono">{inr(MONEY.paid)}</span>
+                <span className="money">{inr(MONEY.paid)}</span>
               </li>
             </ul>
             <figcaption id="pb-cap">{SAMPLE_LABEL}. The codes are the clause references from the sample letter; the plain readings come from BimaAudit's audit of it.</figcaption>

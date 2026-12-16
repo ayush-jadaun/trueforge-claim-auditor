@@ -117,7 +117,7 @@ export default function Walkthrough() {
                   <div>
                     <b>{f.kind}</b>
                     <span>
-                      <span className="mono">{f.name}</span> · {f.sub}
+                      <span className="mono">{f.name}</span>, {f.sub}
                     </span>
                   </div>
                 </div>
@@ -144,7 +144,7 @@ export default function Walkthrough() {
               {FIGS.map(([k, v]) => (
                 <div className="wk-fig" key={k}>
                   <dt>{k}</dt>
-                  <dd className="mono">{v}</dd>
+                  <dd className="money">{v}</dd>
                 </div>
               ))}
             </dl>
@@ -162,9 +162,9 @@ export default function Walkthrough() {
                     {l.name}
                     {l.verdict === "over" ? <span className="wk-flag pill pill-cut">{inr(l.ours - l.paid)} over</span> : null}
                   </span>
-                  <span className="mono">{inr(l.billed)}</span>
-                  <span className="mono">{inr(l.ours)}</span>
-                  <span className="mono wk-paid">{inr(l.paid)}</span>
+                  <span className="money">{inr(l.billed)}</span>
+                  <span className="money">{inr(l.ours)}</span>
+                  <span className="money wk-paid">{inr(l.paid)}</span>
                 </div>
               ))}
             </div>
@@ -178,7 +178,7 @@ export default function Walkthrough() {
               </div>
               <div className="wk-owed">
                 <span>May be owed, after 10% co-pay</span>
-                <b className="mono">{inr(MONEY.owed)}</b>
+                <b className="money">{inr(MONEY.owed)}</b>
               </div>
             </div>
           </div>

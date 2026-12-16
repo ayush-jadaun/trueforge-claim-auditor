@@ -22,7 +22,7 @@ function SplitBar({ title, total, parts, id }) {
     <div className="rp-split">
       <div className="rp-split-head">
         <span>{title}</span>
-        <b className="mono">{inr(total)}</b>
+        <b className="money">{inr(total)}</b>
       </div>
       <div className="rp-bar" role="img" aria-labelledby={`${id}-l`}>
         {parts.map((p, i) => (
@@ -42,7 +42,7 @@ function SplitBar({ title, total, parts, id }) {
           <li key={p.k}>
             <span className={`rp-key t-${p.tone}`} aria-hidden="true" />
             <span>{p.k}</span>
-            <span className="mono">{inr(p.v)}</span>
+            <span className="money">{inr(p.v)}</span>
           </li>
         ))}
       </ul>
@@ -59,7 +59,7 @@ function Cut({ c, open, onToggle }) {
           <b>{c.label}</b>
           <span className={`pill ${cls}`}>{tag}</span>
         </span>
-        <span className="mono rp-cut-amt">{inr(c.amount)}</span>
+        <span className="money rp-cut-amt">{inr(c.amount)}</span>
         <motion.span className="rp-chev" animate={{ rotate: open ? 45 : 0 }} transition={{ duration: 0.25, ease: EASE }} aria-hidden="true">
           <Icon name="plus" size={16} />
         </motion.span>
@@ -104,7 +104,7 @@ function Lines() {
             >
               {filter === id ? <motion.span layoutId="rp-seg" className="rp-seg-mark" transition={{ type: "spring", stiffness: 500, damping: 40 }} /> : null}
               <span>
-                {label} <span className="mono muted">{LINES.filter(fn).length}</span>
+                {label} <span className="money muted">{LINES.filter(fn).length}</span>
               </span>
             </button>
           ))}
@@ -134,16 +134,16 @@ function Lines() {
                   transition={{ duration: 0.3, ease: EASE }}
                 >
                   <span aria-hidden="true">
-                    <span className="mono rp-rn">{l.row}</span>
+                    <span className="money rp-rn">{l.row}</span>
                     {l.name}
                   </span>
-                  <span aria-hidden="true" className="mono">
+                  <span aria-hidden="true" className="money">
                     {inr(l.billed)}
                   </span>
-                  <span aria-hidden="true" className="mono">
+                  <span aria-hidden="true" className="money">
                     {inr(l.ours)}
                   </span>
-                  <span aria-hidden="true" className="mono rp-paid">
+                  <span aria-hidden="true" className="money rp-paid">
                     {inr(l.paid)}
                   </span>
                 </motion.button>
@@ -192,7 +192,7 @@ function Letter() {
       <div className="rp-letter-head">
         <div>
           <b>Grievance, drafted from the audit</b>
-          <span>Example draft · {SAMPLE_LABEL}</span>
+          <span>Example draft, {SAMPLE_LABEL.toLowerCase()}</span>
         </div>
         <span className="rp-checked">
           <Icon name="check" size={14} width={2.6} /> Figures checked
@@ -251,10 +251,10 @@ export default function Report() {
           <header className="rp-card-head">
             <div>
               <span className="rp-meta">
-                {CLAIM.policy} · sum insured {inr(CLAIM.sumInsured)} · {CLAIM.days} days in hospital
+                {CLAIM.policy}, sum insured {inr(CLAIM.sumInsured)}, {CLAIM.days} days in hospital
               </span>
               <h3 className="rp-verdict">
-                The insurer may have underpaid you by <span className="mono">{inr(MONEY.owed)}</span>
+                The insurer may have underpaid you by <span className="money">{inr(MONEY.owed)}</span>
               </h3>
               <p>Three of the insurer's four cuts follow your policy. One may not: medicines were halved, and the policy says they shouldn't be reduced for room rent.</p>
             </div>

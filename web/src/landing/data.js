@@ -2,7 +2,7 @@
 // case `cases/sample-settlement-pdf` (run_case + plain.from_audit) and copied here as-is. Nothing on the page computes
 // an amount. The policy (Synthetic Shield Basic) and the insurer (DemoCare Insurance Co.) are fictional.
 
-export const SAMPLE_LABEL = "Sample claim · synthetic data";
+export const SAMPLE_LABEL = "Sample claim, synthetic data";
 
 export const CLAIM = {
   id: "sample-settlement-pdf",
@@ -58,7 +58,7 @@ export const CUTS = [
     verdict: "correct",
     amount: 12000,
     rows: [1],
-    clause: "Shield Basic §4.1 · Room rent limited to 1% of Sum Insured per day",
+    clause: "Shield Basic §4.1: Room rent limited to 1% of Sum Insured per day",
     why: "Your room cost ₹6,000 a day and your policy pays up to ₹3,000 a day, so the difference isn't covered.",
   },
   {
@@ -67,7 +67,7 @@ export const CUTS = [
     verdict: "correct",
     amount: 17000,
     rows: [2, 3, 4],
-    clause: "Shield Basic §4.3 · associated medical expenses are paid in the same proportion",
+    clause: "Shield Basic §4.3: associated medical expenses are paid in the same proportion",
     why: "Because the room cost more than your limit, your policy pays these charges in the same proportion (₹3,000 of every ₹6,000).",
   },
   {
@@ -76,7 +76,7 @@ export const CUTS = [
     verdict: "too_much",
     amount: 7500,
     rows: [5],
-    clause: "Shield Basic §4.3 · “not applied to pharmacy, consumables, implants, diagnostics”, and IRDAI's June 2020 circular",
+    clause: "Shield Basic §4.3: “not applied to pharmacy, consumables, implants, diagnostics”, and IRDAI's June 2020 circular",
     why: "They paid ₹7,500 of ₹15,000 for row 5 (Pharmacy); your policy allows ₹15,000. Medicines, consumables, implants, medical devices and diagnostics are never cut in proportion to room rent.",
   },
   {
@@ -85,7 +85,7 @@ export const CUTS = [
     verdict: "under",
     amount: 4150,
     rows: [],
-    clause: "Shield Basic §6.1 · Co-payment of 10% on every admissible claim",
+    clause: "Shield Basic §6.1: Co-payment of 10% on every admissible claim",
     why: "They took ₹4,150, less than the ₹4,900 your policy allows. That works in your favour, and it's why the amount you may be owed is ₹6,750 rather than ₹7,500.",
   },
 ];
@@ -109,11 +109,11 @@ export const SPLIT = {
 
 // What the insurer's deduction sheet says vs. what it means. Codes are the reason codes the engine reads.
 export const CODES = [
-  { code: "Row 1 · Clause 4.1 room rent above 1% of SI", amt: 12000, plain: "Your room cost ₹6,000 a day; the policy covers ₹3,000. You pay the difference.", fair: "Matches your policy" },
-  { code: "Row 2 · Clause 4.3 proportionate deduction", amt: 2000, plain: "Nursing paid at half, because the room was over the limit.", fair: "Matches your policy" },
-  { code: "Row 3 · Clause 4.3 proportionate deduction", amt: 10000, plain: "Surgeon's fee paid at half, for the same reason.", fair: "Matches your policy" },
-  { code: "Row 4 · Clause 4.3 proportionate deduction", amt: 5000, plain: "Operation theatre paid at half, for the same reason.", fair: "Matches your policy" },
-  { code: "Row 5 · Clause 4.3 proportionate deduction", amt: 7500, plain: "Medicines paid at half too. The clause itself says the ratio isn't applied to pharmacy.", fair: "Possible discrepancy", bad: true },
+  { code: "Row 1, clause 4.1 room rent above 1% of SI", amt: 12000, plain: "Your room cost ₹6,000 a day; the policy covers ₹3,000. You pay the difference.", fair: "Matches your policy" },
+  { code: "Row 2, clause 4.3 proportionate deduction", amt: 2000, plain: "Nursing paid at half, because the room was over the limit.", fair: "Matches your policy" },
+  { code: "Row 3, clause 4.3 proportionate deduction", amt: 10000, plain: "Surgeon's fee paid at half, for the same reason.", fair: "Matches your policy" },
+  { code: "Row 4, clause 4.3 proportionate deduction", amt: 5000, plain: "Operation theatre paid at half, for the same reason.", fair: "Matches your policy" },
+  { code: "Row 5, clause 4.3 proportionate deduction", amt: 7500, plain: "Medicines paid at half too. The clause itself says the ratio isn't applied to pharmacy.", fair: "Possible discrepancy", bad: true },
   { code: "Clause 6.1 co-payment", amt: 4150, plain: "Your 10% share. They took less than the policy allows.", fair: "Less than allowed" },
 ];
 

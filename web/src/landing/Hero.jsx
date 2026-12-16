@@ -24,7 +24,7 @@ const DOCS = [
   ["Policy wording", ["PDF", "Built-in"]],
 ];
 
-const TRUST = ["Rules engine works out every ₹", "Cites the clause and IRDAI rule", "Nothing sent without your OK"];
+const TRUST = "Every rupee is worked out by a fixed rules engine and tied to its clause. Nothing is sent without your OK.";
 
 // Choreography in seconds: headline → lead/CTA → letter → card opens → scan → flag → connector → clause → result.
 const T = { h1: 0.1, lead: 0.45, cta: 0.55, strip: 0.68, letter: 0.55, card: 0.85, scan: 1.35, scanDur: 0.8, flag: 2.0, clause: 2.1, line: 2.2, hl: 2.5, owed: 2.6 };
@@ -172,14 +172,9 @@ export default function Hero() {
               </ul>
             </motion.div>
 
-            <motion.ul className="hs-trust" initial={init ?? { opacity: 0 }} animate={{ opacity: 1 }} transition={at(T.strip + 0.12)}>
-              {TRUST.map((t) => (
-                <li key={t}>
-                  <Icon name="check" size={14} width={2.6} />
-                  {t}
-                </li>
-              ))}
-            </motion.ul>
+            <motion.p className="hs-trust" initial={init ?? { opacity: 0 }} animate={{ opacity: 1 }} transition={at(T.strip + 0.12)}>
+              {TRUST}
+            </motion.p>
           </div>
 
           <figure className="hs-scene" ref={scene} aria-labelledby="hs-cap">
@@ -221,10 +216,10 @@ export default function Hero() {
                     <span role="cell" className="hs-name">
                       {r.name}
                     </span>
-                    <span role="cell" className="mono">
+                    <span role="cell" className="money">
                       {r.billed == null ? "" : inr(r.billed)}
                     </span>
-                    <span role="cell" className="mono hs-paid">
+                    <span role="cell" className="money hs-paid">
                       {inr(r.paid)}
                       {r.note ? <small> {r.note}</small> : null}
                     </span>
@@ -262,7 +257,7 @@ export default function Hero() {
             <div className="hs-bottom">
               <motion.div className="hs-owed" initial={init ?? { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={at(T.owed, { duration: 0.5 })}>
                 <span>You may be owed</span>
-                <b className="mono">{inr(MONEY.owed)}</b>
+                <b className="money">{inr(MONEY.owed)}</b>
                 <small>
                   Paid {inr(MONEY.paid)}. Policy allows {inr(MONEY.allows)} after 10% co-pay.
                 </small>

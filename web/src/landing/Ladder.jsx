@@ -42,7 +42,7 @@ export default function Ladder() {
             {LADDER.map((s) => (
               <li className="ld-step" key={s.title}>
                 <span className="ld-dot" aria-hidden="true" />
-                <span className="ld-when mono">{s.when}</span>
+                <span className="ld-when">{s.when}</span>
                 <h3>{s.title}</h3>
                 <p>{s.text}</p>
                 <span className="ld-rule">{s.rule}</span>
