@@ -14,9 +14,9 @@ variable "name_prefix" {
 }
 
 variable "vm_size" {
-  description = "2 vCPU / 8 GB: TrueForge + Python services + web + Redis + Caddy with headroom"
+  description = "2 vCPU / 8 GB: TrueForge + Python services + web + Redis + Caddy with headroom (B2ms had no capacity in Central India)"
   type        = string
-  default     = "Standard_B2ms"
+  default     = "Standard_D2as_v5"
 }
 
 variable "admin_username" {
