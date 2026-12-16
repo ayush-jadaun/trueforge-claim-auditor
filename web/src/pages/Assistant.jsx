@@ -13,6 +13,7 @@ import { BotAvatar, Check, Icon } from "../components/Icons.jsx";
 import { ErrorNote, FileBadge, MoneyText, Pill, RichText, Skeleton, Spinner } from "../components/ui.jsx";
 import LetterCard, { letterText } from "../components/LetterCard.jsx";
 import QuestionCard from "../components/QuestionCard.jsx";
+import UploadClaim from "../components/UploadClaim.jsx";
 import { StatusBanners } from "../App.jsx";
 import { ClaimBrief, HowItWorks, PolicyBrief, PolicyRail, StartPage, estimateInstruction, policyTitle } from "./NewChat.jsx";
 
@@ -78,7 +79,7 @@ export default function Assistant() {
   const [sp] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { tfOk, launcherOk, config, approvals, claims, cases, reloadApprovals, reloadSessions } = useAppData();
+  const { tfOk, launcherOk, config, approvals, claims, cases, reloadApprovals, reloadSessions, reloadClaims } = useAppData();
   const rows = useClaimRows();
   const rowsLoaded = Array.isArray(claims) || cases.length > 0;
 
@@ -217,6 +218,17 @@ export default function Assistant() {
 
   /** The Audit / Estimate button on a claim: one click from the list or the brief, no message needed. */
   const auditClaim = (r) => begin(() => api.startRun(r.case_id, isEstimate(r) ? estimateInstruction(r.case_id) : `Audit claim ${r.case_id}`), r.case_id);
+
+  /** A claim uploaded from the start page: audit it with the same instruction as any other claim, or open its brief. */
+  const [uploading, setUploading] = useState(false);
+  function uploaded(saved, audit) {
+    setUploading(false);
+    reloadClaims();
+    const id = saved.case_id;
+    const estimate = saved.files.includes("estimate.json") && !saved.files.includes("claim.json");
+    if (audit) begin(() => api.startRun(id, estimate ? estimateInstruction(id) : `Audit claim ${id}`), id);
+    else setPicked(id);
+  }
 
   async function send(text, label) {
     const msg = String(text || "").replace(/\s+/g, " ").trim();
@@ -376,6 +388,7 @@ export default function Assistant() {
                 onAudit={auditClaim}
                 onPickClaim={setPicked}
                 onPickPolicy={setPickedPolicy}
+                onUpload={() => setUploading(true)}
               />
             ) : !chatMode && pickedPolicy ? (
               <PolicyBrief policy={policyMeta} policyId={pickedPolicy} canSend={canSend} onBack={() => (setPickedPolicy(""), setTab("policies"))} onAsk={(q) => send(q)} />
@@ -494,6 +507,7 @@ export default function Assistant() {
           </div>
         </div>
       </section>
+      {uploading ? <UploadClaim existing={rows.map((r) => r.case_id)} onClose={() => setUploading(false)} onDone={uploaded} /> : null}
       {policyId ? <PolicyRail policy={policyMeta} policyId={policyId} /> : onStart ? <HowItWorks /> : <Tracker caseId={caseId} res={res} loading={result.loading && !!caseId} row={row} pending={pending} />}
     </>
   );
