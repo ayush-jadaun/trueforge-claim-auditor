@@ -97,7 +97,7 @@ function Decisions({ approvals }) {
           approvals.slice(0, 4).map((a, i, shown) => (
             <div key={a.id} className="row" style={{ gap: 12, padding: "12px var(--inset)", borderBottom: i === shown.length - 1 ? 0 : "1px solid var(--line)" }}>
               <span className="ico-tile sm warn">
-                <Icon name={a.kind === "question" ? "q" : a.tool_name === "send_document_request" ? "mail" : "doc"} size={17} width={1.9} />
+                <Icon name={a.kind === "question" ? "q" : a.tool_name === "send_document_request" || a.tool_name === "send_email" ? "mail" : "doc"} size={17} width={1.9} />
               </span>
               <div className="grow stack" style={{ gap: 1 }}>
                 <span className="ellipsis" style={{ fontWeight: 600 }} title={`${a.kind_label}${a.case_id ? ` · ${a.case_id}` : ""}`}>

@@ -538,6 +538,8 @@ a.kv:hover > :first-child { color: var(--teal-ink); }
 .letter.denied .letter-head { background: var(--surface-2); } .letter.denied .letter-head .st { color: var(--muted); }
 .letter-body { padding: 16px 18px; font-size: 14px; line-height: 1.65; color: var(--ink-letter); display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .letter-body p { white-space: pre-wrap; }
+.letter-body .letter-subject { font-weight: 600; color: var(--ink); display: flex; gap: 10px; align-items: baseline; padding-bottom: 10px; border-bottom: 1px solid var(--line); white-space: normal; }
+.letter-subject span { flex: none; font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .letter-checks { padding: 10px 16px; border-top: 1px solid var(--line); display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 12.5px; line-height: 18px; color: var(--ink-2); background: var(--surface-2); }
 .letter-checks span { display: flex; gap: 6px; align-items: center; min-width: 0; }
 .letter-checks span > svg { flex: none; }

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, MAX_MESSAGE } from "../lib/api.js";
 import { useAppData, approvalId } from "../lib/appdata.jsx";
-import { LETTER_TOOLS, ONE_BY_ONE_NOTE, TRUST_MINUTES, VERIFY_KIND, kindLabel, recipient, redraftLine } from "../lib/labels.js";
+import { LETTER_TOOLS, ONE_BY_ONE_NOTE, TRUST_MINUTES, VERIFY_KIND, kindLabel, recipient, redraftLine, verifyExtra } from "../lib/labels.js";
 import { clockTime, count, inr } from "../lib/format.js";
 import { tf } from "../tf/index.js";
 import { Check, Icon } from "./Icons.jsx";
@@ -11,9 +11,9 @@ import { AutoTextarea, MoneyText } from "./ui.jsx";
 const cache = new Map();
 
 /** POST /api/verify for a letter (cached per text). null while loading or when the endpoint isn't there. */
-export function useVerify(caseId, text, tool) {
+export function useVerify(caseId, text, tool, extra = null) {
   const kind = VERIFY_KIND[tool];
-  const key = `${caseId}|${kind}|${text}`;
+  const key = `${caseId}|${kind}|${extra ? JSON.stringify(extra) : ""}|${text}`;
   const [res, setRes] = useState(() => cache.get(key) || null);
   useEffect(() => {
     if (!caseId || !text || !kind) return undefined;
@@ -23,7 +23,7 @@ export function useVerify(caseId, text, tool) {
     }
     let live = true;
     api
-      .verify(caseId, text, kind)
+      .verify(caseId, text, kind, extra)
       .then((r) => {
         cache.set(key, r);
         if (live) setRes(r);
@@ -137,7 +137,8 @@ function Paragraphs({ text, bad, max }) {
 export default function LetterCard({ approval, policy, state = "pending", reference, reason, asked, compact = true }) {
   const text = letterText(approval);
   const isLetter = LETTER_TOOLS.has(approval.tool_name);
-  const v = useVerify(approval.case_id || approval.arguments?.case_id, isLetter ? text : "", approval.tool_name);
+  const v = useVerify(approval.case_id || approval.arguments?.case_id, isLetter ? text : "", approval.tool_name, verifyExtra(approval));
+  const subject = approval.tool_name === "send_email" ? String(approval.arguments?.subject || "").trim() : "";
   const d = useDecision(approval);
   const [mode, setMode] = useState(null); // null | deny | edit
   const [denyText, setDenyText] = useState("");
@@ -167,6 +168,12 @@ export default function LetterCard({ approval, policy, state = "pending", refere
       <div className="letter-body">
         {isLetter ? (
           <>
+            {subject ? (
+              <p className="letter-subject">
+                <span>Subject</span>
+                {subject}
+              </p>
+            ) : null}
             <Paragraphs text={text} bad={bad} max={compact ? 3 : 0} />
             {compact && paras > 3 ? (
               <Link to={`/approvals/${encodeURIComponent(approvalId(approval))}`} className="link" style={{ alignSelf: "flex-start" }}>

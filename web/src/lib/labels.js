@@ -25,6 +25,9 @@ export const STEP = {
   file_ombudsman_complaint: "Prepared the Ombudsman complaint for your OK",
   estimate_out_of_pocket: "Estimated what you will pay",
   batch_summary: "Summed up the batch",
+  email_brief: "Gathered the audit's facts for the email",
+  check_email: "Checked the email's figures against the audit",
+  send_email: "Prepared the email for your OK",
 };
 
 export const stepLabel = (tool) => STEP[tool] || `Used ${String(tool || "a tool").replace(/_/g, " ")}`;
@@ -38,10 +41,14 @@ export const KIND = {
   set_row_category: "Bill item category",
   mark_accident: "Accident answer",
   save_policy_pack: "Save policy rules",
+  send_email: "Email",
 };
-export const kindLabel = (a) => (a && (a.kind_label || KIND[a.tool_name])) || "Action to approve";
+export const kindLabel = (a) => {
+  if (a && a.tool_name === "send_email" && !a.kind_label) return `Email to ${emailParty(a.arguments && a.arguments.party)}`;
+  return (a && (a.kind_label || KIND[a.tool_name])) || "Action to approve";
+};
 
-export const LETTER_TOOLS = new Set(["submit_grievance", "send_document_request", "file_bima_bharosa_complaint", "file_ombudsman_complaint"]);
+export const LETTER_TOOLS = new Set(["submit_grievance", "send_document_request", "file_bima_bharosa_complaint", "file_ombudsman_complaint", "send_email"]);
 
 /** Which textcheck kind to verify a letter with. */
 export const VERIFY_KIND = {
@@ -49,7 +56,18 @@ export const VERIFY_KIND = {
   send_document_request: "document_request",
   file_bima_bharosa_complaint: "complaint",
   file_ombudsman_complaint: "complaint",
+  send_email: "email",
 };
+
+/** What the figure check needs besides the text. An email is checked for its party and with its subject. */
+export function verifyExtra(a) {
+  if (!a || a.tool_name !== "send_email") return null;
+  const args = a.arguments || {};
+  return { party: emailParty(args.party), subject: String(args.subject || "") };
+}
+
+/** 'hospital' or 'insurer' from the email tool's party argument. */
+export const emailParty = (p) => (/hospital|billing/i.test(String(p || "")) ? "hospital" : "insurer");
 
 export function recipient(a, policy) {
   const insurer = (policy && policy.insurer) || "the insurer";
@@ -62,6 +80,8 @@ export function recipient(a, policy) {
       return { to: "IRDAI Bima Bharosa", role: "Complaint portal" };
     case "file_ombudsman_complaint":
       return { to: "Insurance Ombudsman", role: "Office of the Ombudsman" };
+    case "send_email":
+      return emailParty(a.arguments && a.arguments.party) === "hospital" ? { to: "the hospital", role: "Billing desk" } : { to: insurer, role: "Claims team" };
     default:
       return { to: "Your claim folder", role: "Saved locally" };
   }
@@ -72,6 +92,7 @@ export const APPROVING_DOES = {
   send_document_request: "Sends the email once to the hospital, asking for the missing documents. Sending twice is impossible, even if the agent retries.",
   file_bima_bharosa_complaint: "Files the complaint once on IRDAI Bima Bharosa. Sending twice is impossible, even if the agent retries.",
   file_ombudsman_complaint: "Files the complaint once with the Insurance Ombudsman. Sending twice is impossible, even if the agent retries.",
+  send_email: "Saves this email once to the demo's mock outbox, addressed as shown. It is not a grievance and starts no deadline. Sending twice is impossible, even if the agent retries.",
 };
 
 /** plain.cuts[].verdict -> pill */

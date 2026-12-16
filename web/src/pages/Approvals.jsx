@@ -4,7 +4,7 @@ import { api } from "../lib/api.js";
 import { useAppData, useClaimRows } from "../lib/appdata.jsx";
 import { useDocumentTitle, useLoad } from "../lib/hooks.js";
 import { ago, count, inr } from "../lib/format.js";
-import { APPROVING_DOES, LETTER_TOOLS, VERDICT, kindLabel, recipient, redraftLine } from "../lib/labels.js";
+import { APPROVING_DOES, LETTER_TOOLS, VERDICT, kindLabel, recipient, redraftLine, verifyExtra } from "../lib/labels.js";
 import { Check, Icon } from "../components/Icons.jsx";
 import { AutoTextarea, Empty, ErrorNote, MoneyText, Pill, Skeleton, SkeletonCard } from "../components/ui.jsx";
 import { ArgsSummary, MAX_REASON, TrustControl, badFigures, editReason, figuresBadge, letterText, trustText, useDecision, useVerify } from "../components/LetterCard.jsx";
@@ -12,6 +12,8 @@ import QuestionCard from "../components/QuestionCard.jsx";
 import { StatusBanners } from "../App.jsx";
 
 function subject(text, a, caseId) {
+  const own = a && a.tool_name === "send_email" ? String((a.arguments && a.arguments.subject) || "").trim() : "";
+  if (own) return { line: own, rest: text };
   const first = String(text || "").split("\n").map((l) => l.trim()).find(Boolean) || "";
   if (/^(grievance|subject|re)\b[:\s]/i.test(first)) return { line: first.replace(/^subject:\s*/i, ""), rest: String(text).slice(String(text).indexOf(first) + first.length).trim() };
   return { line: `${kindLabel(a)}, claim ${caseId || ""}`.trim(), rest: text };
@@ -187,7 +189,7 @@ function ApprovalDetail({ a, row, readOnly, onDone }) {
   const isLetter = LETTER_TOOLS.has(a.tool_name);
   const res = useLoad(() => (a.case_id ? api.result(a.case_id) : null), [a.case_id]);
   const plain = res.data && res.data.plain;
-  const v = useVerify(a.case_id, isLetter ? text : "", a.tool_name);
+  const v = useVerify(a.case_id, isLetter ? text : "", a.tool_name, verifyExtra(a));
   const bad = badFigures(v);
   const d = useDecision(a, { onDone });
   const [raw, setRaw] = useState(false);
@@ -199,7 +201,7 @@ function ApprovalDetail({ a, row, readOnly, onDone }) {
   const sub = subject(text, a, (row && row.claim_id) || a.case_id);
   const files = (plain && plain.facts && plain.facts.files) || [];
   const disabled = !!d.busy || readOnly;
-  const noun = a.tool_name === "submit_grievance" ? "grievance" : a.tool_name === "send_document_request" ? "email" : isLetter ? "complaint" : "change";
+  const noun = a.tool_name === "submit_grievance" ? "grievance" : a.tool_name === "send_document_request" || a.tool_name === "send_email" ? "email" : isLetter ? "complaint" : "change";
 
   useEffect(() => setEdited(text), [text]);
 
@@ -224,7 +226,7 @@ function ApprovalDetail({ a, row, readOnly, onDone }) {
               <span style={{ fontWeight: 600 }}>{sub.line}</span>
             </>
           ) : null}
-          {files.length ? (
+          {files.length && a.tool_name !== "send_email" ? (
             <>
               <span className="k">Attached</span>
               <span className="row" style={{ gap: 6, flexWrap: "wrap" }}>
@@ -381,7 +383,7 @@ function CheckItem({ ok, title, sub }) {
 function Aside({ a, row }) {
   const text = a ? letterText(a) : "";
   const isLetter = a && LETTER_TOOLS.has(a.tool_name);
-  const v = useVerify(a && a.case_id, isLetter ? text : "", a && a.tool_name);
+  const v = useVerify(a && a.case_id, isLetter ? text : "", a && a.tool_name, verifyExtra(a));
   if (!a) return <aside className="ap-aside" />;
   if (a.kind === "question") {
     return (
