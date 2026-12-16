@@ -542,6 +542,10 @@ export async function mockApi(method, path, body) {
     if ((m = p.match(/^\/api\/schedules\/([\w-]+)\/runs$/))) return mockTf.listScheduleRuns(m[1]);
   }
   if (method === "POST") {
+    if (p === "/api/cases") {
+      if (CASES.some((c) => c.case_id.toLowerCase() === String(body.case_id).toLowerCase())) return fail(409, `A claim named '${body.case_id}' already exists. Choose another name.`);
+      return { case_id: body.case_id, files: body.files.map((f) => f.name).sort() };
+    }
     if (p === "/api/runs") return run();
     if ((m = p.match(/^\/api\/runs\/(\w+)\/retry$/))) return run();
     if (p === "/api/verify") return verify(body);

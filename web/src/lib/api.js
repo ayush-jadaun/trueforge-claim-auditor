@@ -93,6 +93,8 @@ export const api = {
   config: () => request("GET", "/api/config"),
   cache: () => request("GET", "/api/cache"),
   cases: () => request("GET", "/api/cases"),
+  // a new claim from the app: files = [{ name, data (base64) }], saved as cases/<case_id>/ (never over an existing claim)
+  uploadCase: (case_id, files) => request("POST", "/api/cases", { case_id, files }),
   runs: () => request("GET", "/api/runs"),
   run: (id) => request("GET", `/api/runs/${enc(id)}`),
   startRun: (case_id, instruction, { fresh = false } = {}) => request("POST", "/api/runs", fresh ? { case_id, instruction, fresh: true } : { case_id, instruction }),
