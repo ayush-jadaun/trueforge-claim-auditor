@@ -19,6 +19,15 @@ function subject(text, a, caseId) {
   return { line: `${kindLabel(a)}, claim ${caseId || ""}`.trim(), rest: text };
 }
 
+/** The page's heading for what is selected. Shown across the top, so the three columns below start on one line. */
+function introFor(a) {
+  if (!a) return null;
+  if (a.kind === "question") return { title: "The agent has a question for you", lead: "It paused until you answer. Pick an option or type a short answer." };
+  if (!LETTER_TOOLS.has(a.tool_name)) return { title: "The agent wants to make this change", lead: "Check what it wants to change. Approve, or say no." };
+  const noun = a.tool_name === "submit_grievance" ? "grievance" : a.tool_name === "send_document_request" || a.tool_name === "send_email" ? "email" : "complaint";
+  return { title: `The agent wants to send this ${noun}`, lead: "Read it like you'd read any letter. Green figures were checked against the audit. Approve, edit, or say no." };
+}
+
 export default function Approvals() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -45,6 +54,7 @@ export default function Approvals() {
   }, [approvals, id]);
   const missingId = id && !sel && !approvalsLoading;
   useDocumentTitle(sel ? `${kindLabel(sel)} · ${sel.case_id || ""}` : "Approvals");
+  const intro = introFor(sel);
 
   return (
     <div className="page">
@@ -73,15 +83,41 @@ export default function Approvals() {
       </header>
 
       <div className="ap-wrap">
+        {intro || justDone || awaiting ? (
+          <div className="ap-top">
+            {intro ? (
+              <div className="ap-intro">
+                <h1 className="h-page">{intro.title}</h1>
+                <p className="h-lead">{intro.lead}</p>
+              </div>
+            ) : null}
+            {justDone ? (
+              <div className="banner notice ok fade-in" role="status">
+                <Check size={15} />
+                <span className="grow">{justDone.text}</span>
+                <button className="link-btn" onClick={() => setJustDone(null)}>
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
+            {awaiting ? (
+              <div className="banner notice fade-in" role="status">
+                <span className="spin" />
+                <span className="grow">Waiting for the agent's new draft… It shows up here when it's ready.</span>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         <nav aria-label="Waiting for you" className="ap-list">
-          <span className="lbl" style={{ padding: "0 4px" }}>
-            Waiting for you · {approvals.length}
-          </span>
+          <div className="ap-list-head">
+            <span>Waiting for you</span>
+            <span className="n">{approvals.length}</span>
+          </div>
           {approvalsLoading && !approvals.length ? (
-            <>
-              <Skeleton h={78} r={12} />
-              <Skeleton h={78} r={12} />
-            </>
+            <div className="ap-list-pad">
+              <Skeleton h={60} r={10} />
+              <Skeleton h={60} r={10} />
+            </div>
           ) : approvals.length ? (
             approvals.map((a) => {
               const r = byCase[a.case_id];
@@ -108,27 +144,12 @@ export default function Approvals() {
               );
             })
           ) : (
-            <Empty title="Nothing is waiting for you">When the agent wants to send something, it pauses and the letter shows up here.</Empty>
+            <p className="ap-list-empty">Nothing is waiting. When the agent wants to send something, it pauses and shows up here.</p>
           )}
           <ErrorNote error={approvalsError && !approvals.length ? approvalsError : null} prefix="Couldn't load approvals" />
         </nav>
 
         <main className="ap-main">
-          {justDone ? (
-            <div className="banner notice ok fade-in" role="status">
-              <Check size={15} />
-              <span className="grow">{justDone.text}</span>
-              <button className="link-btn" onClick={() => setJustDone(null)}>
-                Dismiss
-              </button>
-            </div>
-          ) : null}
-          {awaiting ? (
-            <div className="banner notice fade-in" role="status">
-              <span className="spin" />
-              <span className="grow">Waiting for the agent's new draft… It shows up here when it's ready.</span>
-            </div>
-          ) : null}
           {sel && sel.kind === "question" ? (
             <QuestionDetail
               key={sel.id}
@@ -201,19 +222,13 @@ function ApprovalDetail({ a, row, readOnly, onDone }) {
   const sub = subject(text, a, (row && row.claim_id) || a.case_id);
   const files = (plain && plain.facts && plain.facts.files) || [];
   const disabled = !!d.busy || readOnly;
-  const noun = a.tool_name === "submit_grievance" ? "grievance" : a.tool_name === "send_document_request" || a.tool_name === "send_email" ? "email" : isLetter ? "complaint" : "change";
+  // a letter whose text did not load (an older session read from TrueForge directly) is never approved unread
+  const unread = isLetter && !text.trim();
 
   useEffect(() => setEdited(text), [text]);
 
   return (
     <>
-      <div className="ap-intro">
-        <h1 className="h-page">{noun === "change" ? "The agent wants to make this change" : `The agent wants to send this ${noun}`}</h1>
-        <p className="h-lead">
-          {isLetter ? "Read it like you'd read any letter. Green figures were checked against the audit. Approve, edit, or say no." : "Check what it wants to change. Approve, or say no."}
-        </p>
-      </div>
-
       <div className="doc-card">
         <div className="doc-meta">
           <span className="k">To</span>
@@ -253,7 +268,17 @@ function ApprovalDetail({ a, row, readOnly, onDone }) {
           </div>
         ) : (
           <div className="doc-text">
-            {isLetter ? (
+            {unread ? (
+              <div className="banner notice" role="status">
+                <Icon name="warn" size={15} />
+                <span className="grow">
+                  The draft's text didn't load here, so there is nothing to read or approve on this page.{" "}
+                  <a href={d.sessionUrl} target="_blank" rel="noreferrer">
+                    Read it in TrueForge
+                  </a>
+                </span>
+              </div>
+            ) : isLetter ? (
               String(sub.rest)
                 .split(/\n{2,}/)
                 .map((p) => p.trim())
@@ -269,7 +294,7 @@ function ApprovalDetail({ a, row, readOnly, onDone }) {
           </div>
         )}
         <div className="card-foot" style={{ padding: "12px 24px", color: "var(--muted)" }}>
-          <span>{isLetter ? `${count(text.length)} characters` : kindLabel(a)}</span>
+          <span>{isLetter ? (unread ? "No text loaded" : `${count(text.length)} characters`) : kindLabel(a)}</span>
           <button className="link-btn" onClick={() => setRaw(!raw)} aria-expanded={raw}>
             <Icon name="code" size={14} />
             {raw ? "Hide technical details" : "Technical details"}
@@ -288,7 +313,6 @@ function ApprovalDetail({ a, row, readOnly, onDone }) {
             ))}
           </div>
         ) : null}
-      </div>
 
       <div className="actionbar">
         <label className="field">
@@ -306,7 +330,7 @@ function ApprovalDetail({ a, row, readOnly, onDone }) {
               {editing ? "Cancel edit" : "Edit letter"}
             </button>
           ) : null}
-          <button className="btn btn-primary btn-md" disabled={disabled || editing} onClick={() => d.approve({ trust: trust && a.trustable })}>
+          <button className="btn btn-primary btn-md" disabled={disabled || editing || unread} onClick={() => d.approve({ trust: trust && a.trustable })}>
             <Icon name="check" size={15} width={2.4} />
             {d.busy === "approve" ? "Sending…" : isLetter ? "Approve & send" : "Approve"}
           </button>
@@ -323,6 +347,7 @@ function ApprovalDetail({ a, row, readOnly, onDone }) {
           </span>
         ) : null}
       </div>
+      </div>
     </>
   );
 }
@@ -331,10 +356,6 @@ function QuestionDetail({ q, readOnly, onDone }) {
   const lead = q.intro && q.intro !== q.question ? q.intro : "";
   return (
     <>
-      <div className="ap-intro">
-        <h1 className="h-page">The agent has a question for you</h1>
-        <p className="h-lead">It paused until you answer. Pick an option or type a short answer.</p>
-      </div>
       <div className="doc-card">
         <div className="card-pad" style={{ padding: 24, gap: 14 }}>
           {lead ? <p className="prose muted">{lead}</p> : null}
@@ -409,7 +430,12 @@ function Aside({ a, row }) {
   const verdict = row && row.verdict ? (VERDICT[row.verdict] || {}).label : null;
   return (
     <aside className="ap-aside">
-      {isLetter ? (
+      {isLetter && !text.trim() ? (
+        <section className="card card-pad card-16">
+          <h2>Checked before you see it</h2>
+          <p className="muted" style={{ fontSize: 14, lineHeight: 1.55 }}>There is no text to check yet. Approving stays off until the draft can be read.</p>
+        </section>
+      ) : isLetter ? (
         <section className="card card-pad card-16">
           <h2>Checked before you see it</h2>
           <ul className="checks">
