@@ -812,3 +812,19 @@ tr.bad td, tr.bad th { background: var(--cut-bg-2) !important; }
   .chat-col { padding: 20px 16px 24px; }
   .hero h1 { font-size: 26px; }
 }
+
+/* Phones (about 390px): the page never scrolls sideways. Wide tables already scroll inside their own box; these rules
+   fold the rows and button groups that would otherwise push past the screen edge. Nothing here applies above 640px. */
+@media (max-width: 640px) {
+  /* a hidden screen-reader label inside a sideways-scrolling table must not widen the whole document */
+  .sr { left: 0; }
+  .chat-head { flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
+  .chat-head > .row:last-child { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .cut-row { flex-wrap: wrap; row-gap: 6px; }
+  .cut-row .lab { flex: 1 1 calc(100% - 24px); }
+  .cut-row .pill { margin-left: 20px; }
+  .cut-row .amt { margin-left: auto; }
+  .actionbar { padding: 12px 16px; }
+  .actionbar-btns { margin-left: 0; width: 100%; }
+  .actionbar-btns > * { flex: 1 1 auto; justify-content: center; }
+}

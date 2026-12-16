@@ -62,6 +62,8 @@ When a tool returns a regulator rule, the chat shows a **Government rules behind
 | `/overview` | Dashboard; the **Agent, live** footer shows the latest run’s model, time and rupee cost |
 | `/settings` | Connection status, `MODEL_1` to `MODEL_3` (read-only; `EASY_MODEL` is not shown), cache status and reuse estimates, theme |
 
+**On a phone (about 390px wide).** The sidebar folds to icons, the page never scrolls sideways, wide tables and the board scroll inside their own box, the chat header buttons scroll in one row, the cut list puts each verdict and amount under its label, and approval buttons wrap so **Approve & send** stays on screen. These rules sit in one `max-width: 640px` block at the end of `src/styles/app.css`; wider windows are unchanged.
+
 ## Rules the code follows
 
 - The rules engine computes amounts. For direct `Audit claim <id>` replies with matching tool evidence, the chat can fall back to the tool card and report if the model changes a block or adds currency figures. This is not a general verifier for free-form replies.
