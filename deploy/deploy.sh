@@ -2,6 +2,8 @@
 # Deploy BimaAudit to one Azure VM (Terraform) running the Docker Compose stack behind Caddy (HTTPS + password).
 #   ./deploy/deploy.sh infra   create/update the VM (needs `az login`)
 #   ./deploy/deploy.sh push    ship the committed code + your .env, start the stack, configure Caddy
+#                              DOMAIN=bimaaudit.example.com ./deploy/deploy.sh push  also serves your own domain
+#                              (DNS A record -> the VM's IP, "DNS only" on Cloudflare); remembered in .secrets/domain
 #   ./deploy/deploy.sh info    print the URL and the login
 #   ./deploy/deploy.sh down    destroy every Azure resource this created
 # Secrets (SSH key, site password) live in deploy/.secrets/ (git-ignored). API keys travel only over SSH.
@@ -41,6 +43,18 @@ case "${1:-}" in
   push)
     ensure_secrets
     fqdn=$(tfout fqdn)
+    [ -n "${DOMAIN:-}" ] && echo "$DOMAIN" >"$SECRETS/domain"
+    domain=$(cat "$SECRETS/domain" 2>/dev/null || true)
+    primary=${domain:-$fqdn}
+    hosts=$fqdn
+    origins=https://$fqdn
+    if [ -n "$domain" ]; then
+      hosts="$domain, $fqdn"
+      origins="https://$domain,https://$fqdn"
+      ip=$(tfout public_ip)
+      resolved=$(nslookup -type=A "$domain" 8.8.8.8 2>/dev/null | awk '/^Address/ && !/#53/ {print $2}' | grep -v '^8\.8\.8\.8$' | head -1)
+      [ "$resolved" = "$ip" ] || echo "warning: $domain resolves to '${resolved:-nothing}', not $ip yet; its certificate will be issued once DNS points here"
+    fi
     [ -f .env ] || { echo "missing .env (model keys)"; exit 1; }
     [ -z "$(git status --porcelain -- . ':!deploy/.secrets')" ] || echo "note: uncommitted changes are NOT shipped (git archive HEAD)"
     echo "waiting for cloud-init on $fqdn ..."
@@ -49,12 +63,14 @@ case "${1:-}" in
     # Code: exactly the committed tree. .env: yours plus the deployment's public addresses.
     git archive --format=tar.gz -o "$SECRETS/app.tar.gz" HEAD
     { cat .env; echo
-      echo "LAUNCHER_ALLOWED_ORIGINS=https://$fqdn"
-      echo "TRUEFORGE_PUBLIC_URL=https://$fqdn:8443"
+      echo "LAUNCHER_ALLOWED_ORIGINS=$origins"
+      echo "TRUEFORGE_PUBLIC_URL=https://$primary:8443"
     } >"$SECRETS/app.env"
     echo "waiting for cloud-init done; hashing the site password on the VM (Caddy is installed there)"
     hash=$(ssh_vm "caddy hash-password --plaintext '$(cat "$SECRETS/password")'")
-    sed -e "s|__FQDN__|$fqdn|g" -e "s|__USER__|$USER_NAME|g" -e "s|__HASH__|$hash|g" deploy/Caddyfile >"$SECRETS/Caddyfile"
+    tf_hosts=$(echo "$hosts" | sed 's/, /:8443, /g'):8443
+    sed -e "s|__HOSTS_8443__|$tf_hosts|g" -e "s|__HOSTS__|$hosts|g" -e "s|__USER__|$USER_NAME|g" -e "s|__HASH__|$hash|g" \
+      deploy/Caddyfile >"$SECRETS/Caddyfile"
 
     scp -i "$SECRETS/id_ed25519" -o UserKnownHostsFile="$SECRETS/known_hosts" \
       "$SECRETS/app.tar.gz" "$SECRETS/app.env" "$SECRETS/Caddyfile" "$(tfout admin_username)@$fqdn:/opt/bimaaudit/"
@@ -75,8 +91,9 @@ REMOTE
 
   info)
     fqdn=$(tfout fqdn)
-    echo "App:        https://$fqdn"
-    echo "TrueForge:  https://$fqdn:8443"
+    primary=$(cat "$SECRETS/domain" 2>/dev/null || echo "$fqdn")
+    echo "App:        https://$primary   (also https://$fqdn)"
+    echo "TrueForge:  https://$primary:8443"
     echo "Login:      $USER_NAME / $(cat "$SECRETS/password")"
     ;;
 
