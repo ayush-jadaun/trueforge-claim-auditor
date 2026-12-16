@@ -35,3 +35,9 @@ claimaudit.egg-info/
 .claude/
 web/node_modules/
 web/dist/
+
+# deployment
+deploy/.secrets/
+deploy/terraform/.terraform/
+deploy/terraform/*.tfstate*
+deploy/terraform/*.tfvars
