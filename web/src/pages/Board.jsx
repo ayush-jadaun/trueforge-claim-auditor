@@ -1,61 +1,39 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAppData, useClaimRows } from "../lib/appdata.jsx";
-import { useDocumentTitle, useLoad } from "../lib/hooks.js";
-import { api } from "../lib/api.js";
+import { useDocumentTitle } from "../lib/hooks.js";
 import { ago, inr } from "../lib/format.js";
 import { toneFromStatusLabel } from "../lib/labels.js";
 import { claimSub, isEstimate } from "../lib/runs.js";
 import { Icon } from "../components/Icons.jsx";
 import { Empty, Pill, Skeleton } from "../components/ui.jsx";
 import { StatusBanners } from "../App.jsx";
-import { ViewSwitch } from "./Claims.jsx";
+import { ClaimsHeader, matchesSearch } from "./Claims.jsx";
 
 const TAT = 14;
 const LANES = [
-  { id: "new", label: "New", dot: "var(--muted-2)", empty: "New claim folders show up here." },
+  { id: "new", label: "New", dot: "var(--muted-2)", empty: "New claims show up here." },
   { id: "audited", label: "Audited", dot: "var(--forest)", empty: "Audited claims with nothing to send yet." },
   { id: "waiting_for_you", label: "Waiting for you", dot: "var(--warn-dot)", warn: true, empty: "Nothing is waiting for your OK." },
   { id: "with_insurer", label: "With insurer", dot: "#7CC4B8", empty: "Claims land here once a grievance is sent." },
-  { id: "resolved", label: "Resolved", dot: "var(--teal)", empty: "Claims land here when the insurer pays up or the Ombudsman decides." },
+  { id: "resolved", label: "Resolved", dot: "var(--teal)", empty: "Claims land here when the insurer pays or the Ombudsman decides." },
 ];
 
 export default function Board() {
   useDocumentTitle("Board");
   const { approvals, claims, cases, launcherOk } = useAppData();
   const rows = useClaimRows();
-  const ov = useLoad(() => api.overview(), [], { interval: 30000 });
+  const [q, setQ] = useState("");
   const loaded = Array.isArray(claims) || cases.length > 0;
+  const needle = q.trim().toLowerCase();
+  const shown = rows.filter((r) => matchesSearch(r, needle));
   const byCase = {};
   for (const a of approvals) if (a.case_id && !byCase[a.case_id]) byCase[a.case_id] = a;
-  const needYou = rows.filter((r) => r.stage === "waiting_for_you").length;
 
   return (
     <div className="page">
       <StatusBanners />
-      <header className="topbar">
-        <div className="topbar-in">
-          <div className="topbar-title">
-            <h1 className="h-title">Claims</h1>
-            <span className="h-sub">
-              {rows.length} claims
-              {ov.data ? (
-                <>
-                  {" · "}
-                  <span className="money">{inr(ov.data.owed_total)}</span> you may be owed
-                </>
-              ) : null}
-              {` · ${needYou} ${needYou === 1 ? "needs" : "need"} you`}
-            </span>
-          </div>
-          <div className="topbar-actions">
-            <ViewSwitch active="board" />
-            <Link to="/" className="btn btn-primary btn-md">
-              <Icon name="plus" size={15} width={2.2} />
-              New audit
-            </Link>
-          </div>
-        </div>
-      </header>
+      <ClaimsHeader view="board" rows={rows} loaded={loaded} q={q} setQ={setQ} />
       <div className="board-wrap">
         {!loaded ? (
           launcherOk === false ? (
@@ -63,24 +41,26 @@ export default function Board() {
           ) : (
             <div className="board">
               {LANES.map((l) => (
-                <Skeleton key={l.id} h={180} r={14} />
+                <Skeleton key={l.id} h={220} r={14} />
               ))}
             </div>
           )
         ) : (
           <div className="board">
             {LANES.map((l) => {
-              const items = rows.filter((r) => (r.stage || (r.audited ? "audited" : "new")) === l.id);
+              const items = shown.filter((r) => (r.stage || (r.audited ? "audited" : "new")) === l.id);
               return (
-                <section key={l.id} aria-label={l.label} className={`lane${l.warn ? " warn" : ""}`}>
+                <section key={l.id} aria-label={l.label} className={`lane${l.warn && items.length ? " warn" : ""}`}>
                   <div className="lane-head">
-                    <span className="row" style={{ gap: 8 }}>
+                    <span className="lane-title">
                       <span className="dot" style={{ background: l.dot }} />
                       {l.label}
                     </span>
                     <span className="n">{items.length}</span>
                   </div>
-                  {items.length ? items.map((r) => <BoardCard key={r.case_id} r={r} approval={byCase[r.case_id]} />) : <div className="lane-empty">{l.empty}</div>}
+                  <div className="lane-body">
+                    {items.length ? items.map((r) => <BoardCard key={r.case_id} r={r} approval={byCase[r.case_id]} />) : <div className="lane-empty">{needle ? "No match in this stage." : l.empty}</div>}
+                  </div>
                 </section>
               );
             })}
@@ -91,26 +71,29 @@ export default function Board() {
   );
 }
 
+const owedOf = (r) => (r.owed !== null && r.owed !== undefined && Number(r.owed) > 0 ? Number(r.owed) : null);
+
+/**
+ * Every card has the same three parts, whatever its stage: the claim's name, one line about it, and a footer with
+ * its state on the left and an amount or a time on the right.
+ */
 function BoardCard({ r, approval }) {
   const name = r.claim_id || r.case_id;
-  const owed = r.owed !== null && r.owed !== undefined && Number(r.owed) > 0;
-  // the name wraps onto a second line when it has to; the amount keeps its place at the top right
-  const head = (
-    <div className="bcard-head">
-      <span className="t1">{name}</span>
-      {owed ? <span className="amt">{inr(r.owed)}</span> : null}
-    </div>
-  );
+  const owed = owedOf(r);
+  const amount = owed ? <span className="amt">{inr(owed)}</span> : null;
 
   if (r.stage === "waiting_for_you") {
     const to = approval ? `/approvals/${encodeURIComponent(approval.id)}` : `/claims/${encodeURIComponent(r.case_id)}`;
     return (
       <Link to={to} className="bcard warn">
-        {head}
-        <span className="t2">{r.status_label}</span>
+        <span className="t1">{name}</span>
+        <span className="t2">{approval ? `${approval.kind_label} · ${ago(approval.created_at)}` : r.status_label}</span>
         <div className="bcard-foot">
-          <span className="act" style={{ color: "var(--warn)" }}>{approval ? `Approve ${String(approval.kind_label || "letter").toLowerCase()}` : "Open the claim"}</span>
-          <span>{ago(approval ? approval.created_at : r.updated_at)}</span>
+          <span className="act warn">
+            {approval ? "Review" : "Open"}
+            <Icon name="go" size={13} width={2.2} />
+          </span>
+          {amount}
         </div>
       </Link>
     );
@@ -120,9 +103,9 @@ function BoardCard({ r, approval }) {
     const used = typeof left === "number" ? Math.min(TAT, Math.max(0, TAT - left)) : null;
     return (
       <Link to="/escalations" className="bcard">
-        {head}
-        <span className="t2">
-          Grievance sent · <span className="mono" style={{ fontSize: 11.5 }}>{r.grievance.reference}</span>
+        <span className="t1">{name}</span>
+        <span className="t2 mono-ref" title={r.grievance.reference}>
+          Grievance {r.grievance.reference}
         </span>
         {used !== null ? (
           <div className="thin" aria-hidden="true">
@@ -130,32 +113,35 @@ function BoardCard({ r, approval }) {
           </div>
         ) : null}
         <div className="bcard-foot">
-          <span className="muted">{typeof left === "number" ? (left > 0 ? `Reply due in ${left} day${left === 1 ? "" : "s"}` : "Reply overdue") : "Waiting for the insurer"}</span>
-          {used !== null ? (
-            <span className="money" title={`Day ${used} of the insurer's ${TAT} days`}>
-              {used}/{TAT}
-            </span>
-          ) : null}
+          <Pill size="sm" tone={typeof left === "number" && left <= 0 ? "cut" : "ok"}>{typeof left === "number" ? (left > 0 ? `Reply due in ${left} day${left === 1 ? "" : "s"}` : "Reply overdue") : "With insurer"}</Pill>
+          {amount}
         </div>
       </Link>
     );
   }
   if (!r.audited) {
+    const estimate = isEstimate(r);
     return (
       <Link to={`/?case=${encodeURIComponent(r.case_id)}`} className="bcard">
         <span className="t1">{name}</span>
         <span className="t2">{claimSub(r)}</span>
-        <span className="act">{isEstimate(r) ? "Get estimate" : "Ask assistant to audit"}</span>
+        <div className="bcard-foot">
+          <span className="act">
+            {estimate ? "Get the estimate" : "Audit this claim"}
+            <Icon name="go" size={13} width={2.2} />
+          </span>
+        </div>
       </Link>
     );
   }
   return (
     <Link to={`/claims/${encodeURIComponent(r.case_id)}`} className="bcard">
-      {head}
+      <span className="t1">{name}</span>
       <span className="t2">{claimSub(r)}</span>
-      <span>
-        <Pill tone={r.stage === "resolved" ? "ok" : toneFromStatusLabel(r.status_label)}>{r.status_label || "Audited"}</Pill>
-      </span>
+      <div className="bcard-foot">
+        <Pill size="sm" tone={r.stage === "resolved" ? "ok" : toneFromStatusLabel(r.status_label)} title={r.status_label || "Audited"}>{owed && /underpaid/i.test(r.status_label || "") ? "Underpaid" : r.status_label || "Audited"}</Pill>
+        {amount || <span className="muted">{ago(r.updated_at)}</span>}
+      </div>
     </Link>
   );
 }
