@@ -319,12 +319,19 @@ def check_text(text: str, res: dict, kind: str = "explanation", claim: dict | No
         for d in (claim or {}).get("documents_submitted") or []:
             if d not in (res.get("missing_documents") or []) and d.replace("_", " ") in low:
                 warnings.append(f"'{d.replace('_', ' ')}' was already submitted; make sure it is not requested again")
+    # a filed letter names documents as a reader would ("pharmacy bills"), never by field name; chat replies may quote the report
+    for key in sorted(set(RAW_DOC_KEY.findall(text or ""))) if kind != "explanation" else []:
+        missing.append(f"write '{key.replace('_', ' ')}', not '{key}'")
     promises = [m.group(0) for m in PROMISES.finditer(text or "")]
     instructions = [m.group(0).strip() for m in INSTRUCTIONS.finditer(text or "")]
     return {"ok": not (bad or bad_pct or missing or promises or instructions or bad_deadlines), "bad_figures": bad,
             "bad_percentages": bad_pct, "bad_deadlines": bad_deadlines,
             "missing": missing, "promises": promises, "instructions": instructions, "warnings": warnings,
             "figures_checked": len(figs)}
+
+
+RAW_DOC_KEY = re.compile(r"\b(claim_form|discharge_summary|final_bill|payment_receipt|investigation_reports|pharmacy_bills|"
+                         r"id_proof)\b", re.I)
 
 
 def problems_text(chk: dict) -> str:
