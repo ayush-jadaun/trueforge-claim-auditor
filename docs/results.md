@@ -7,7 +7,7 @@
 | `docker compose run --rm score` | 21/21 | Published [expected answers](../tests/cases); no model calls |
 | Holdout and reliability fixtures | 6/6 and 30/30 | Separate offline folders, not new live sessions |
 | Generated inputs, seed 161226 | 1,000/1,000 | Agreement with the separate reference in `scripts/redteam.py` |
-| Python / web | 384 / 71 passed | Regression checks; the production Vite build passed too |
+| Python / web | 411 / 86 passed | Regression checks; the production Vite build passed too |
 
 Repeat with `python -m scripts.verify --count 1000 --seed 161226` (native environment with the cache extra), `npm --prefix web test` and `npm --prefix web run build`. Do not sum these suites into one accuracy percentage. They overlap and exercise different layers.
 

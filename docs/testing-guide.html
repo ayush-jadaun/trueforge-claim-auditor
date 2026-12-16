@@ -4,7 +4,7 @@
 <p>Run from the repository root. For native verification, activate the environment with the cache extra installed. Use synthetic cases and an isolated mock outbox. The model provider may receive claim details in prompts and tool output.</p>
 <h2>1. Establish the offline baseline</h2>
 <p><b>Docker:</b> after setup, run <code>docker compose run --rm score</code>. Expect <b>21/21</b>. The scorer reads tests/cases in isolation. Each folder includes expected.json. This does not run a model.</p>
-<p><b>Native:</b> <code>python -m scripts.verify</code> checks the category table, replays 21 published scenarios, six holdouts and 30 reliability cases in temporary directories, runs pytest and compares 300 generated inputs with a separate calculation. On 16 December, 384 Python tests and 74 web tests passed. Any failure returns a nonzero exit code.</p>
+<p><b>Native:</b> <code>python -m scripts.verify</code> checks the category table, replays 21 published scenarios, six holdouts and 30 reliability cases in temporary directories, runs pytest and compares 300 generated inputs with a separate calculation. On 16 December, 411 Python tests and 86 web tests passed. Any failure returns a nonzero exit code.</p>
 <p><code>npm --prefix web test</code> and <code>npm --prefix web run build</code> verify the client. Repeat the 16 December evaluation with <code>python -m scripts.verify --count 1000 --seed 161226</code>.</p>
 <h2>2. Inspect decisions as well as totals</h2>
 <table><tr><th>Input</th><th>Expected behaviour</th></tr>
@@ -25,5 +25,5 @@
 <tr><td>Provider failure</td><td>Fallback is available before an approval request. After one, the launcher must not retry by itself. Inspect the original session and outbox.</td></tr></table>
 <h2>4. At the judging table</h2>
 <p>Set <code>JUDGE_MODE=1</code> and restart the native services or recreate the Compose services <b>before freeze</b>. Confirm /api/cache reports judge. Do not change settings, prompts or code after freeze.</p>
-<p>At handover use two fresh folders, inputs only. Start both immediately with <code>Audit claim &lt;id&gt;</code>. Open each TrueForge session with the <b>TrueForge session</b> button in the chat header, and show an approval. Compare the results with RUBRIC.md. Record exact flags, citations, decisions, tokens, timings and receipts separately from the offline scores. A safe stop is not a computed payment of zero.</p>
+<p>At handover use two fresh folders, inputs only, or add each input with <b>Upload claim</b> in the app. Start both immediately with <code>Audit claim &lt;id&gt;</code>. Open each TrueForge session with the <b>TrueForge session</b> button in the chat header, and show an approval. Compare the results with RUBRIC.md. Record exact flags, citations, decisions, tokens, timings and receipts separately from the offline scores. A safe stop is not a computed payment of zero.</p>
 <p>Never use scripted auto-approval or reset utilities during judging. Results must be visible by the end of the five-minute Q&amp;A.</p></body></html>
