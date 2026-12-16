@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { inr, plural } from "../lib/format.js";
 import { toneFromStatusLabel } from "../lib/labels.js";
-import { claimStarters, policyStarters } from "../lib/prompts.js";
+import { EMAIL, canEmail, claimStarters, policyStarters } from "../lib/prompts.js";
 import { claimSub, isEstimate } from "../lib/runs.js";
 import { Icon } from "../components/Icons.jsx";
 import { Empty, MoneyText, Pill, Skeleton } from "../components/ui.jsx";
@@ -291,6 +291,21 @@ export function ClaimBrief({ row, caseId, plain, res, loading, approval, startin
           ) : null}
           {next && next.sub && !approval && !sent ? <span className="brief-note">{next.sub}</span> : null}
         </div>
+        {canEmail(plain) ? (
+          <div className="brief-write">
+            <span className="brief-write-k">
+              <Icon name="mail" size={15} width={1.9} />
+              Write to them
+            </span>
+            <button type="button" className="btn btn-outline btn-sm" disabled={!canSend} onClick={() => onAsk(EMAIL.hospital)}>
+              Email the hospital
+            </button>
+            <button type="button" className="btn btn-outline btn-sm" disabled={!canSend} onClick={() => onAsk(EMAIL.insurer)}>
+              Email the insurer
+            </button>
+            <span className="brief-note">I draft it from the audit. You read it, change it, and approve before it is sent. Or type your own, such as "Email the hospital about row 3".</span>
+          </div>
+        ) : null}
       </section>
       <Starters items={starters} disabled={!canSend} onAsk={onAsk} title={plain ? "Or ask about it" : "Or tell me what looks wrong"} />
     </div>

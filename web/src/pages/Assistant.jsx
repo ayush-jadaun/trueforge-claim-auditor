@@ -8,7 +8,7 @@ import { followUps } from "../lib/prompts.js";
 import { rulesFromSteps, useRuleCatalogue } from "../lib/rules.js";
 import { isEstimate, sessionLink } from "../lib/runs.js";
 import { ago, count, dropEmptyResultLine, inr, plural, seconds, clauseNumber, stripCaseContext } from "../lib/format.js";
-import { CUT, RUN_PILL, VERDICT, kindLabel, stepLabel } from "../lib/labels.js";
+import { CUT, RUN_PILL, VERDICT, emailParty, kindLabel, stepLabel } from "../lib/labels.js";
 import { tf } from "../tf/index.js";
 import { BotAvatar, Check, Icon } from "../components/Icons.jsx";
 import { ErrorNote, FileBadge, MoneyText, Pill, RichText, Skeleton, Spinner } from "../components/ui.jsx";
@@ -185,7 +185,7 @@ export default function Assistant() {
   }, [pending.length, questions.length, run && run.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const claimName = (row && row.claim_id) || caseId;
-  const title = chatMode ? (policyId ? policyLabel : `Audit ${claimName || "chat"}`) : pickedPolicy ? policyName || "Policy" : picked ? claimName : "New chat";
+  const title = chatMode ? (policyId ? policyLabel : `${run && run.task === "email" ? "Email about" : "Audit"} ${claimName || "chat"}`) : pickedPolicy ? policyName || "Policy" : picked ? claimName : "New chat";
   useDocumentTitle(title);
 
   // ---- sending
@@ -282,7 +282,8 @@ export default function Assistant() {
     try {
       // TrueForge fixes tools and model at session creation. Keep contextual audit
       // follow-ups in place; change sessions for a new task or calculator result.
-      if (run?.task && (caseId || policyId)) {
+      // An email chat is the exception: "make it shorter" belongs to the draft in this session.
+      if (run?.task && run.task !== "email" && (caseId || policyId)) {
         const { task, standalone } = await api.routeTask(msg, policyId, caseId);
         const repeat = msg.toLowerCase() === run.instruction?.trim().toLowerCase();
         if (task !== run.task || task === "arithmetic" || repeat || standalone) {
@@ -319,7 +320,8 @@ export default function Assistant() {
 
   // ---- suggested questions: worked out from this chat's claim or policy, minus what was already asked here
   const asked = [run && stripCaseContext(run.instruction), ...((view && view.turns) || []).map((t) => stripCaseContext(t.userText)), optimistic].filter(Boolean);
-  const chips = chatMode ? followUps({ policyId, policy: policyMeta, row, plain, res, pending, asking, asked }) : [];
+  const emailChat = !!(run && run.task === "email");
+  const chips = chatMode ? followUps({ policyId, policy: policyMeta, row, plain, res, pending, asking, asked, email: emailChat ? run.instruction : "" }) : [];
 
   const pill = asking || (!view && run && run.state === "waiting_answer")
     ? RUN_PILL.waiting_answer
@@ -331,9 +333,11 @@ export default function Assistant() {
         ? { label: "Grievance sent", tone: "ok" }
         : run && run.state === "failed"
           ? RUN_PILL.failed
-          : plain
-            ? { label: "Audit done", tone: "ok" }
-            : null;
+          : emailChat
+            ? run.state === "done" ? { label: /email saved/i.test(run.result_line || "") ? "Email saved" : "No email sent", tone: /email saved/i.test(run.result_line || "") ? "ok" : "neutral" } : null
+            : plain
+              ? { label: "Audit done", tone: "ok" }
+              : null;
 
   return (
     <>
@@ -721,7 +725,8 @@ function QuestionPrompt({ q, answered, open, readOnly, onAnswered }) {
 function TurnView({ turn, user, files, plain, plainLoading, res, last, run, govRules = [], onChoice, canChoose, onRetry, readOnly }) {
   const [showFull, setShowFull] = useState(false);
   const [localAnswers, setLocalAnswers] = useState({});
-  const policy = plain && plain.policy;
+  // the claim's policy names the insurer on a letter, also in a turn that shows no audit card (an email chat)
+  const policy = (plain && plain.policy) || (res && res.plain && res.plain.policy) || null;
   const approvals = turn.approvals || [];
   const questions = turn.questions || [];
   const hasPending = approvals.some((a) => !a.decision);
@@ -757,7 +762,9 @@ function TurnView({ turn, user, files, plain, plainLoading, res, last, run, govR
                   ? "Here's the new draft, following what you asked. Every figure was checked again."
                   : a.tool_name === "submit_grievance"
                     ? "Here's the letter. Every amount in green was checked against the audit."
-                    : `Here's the ${kindLabel(a).toLowerCase()}. Nothing is sent until you approve it.`}
+                    : a.tool_name === "send_email"
+                      ? `Here's the email to the ${emailParty(a.arguments && a.arguments.party)}. Every amount in green was checked against the audit. Change it or approve it.`
+                      : `Here's the ${kindLabel(a).toLowerCase()}. Nothing is sent until you approve it.`}
               </p>
             ) : null}
             <LetterCard approval={{ ...a, case_id: a.case_id || (res && res.case_id) }} policy={policy} state={st.state} reference={st.reference} reason={st.reason} asked={st.asked} />

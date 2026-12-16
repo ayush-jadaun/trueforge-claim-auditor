@@ -448,6 +448,9 @@ a.claim-cell:hover > :first-child { color: var(--teal-ink); }
 .brief-card .pcard-facts div:last-child { border-bottom: 0; }
 .brief-actions { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
 .brief-actions .btn { max-width: 100%; }
+.brief-write { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--line); }
+.brief-write-k { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-2); margin-right: 2px; }
+.brief-write .brief-note { flex: 1 1 100%; }
 .brief-note { font-size: 12.5px; line-height: 18px; color: var(--muted); flex: 1 1 200px; min-width: 0; }
 .starters { display: flex; flex-direction: column; gap: 10px; }
 .starters h3 { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--muted); margin: 0; padding: 0 2px; }

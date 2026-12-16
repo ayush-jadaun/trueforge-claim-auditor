@@ -45,8 +45,11 @@ describe("claim starters", () => {
 describe("chips under a chat", () => {
   const base = { row: { case_id: "x" }, plain: underpaid, res: { actions: [] } };
   it("depend on the claim: a room cut suggests the room question, a co-pay the co-pay one", () => {
-    const all = followUps({ ...base, asked: ["Explain this cut: Medicines halved", "What if they refuse?", "Explain this cut: Room cost twice your limit"] });
+    const asked = ["Explain this cut: Medicines halved", "Email the insurer to explain the deductions", "What if they refuse?", "Explain this cut: Room cost twice your limit"];
+    const all = followUps({ ...base, asked });
     expect(all).toEqual(["Which room should I pick next time?", "Why do I pay a co-pay?", "Would another policy have paid more?"]);
+    // nothing asked yet: the cut the insurer got wrong, then writing to the insurer about it
+    expect(followUps(base)).toEqual(["Explain this cut: Medicines halved", "Email the insurer to explain the deductions", "What if they refuse?"]);
     const noRoom = followUps({ row: base.row, res: base.res, plain: { verdict: "underpaid", cuts: [underpaid.cuts[1]] } });
     expect(noRoom).not.toContain("Which room should I pick next time?");
   });
