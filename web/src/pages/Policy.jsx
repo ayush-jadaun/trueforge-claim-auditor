@@ -7,6 +7,7 @@ import { clauseNumber, inr } from "../lib/format.js";
 import { recallOrigin } from "../lib/origin.js";
 import { Icon } from "../components/Icons.jsx";
 import { Empty, ErrorNote, Pill, Skeleton } from "../components/ui.jsx";
+import GovRules from "../components/GovRules.jsx";
 import { StatusBanners } from "../App.jsx";
 
 function rowsText(rows) {
@@ -167,6 +168,11 @@ export default function Policy() {
                   No clause breaks an IRDAI rule we check.
                 </span>
               )}
+              {(p.regulator_rules || []).length ? (
+                <a href="#government-rules" className="link" style={{ whiteSpace: "normal" }}>
+                  See the {p.regulator_rules.length} government rules checked
+                </a>
+              ) : null}
             </div>
           </nav>
 
@@ -217,6 +223,13 @@ export default function Policy() {
               })}
               {needle && !sections.some((s) => s.clauses.some(match)) ? <p className="muted">No clause mentions “{q}”.</p> : null}
             </article>
+            <div id="government-rules" className="pol-rules">
+              <GovRules
+                rules={(p.regulator_rules || []).map((r) => ({ ...r, id: r.rule }))}
+                title="Government rules checked against this policy"
+                note="These rules are made by the regulator, not by the insurer. Each one is listed whether or not this policy conflicts with it, with its reference and a link to read it."
+              />
+            </div>
           </main>
 
           {cuts.length ? (
