@@ -62,8 +62,8 @@ The [other samples](cases) cover a PDF bill, policy conflicts, a pre-admission e
 | Setting | Value | Key in `.env` | Used for |
 |---|---|---|---|
 | `MODEL_1` | `azure-foundry/deepseek-v4-1-flash-2` (template default and the deployed app) | `AZURE_FOUNDRY_API_KEY`, `AZURE_FOUNDRY_ENDPOINT`, `AZURE_FOUNDRY_MODEL` | Audits, coverage questions, letters and actions |
-| `MODEL_2` | optional, e.g. `claim-grok/grok-4-7` (led the 16 Dec panel) | `XAI_API_KEY` | Backup when Model 1 fails |
-| `EASY_MODEL` | `claim-tfy/haiku-4-5` | `TRUEFOUNDRY_API_KEY` | Simple read-only requests |
+| `MODEL_2` | `claim-grok/grok-4-7` (the deployed app; led the 16 Dec panel) | `XAI_API_KEY` | Backup when Model 1 fails |
+| `EASY_MODEL` | `claim-tfy/haiku-4-5` (the deployed app) | `TRUEFOUNDRY_API_KEY` | Simple read-only requests |
 
 This table shows the rehearsal configuration, not the defaults in [.env.example](.env.example). Only `MODEL_1` is required. The web launcher can switch to `MODEL_2` and optional `MODEL_3` before an approval request; after one it stops on failure rather than replaying a decision. Direct TrueForge sessions use their registered model. `EASY_MODEL` handles greetings, arithmetic (computed in Python), definitions and explicit reads, not claim audits.
 
