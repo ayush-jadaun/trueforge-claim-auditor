@@ -11,6 +11,10 @@
 
 Repeat with `python -m scripts.verify --count 1000 --seed 161226` (native environment with the cache extra), `npm --prefix web test` and `npm --prefix web run build`. Do not sum these suites into one accuracy percentage. They overlap and exercise different layers.
 
+### Azure deployment checks (16 December 2026, DeepSeek V4.1 Flash)
+
+Run by hand on the deployed Azure VM through the app's upload and approval path. 10/10 fresh cases written from `RUBRIC.md` passed on three successive deployed versions; each run took 7–17 s. A separate judge-style set of 10 harder cases (senior caps, Indian bill formats, a multi-problem claim, boundary dates, prompt injection with a missing field, an unknown item) was correct or safely stopped in every case. One audit's cost shown in the app was ₹0.68, estimated from the documented rates of $0.30 / $1.20 per million input / output tokens at ₹85 per dollar. These cases and transcripts are not stored in the repository.
+
 ### Live launcher rehearsal: 50 normal and 50 hard claims
 
 [Case-level results](../evaluation/launcher-2026-12-16.csv) summarize synthetic CSV/JSON claims run through TrueForge with Grok 4.7 first and DeepSeek V4.1 Flash as backup. The panel used `Audit claim <id>`. Sessions and raw transcripts stayed local. The CSV records the final run per case, not a first-attempt success rate. One initial runtime configuration blocked the Azure fallback; that case was rerun after fixing the host configuration. Five scored runs switched models after stalls.

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 284" width="780" height="284" role="img" aria-label="BimaAudit system design: where TrueForge is used">
+<style>
+text{font-family:"Segoe UI",Arial,Helvetica,sans-serif;fill:#1c2b27}
+.t{font-size:11.5px;font-weight:700;text-anchor:middle}
+.s{font-size:10px;text-anchor:middle;fill:#3f5a52}
+.w{fill:#fff}.m{fill:#b9e0d3}
+.k{font-size:8.5px;font-weight:700;letter-spacing:.6px;fill:#2a7a66}
+.l{font-size:9px;fill:#2a7a66}
+.box{fill:#fff;stroke:#8fb9ab;stroke-width:1.2}
+.in{fill:#24564a;stroke:#5f9f8b;stroke-width:1}
+.a{fill:none;stroke:#1c2b27;stroke-width:1.3;marker-end:url(#ah)}
+.aw{fill:none;stroke:#b9e0d3;stroke-width:1.3;marker-end:url(#aw)}
+.ap{fill:none;stroke:#c0562b;stroke-width:1.5;stroke-dasharray:4 3;marker-end:url(#ao)}
+</style>
+<defs>
+<marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L7 4L0 8z" fill="#1c2b27"/></marker>
+<marker id="aw" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L7 4L0 8z" fill="#b9e0d3"/></marker>
+<marker id="ao" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L7 4L0 8z" fill="#c0562b"/></marker>
+</defs>
+<!-- user -->
+<ellipse cx="62" cy="30" rx="56" ry="20" class="box"/><text x="62" y="34" class="t">Policyholder</text>
+<rect x="4" y="100" width="116" height="62" rx="5" class="box"/>
+<text x="62" y="118" class="t">Web app</text><text x="62" y="134" class="s">React · Nginx</text><text x="62" y="149" class="s">or TrueForge chat</text>
+<!-- launcher -->
+<rect x="136" y="100" width="112" height="62" rx="5" class="box"/>
+<text x="192" y="118" class="t">Launcher</text><text x="192" y="134" class="s">launcher.py</text><text x="192" y="149" class="s">model chain 1→2→3</text>
+<rect x="136" y="194" width="112" height="44" rx="5" class="box"/>
+<text x="192" y="212" class="t">Redis cache</text><text x="192" y="228" class="s">verified reads only</text>
+<!-- TrueForge -->
+<rect x="262" y="4" width="262" height="276" rx="8" fill="#173f35"/>
+<text x="272" y="22" class="t w" style="text-anchor:start;font-size:12.5px">TrueForge 0.188 · the agent runs here</text>
+<rect x="272" y="32" width="242" height="44" rx="4" class="in"/>
+<text x="393" y="50" class="t w">Model gateway: every model call</text><text x="393" y="66" class="s m">DeepSeek V4.1 Flash (Azure AI Foundry)</text>
+<rect x="272" y="90" width="242" height="74" rx="4" class="in"/>
+<text x="393" y="107" class="t w">Agent session: turns + tool calls</text>
+<text x="393" y="123" class="s m">claim-auditor · batch (sub-agents)</text>
+<text x="393" y="138" class="s m">escalation watcher (daily schedule)</text>
+<text x="393" y="153" class="s m">transcript = audit trail</text>
+<rect x="272" y="178" width="118" height="46" rx="4" fill="#fff3ec" stroke="#c0562b" stroke-width="1.5"/>
+<text x="331" y="196" class="t" style="fill:#8a3a18">Tool approval</text><text x="331" y="212" class="s" style="fill:#8a3a18">human allows / denies</text>
+<rect x="396" y="178" width="118" height="46" rx="4" class="in"/>
+<text x="455" y="196" class="t w">OpenUI cards</text><text x="455" y="212" class="s m">ask_user_question</text>
+<text x="272" y="248" class="s m" style="text-anchor:start;font-size:9.5px">Approval is enforced by the platform, not the prompt.</text>
+<text x="272" y="263" class="s m" style="text-anchor:start;font-size:9.5px">A failed model gets a fresh session on the next one.</text>
+<path d="M393 90V77" class="aw"/>
+<!-- MCP -->
+<text x="536" y="84" class="k">MCP CONNECTORS</text>
+<rect x="536" y="92" width="128" height="70" rx="5" class="box"/>
+<text x="600" y="110" class="t">claim-auditor-tools</text><text x="600" y="126" class="s">32 tools</text><text x="600" y="141" class="s">24 read · 8 gated</text>
+<rect x="536" y="180" width="128" height="56" rx="5" class="box"/>
+<text x="600" y="198" class="t">claim-auditor-mail</text><text x="600" y="214" class="s">3 tools</text><text x="600" y="228" class="s">send_email gated</text>
+<!-- engine -->
+<path d="M678 18H776V60Q752 54 727 60T678 60Z" class="box"/>
+<text x="727" y="34" class="t">audit.json</text><text x="727" y="49" class="s" style="font-size:9px">row + clause per figure</text>
+<rect x="678" y="92" width="98" height="88" rx="5" class="box"/>
+<text x="727" y="109" class="t">Python engine</text><text x="727" y="124" class="s">loader · policy</text><text x="727" y="138" class="s">engine</text><text x="727" y="152" class="s">settlement</text><text x="727" y="166" class="s">textcheck</text>
+<path d="M678 200A49 6 0 0 1 776 200V238A49 6 0 0 1 678 238Z" class="box"/><ellipse cx="727" cy="200" rx="49" ry="6" class="box"/>
+<text x="727" y="221" class="t">Mock outbox</text><text x="727" y="235" class="s" style="font-size:9px">approved actions only</text>
+<!-- edges -->
+<path d="M62 50V99" class="a"/><text x="68" y="80" class="l">selects claim</text>
+<path d="M120 131H135" class="a"/>
+<path d="M248 127H261" class="a"/>
+<path d="M192 162V193" class="a"/>
+<path d="M514 127H535" class="a"/>
+<path d="M514 150H525V208H535" class="a"/>
+<path d="M664 127H677" class="a"/>
+<path d="M727 92V61" class="a"/>
+<path d="M727 180V193" class="a"/>
+<path d="M664 214H677" class="a"/>
+<path d="M262 210H254V268H40V163" class="ap"/><text x="46" y="262" class="l" style="fill:#c0562b">Allow / Deny on each gated step</text>
+</svg>

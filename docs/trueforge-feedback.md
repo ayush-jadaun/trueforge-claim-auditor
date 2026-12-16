@@ -1,6 +1,6 @@
 # TrueForge feedback log
 
-Bugs and improvement ideas found while building Claim Auditor on TrueForge 0.188.0 (local `npx` mode, Windows 11). Candidates for upstream issues / PRs (bonus criterion). Nothing here has been posted upstream yet.
+Bugs and improvement ideas found while building Claim Auditor on TrueForge 0.188.0 (local `npx` mode, Windows 11). Candidates for upstream issues / PRs (bonus criterion). Posted upstream as 10 open PRs to truefoundry/trueforge: #1649, #1650 and #1769–#1776.
 
 | # | Type | Finding | Repro / evidence | Suggested fix |
 |---|---|---|---|---|
