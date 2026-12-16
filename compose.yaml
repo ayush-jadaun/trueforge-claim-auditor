@@ -8,7 +8,7 @@ x-python: &python
 x-app: &app
   CLAIMAUDIT_CONTAINER: "1"
   TRUEFORGE_BASE_URL: http://trueforge:8790
-  TRUEFORGE_PUBLIC_URL: http://localhost:18790
+  TRUEFORGE_PUBLIC_URL: ${TRUEFORGE_PUBLIC_URL:-http://localhost:18790}
   MCP_CONNECTOR_NAME: ${MCP_CONNECTOR_NAME:-claim-auditor-tools}
   MCP_TOKEN_FILE: /state/mcp-token
   MCP_PORT: "8000"
@@ -109,6 +109,7 @@ services:
     command: ["python", "-c", "from claimaudit import launcher; launcher.serve(); import threading; threading.Event().wait()"]
     environment:
       <<: [*app, *cache]
+      LAUNCHER_ALLOWED_ORIGINS: ${LAUNCHER_ALLOWED_ORIGINS:-}
       WATCHDOG_SECONDS: ${WATCHDOG_SECONDS:-12}
       FIRST_RESPONSE_SECONDS: ${FIRST_RESPONSE_SECONDS:-60}
       LAST_MODEL_SECONDS: ${LAST_MODEL_SECONDS:-180}

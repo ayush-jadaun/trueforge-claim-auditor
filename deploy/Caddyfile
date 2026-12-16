@@ -1,0 +1,21 @@
+# Rendered by deploy/deploy.sh push (__FQDN__, __USER__, __HASH__). Caddy gets the HTTPS certificate automatically.
+# The stack listens on 127.0.0.1 only; Caddy is the single public entry point and every request needs the password.
+# Host is rewritten to localhost so the launcher's DNS-rebinding guard keeps working unchanged.
+
+__FQDN__ {
+	basicauth {
+		__USER__ __HASH__
+	}
+	reverse_proxy 127.0.0.1:4173 {
+		header_up Host localhost:4173
+	}
+}
+
+__FQDN__:8443 {
+	basicauth {
+		__USER__ __HASH__
+	}
+	reverse_proxy 127.0.0.1:18790 {
+		header_up Host localhost:18790
+	}
+}

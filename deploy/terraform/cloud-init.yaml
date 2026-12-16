@@ -1,0 +1,12 @@
+#cloud-config
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - caddy
+runcmd:
+  - usermod -aG docker azureuser
+  - systemctl enable --now docker
+  - mkdir -p /opt/bimaaudit
+  - chown azureuser:azureuser /opt/bimaaudit
+  - touch /var/lib/cloud/instance/bimaaudit-ready
