@@ -152,6 +152,33 @@ h1, h2, h3, p { margin: 0; }
 .link-btn:hover:not(:disabled) { color: var(--teal-hover); }
 .link { font-weight: 600; font-size: 13px; white-space: nowrap; }
 
+/* ----------------------------------------------------------------- government rules */
+/* A rule made by the regulator or the government, shown as one: issuer, reference, status, link. Never styled as a
+   warning: a rule is listed whether or not anything breaks it. */
+.gov-rules { display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--line-2); border-radius: var(--r-xl); background: var(--surface); padding: var(--inset); box-shadow: var(--shadow-xs); width: 100%; min-width: 0; }
+.gov-rules.compact { padding: 14px 16px; border-radius: var(--r-lg); }
+.gov-rules > header { display: flex; gap: 12px; align-items: flex-start; }
+.gov-badge { flex: none; width: 32px; height: 32px; border-radius: 9px; background: var(--sel); color: var(--teal-ink); display: grid; place-items: center; }
+.gov-rules > header h2 { font-size: 15px; line-height: 20px; font-weight: 650; letter-spacing: -0.01em; }
+.gov-rules > header p { font-size: 13px; line-height: 18px; color: var(--muted); margin-top: 2px; max-width: 72ch; }
+.gov-rule { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.gov-rule-top { display: flex; gap: 6px 8px; align-items: center; flex-wrap: wrap; }
+.gov-issuer { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 650; color: var(--teal-ink); padding: 3px 9px 3px 7px; border: 1px solid var(--ok-line); border-radius: 999px; background: var(--ok-bg); white-space: nowrap; }
+.gov-rule h3 { font-size: 15px; line-height: 21px; font-weight: 600; overflow-wrap: anywhere; }
+.gov-rule p { font-size: 14px; line-height: 1.55; color: var(--ink-2); max-width: 74ch; }
+.gov-rule .gov-here { color: var(--ink); font-weight: 500; }
+.gov-ref { display: grid; gap: 4px; font-size: 13px; line-height: 18px; margin: 0; }
+.gov-ref div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; }
+.gov-ref dt { color: var(--muted); }
+.gov-ref dd { margin: 0; overflow-wrap: anywhere; }
+.gov-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.gov-link { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 10px; border: 1px solid var(--line-3); border-radius: var(--r-sm); font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-2); max-width: 100%; min-width: 0; transition: border-color 120ms ease-out, background-color 120ms ease-out; }
+.gov-link:hover { border-color: var(--teal-ink); background: var(--sel-2); color: var(--ink); }
+.gov-link.official { color: var(--teal-ink); border-color: var(--ok-line); }
+.gov-link svg { flex: none; }
+.gov-link .host { font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pol-rules { width: 100%; max-width: 780px; scroll-margin-top: 88px; }
+
 /* ----------------------------------------------------------------- pills */
 /* One line, never taller than 22px. A pill that can't fit its container cuts with an ellipsis instead of overflowing. */
 .pill { font-size: 12px; line-height: 16px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; display: inline-block; vertical-align: middle; max-width: 100%; overflow: hidden; text-overflow: ellipsis; flex: none; }

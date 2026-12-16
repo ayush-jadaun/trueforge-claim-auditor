@@ -111,7 +111,8 @@ export const api = {
   claims: () => request("GET", "/api/claims"),
   grievances: () => request("GET", "/api/grievances"),
   insurerReply: (caseId, body) => request("POST", `/api/cases/${enc(caseId)}/insurer-reply`, body),
-  verify: (case_id, text, kind) => request("POST", "/api/verify", { case_id, text, kind }),
+  verify: (case_id, text, kind, extra) => request("POST", "/api/verify", { case_id, text, kind, ...(extra || {}) }),
+  rules: (policy_id) => request("GET", policy_id ? `/api/rules?policy_id=${enc(policy_id)}` : "/api/rules"),
   policy: (id) => request("GET", `/api/policy/${enc(id)}`),
   approvals: () => request("GET", "/api/approvals"),
   // TrueForge fallbacks (3.8), used by the launcher adapter in src/tf/launcher.js

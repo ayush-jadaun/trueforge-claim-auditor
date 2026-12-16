@@ -475,6 +475,20 @@ const run = () => ({
   model: "azure-foundry/deepseek-v4-1-flash-2", model_label: "DeepSeek V4.1 Flash", slot: 1, attempt: 1, session_id: SID, session_url: `http://localhost:8790/sessions/${SID}`, tokens_in: 18234, tokens_out: 1420, result_line: "", error: "", elapsed: 10.2,
 });
 
+const IRDAI_ISSUER = { issued_by: "IRDAI", issuer: "Insurance Regulatory and Development Authority of India", about: "India's insurance regulator, set up by Parliament under the IRDA Act, 1999" };
+const GAZETTE = { official_url: "https://egazette.gov.in/WriteReadData/2024/253325.pdf", official_source: "Gazette of India, Extraordinary, Part III Section 4, 22 March 2024 (F. No. IRDAI/Reg/8/202/2024)" };
+const PRODUCTS_COPY = "https://taxguru.in/corporate-law/insurance-regulatory-development-authority-india-insurance-products-regulations-2024.html";
+const RULES = [
+  { rule: "REG-PED-36", title: "Pre-existing disease waiting period at most 36 months", summary: "For disclosed pre-existing diseases, the waiting period is capped at 36 months of continuous coverage.", circular: "IRDAI (Insurance Products) Regulations 2024, Schedule III, para 7", source_url: PRODUCTS_COPY, verified: true, status: "source_checked", type: "max_waiting", applies_from: "2024-04-01", ...IRDAI_ISSUER, ...GAZETTE, check: { result: "no_conflict" } },
+  { rule: "REG-MORATORIUM-60", title: "Moratorium after 60 months of continuous cover", summary: "General and health insurers face limits on non-disclosure and misrepresentation challenges after 60 continuous months, except established fraud.", circular: "IRDAI (Insurance Products) Regulations 2024, Schedule III, para 8", source_url: PRODUCTS_COPY, verified: true, status: "source_checked", type: "process", applies_from: "2024-04-01", ...IRDAI_ISSUER, ...GAZETTE, check: { result: "information" } },
+  { rule: "REG-NO-PROP-NON-AME", title: "Historical guidance - No proportionate deduction on pharmacy, consumables, implants, devices, diagnostics", summary: "Synthetic comparison only. The historical norms exclude pharmacy, consumables, implants, devices and diagnostics from the associated expenses subject to proportional room cuts.", circular: "Superseded IRDAI/HLT/REG/CIR/151/06/2020, para 4-5", source_url: "https://taxguru.in/corporate-law/health-insurance-revised-norms-proportionate-deductions.html", verified: false, status: "superseded", type: "no_proportionate", applies_from: "2020-10-01", ...IRDAI_ISSUER, check: { result: "per_claim" } },
+  { rule: "REG-CRC", title: "Committee review of repudiation and reasons for deductions", summary: "Repudiation requires approval by the Product Management Committee or its three-member Claims Review Committee. Ask for specific policy terms supporting repudiation or partial disallowance.", circular: "IRDAI Health Insurance Master Circular, 29 May 2024, chapter I, para 17(a)-(b)", source_url: "https://stableinvestor.com/wp-content/uploads/2024/06/Master-Circular-Health-Insurance-29052024.pdf", verified: true, status: "source_checked", type: "process", applies_from: "2024-05-29", ...IRDAI_ISSUER, official_url: "https://irdai.gov.in/web/guest/document-detail?documentId=4942918", official_source: "IRDAI circular IRDAI/HLT/CIR/PRO/84/5/2024, 29 May 2024 (irdai.gov.in)", check: { result: "information" } },
+];
+const RULE_DOCUMENTS = [
+  { id: "ppi-master-circular-2024", match: "Protection of Policyholders", title: "Master Circular on Protection of Policyholders' Interests, 2024", reference: "IRDAI/PP&GR/CIR/MISC/117/9/2024, 5 September 2024", ...IRDAI_ISSUER, status: "in_force", official_url: "https://irdai.gov.in/web/guest/document-detail?documentId=5625747" },
+  { id: "ombudsman-rules-2017", match: "Insurance Ombudsman Rules", title: "Insurance Ombudsman Rules, 2017 (as amended up to 9 November 2023)", reference: "G.S.R. 413(E), 25 April 2017; last amended by G.S.R. 828(E), 9 November 2023", issued_by: "Government of India", issuer: "Central Government (Ministry of Finance)", about: "Rules made by the Central Government under section 24 of the IRDA Act, 1999", status: "in_force", official_url: "https://www.cioins.co.in/notification/Insurance%20Ombudsman%20Rules,%202017%28%20as%20amended%20till%2009.11.2023%29.pdf" },
+];
+
 const POLICY_BASIC = {
   id: "basic", name: "Synthetic Shield Basic", insurer: "DemoCare Insurance Co.", wording_pdf: null,
   clauses: [
@@ -488,6 +502,7 @@ const POLICY_BASIC = {
     { section: "7", number: "7.1", title: "Sub-limits", text: "Cataract surgery is limited to INR 40,000 per eye." },
   ],
   regulator_check: [],
+  regulator_rules: RULES,
 };
 
 function verify(body) {
@@ -535,6 +550,7 @@ export async function mockApi(method, path, body) {
         { id: "trap", name: "Synthetic Saver", insurer: "DemoCare Insurance Co.", wording_pdf: false, room: "1% of SI/day", copay: "10% on every claim", sub_limits: 1, to_question: 3 },
       ];
     if ((m = p.match(/^\/api\/policy\/([\w-]+)$/))) return m[1] === "basic" ? POLICY_BASIC : { ...POLICY_BASIC, id: m[1], name: "Synthetic Shield Plus" };
+    if (p === "/api/rules") return { regulator: { name: "IRDAI" }, rules: RULES, documents: RULE_DOCUMENTS };
     if (p === "/api/approvals") return approvalsApi();
     if (p === "/api/sessions") return mockTf.listSessions();
     if ((m = p.match(/^\/api\/sessions\/([\w-]+)\/pending$/))) return [...view(m[1]).pending, ...view(m[1]).questions];
