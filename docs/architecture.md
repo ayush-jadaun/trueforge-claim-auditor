@@ -140,6 +140,7 @@ Run `python -m pytest -q tests/test_answer_cache.py tests/test_chat_scope.py` wi
 - `plain` on `/api/result/{case_id}`: a plain-English verdict, the money strip, the cuts grouped by reason and the next steps. It's built in `claimaudit/plain.py` from the engine result, with no model involved.
 - `/api/overview`, `/api/claims`, `/api/grievances`, `/api/portfolio`, `/api/fanout` and `/api/bill-preview/{case_id}`.
 - `POST /api/runs` starts a claim or policy run (`fresh: true` bypasses answer replay) and `POST /api/runs/route` says which kind of task a message is.
+- `GET /api/runs` lists the newest 20 runs. Runs are saved to `runs.json` (newest 50, beside the answer cache or at `RUNS_FILE`) and reloaded at start; a run that was in progress when the launcher stopped comes back as `failed`, step "interrupted by a restart". Its TrueForge session is not resumed.
 - `POST /api/cases` saves a new claim from the app as `cases/{case_id}/`. The body is `{case_id, files: [{name, data}]}` with each file in base64. It accepts only `claim.json`, `bill.csv`, `bill.pdf`, `settlement.csv`, `settlement.pdf`, `estimate.json` and `quote.csv`, up to 16,000,000 bytes together. It returns 409 for a name that already exists, compared without case, and never changes an existing claim. File contents are not checked on upload; the audit flags a bad or oversized file.
 - `POST /api/cases/{id}/insurer-reply` and `POST /api/verify`.
 - `/api/policies`, `/api/policy/{id}` and `/api/policy/{id}/pdf`.

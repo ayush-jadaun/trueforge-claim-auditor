@@ -501,6 +501,66 @@ def new_run(case_id: str, instruction: str, policy_id: str = "") -> dict:
     return run
 
 
+# ------------------------------------------------------------------------------------------------ runs kept across restarts
+ACTIVE_STATES = ("queued", "running", "waiting_approval", "waiting_answer")
+KEEP_RUNS = 50
+SAVE_EVERY = 2.0  # seconds; the saver writes only when a run changed, so streamed events cost at most one write per tick
+
+
+def runs_file() -> Path:
+    """Next to the saved answers: /state/cache in the deployment (a volume), .cache/ (gitignored) locally."""
+    return Path(os.getenv("RUNS_FILE") or Path(os.getenv("ANSWER_CACHE_DIR", ROOT / ".cache")) / "runs.json")
+
+
+def save_runs(path: Path | None = None) -> str:
+    from claimaudit.overrides import write_json_atomic
+    path = path or runs_file()
+    with LOCK:
+        newest = sorted(RUNS.values(), key=lambda r: -r["started"])[:KEEP_RUNS]
+        text = json.dumps(newest, default=str, ensure_ascii=False)  # snapshot under the lock; runs change in place
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_json_atomic(path, json.loads(text))
+    return text
+
+
+def load_runs(path: Path | None = None) -> int:
+    """Load saved runs. A run that was still going when the process stopped cannot be resumed: it is marked failed
+    (the page shows 'Stopped' and offers to start it again). A missing or unreadable file starts empty."""
+    path = path or runs_file()
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+        if not isinstance(saved, list):
+            raise ValueError("not a list")
+    except Exception as e:
+        print(f"launcher: ignoring saved runs in {path} ({e})", flush=True)
+        return 0
+    n = 0
+    with LOCK:
+        for r in saved[:KEEP_RUNS]:
+            if not isinstance(r, dict) or not isinstance(r.get("run_id"), str) or r["run_id"] in RUNS:
+                continue
+            if r.get("state") in ACTIVE_STATES:
+                r.update(state="failed", step="interrupted by a restart",
+                         error="The app restarted while this run was in progress. Start it again.")
+                r.setdefault("events", []).append({"t": r.get("elapsed", 0.0), "text": "interrupted by a restart"})
+            RUNS[r["run_id"]] = r
+            n += 1
+    return n
+
+
+def _saver(path: Path) -> None:
+    last = None
+    while True:
+        time.sleep(SAVE_EVERY)
+        try:
+            with LOCK:
+                now = json.dumps(sorted(RUNS.values(), key=lambda r: -r["started"])[:KEEP_RUNS], default=str, ensure_ascii=False)
+            if now != last:
+                last = save_runs(path)
+        except Exception as e:  # a full disk must never stop the launcher
+            print(f"launcher: could not save runs ({e})", flush=True)
+
+
 def model_chain(task="standard") -> list[tuple[int, str]]:
     m1 = os.getenv("MODEL_1") or os.getenv("MODEL_NAME") or ""
     chain = [(i, m) for i, m in ((1, m1), (2, os.getenv("MODEL_2", "")), (3, os.getenv("MODEL_3", ""))) if m.strip()]
@@ -839,6 +899,8 @@ def serve(port: int | None = None) -> ThreadingHTTPServer | None:
     httpd = ThreadingHTTPServer((host, port), Handler)
     httpd.approval_code = secrets.token_urlsafe(16)
     print(f"Local web approval code for this launch: {httpd.approval_code}", flush=True)
+    load_runs()
+    threading.Thread(target=_saver, args=(runs_file(),), daemon=True).start()
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd
 

@@ -69,6 +69,8 @@ This table shows the rehearsal configuration, not the defaults in [.env.example]
 
 **Cost per run.** `GET /api/runs` includes `cost_inr` for each run: for every attempt, (tokens in − cached) × input rate + cached × cached rate + tokens out × output rate, using that attempt’s model in `CACHE_PRICES_USD` (USD per million tokens, the same prices the cache page uses), converted at `USD_INR_RATE` (default 85, the rate used in [results](docs/results.md)). If any attempt’s model has no price, or the run was a saved answer, `cost_inr` is `null` and the app shows no cost. No provider price is built in.
 
+**Runs survive a restart.** The launcher saves its newest 50 runs to `runs.json` next to the answer cache (`ANSWER_CACHE_DIR`: `/state/cache` on the Docker `state` volume, `.cache/` locally; `RUNS_FILE` overrides the path), at most once every 2 seconds and only when a run changed. After a restart or redeploy `GET /api/runs` still lists them. A run that was still going (queued, running or waiting for an approval or answer) is not resumed: it comes back as `failed` with the step "interrupted by a restart", and the app offers to start it again. A missing or unreadable file is logged and the launcher starts with no runs.
+
 ## Verification and limitations
 
 Run **`docker compose run --rm score`** or, in a native Python environment, **`python -m claimaudit.score`**. Each [fixture](tests/cases) has an `expected.json`; [this example](tests/cases/j03-normal/expected.json) checks the settlement dispute. The offline scorer reports differences and exits nonzero on failure. It does not test model quality or approvals.

@@ -1,9 +1,14 @@
 import csv
 import json
+import os
+import tempfile
 
 import pytest
 
 from claimaudit.loader import parse_money
+
+# A launcher started by a test saves its runs here, never into the repo's .cache/ (claimaudit/launcher.py runs_file).
+os.environ.setdefault("RUNS_FILE", os.path.join(tempfile.mkdtemp(prefix="bimaaudit-runs-"), "runs.json"))
 
 CLAIM = {
     "claim_id": "T-1", "policy_id": "basic", "patient_age": 45,
