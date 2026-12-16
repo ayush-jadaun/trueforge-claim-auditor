@@ -427,25 +427,21 @@ a.claim-cell:hover > :first-child { color: var(--teal-ink); }
 .subject-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .subject-text b { font-size: 14px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 120ms ease-out; }
 .subject-text small { font-size: 12.5px; line-height: 18px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* two cards a row: four policies sit two by two instead of three and one left over */
-.policy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-@media (max-width: 639px) { .policy-grid { grid-template-columns: minmax(0, 1fr); } }
-.pcard { --acc: var(--teal); min-height: 230px; display: flex; flex-direction: column; gap: 12px; text-align: left; padding: 18px 20px 18px; border-radius: 18px; border: 1px solid var(--line-2); border-top: 4px solid var(--acc); background: var(--surface); color: var(--ink); cursor: pointer; box-shadow: var(--shadow-xs); transition: border-color 0.18s, transform 0.18s, box-shadow 0.18s; }
-.pcard:hover, .pcard:focus-visible { border-color: color-mix(in srgb, var(--acc) 55%, var(--line-2)); border-top-color: var(--acc); transform: translateY(-3px); box-shadow: 0 12px 28px rgba(16, 24, 40, 0.10); }
-.pcard-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.pcard-badge { width: 42px; height: 42px; flex: none; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--acc) 22%, transparent); }
-.pcard-name { display: flex; flex-direction: column; gap: 3px; }
-.pcard-name .t1 { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; }
-.pcard-name .t2 { font-size: 13px; color: var(--muted); }
+/* policies: one table, the same white panel as the claim list, so both tabs look like one screen */
+.policy-table-wrap { background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-lg); overflow-x: auto; }
+.policy-table { min-width: 560px; }
+.policy-table tbody tr { cursor: pointer; }
+.policy-table th[scope="row"] { font-weight: 400; white-space: normal; min-width: 150px; }
+.policy-name { display: block; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink); }
+.policy-sub { display: block; font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.policy-flag { display: inline-flex; align-items: center; gap: 6px; color: var(--warn); font-weight: 600; white-space: nowrap; }
+.policy-table td .btn { min-width: 64px; justify-content: center; }
+.policy-table td { white-space: nowrap; }
+.policy-table td:nth-child(3) { white-space: normal; min-width: 96px; }
 .pcard-facts { margin: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .pcard-facts div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .pcard-facts dt { color: var(--muted); }
 .pcard-facts dd { margin: 0; font-weight: 600; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
-.pcard-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; }
-.pcard-foot .go { font-weight: 600; color: var(--acc); display: inline-flex; align-items: center; gap: 6px; }
-.pcard-foot .go svg { transition: transform 0.18s; }
-.pcard:hover .pcard-foot .go svg { transform: translateX(3px); }
-@media (prefers-reduced-motion: reduce) { .pcard, .pcard-foot .go svg { transition: none; } .pcard:hover, .pcard:focus-visible { transform: none; } }
 /* The brief: the chosen claim or policy, its next step as one button, and questions that fit it. */
 .brief { display: flex; flex-direction: column; gap: 16px; }
 .brief > .link-btn { align-self: flex-start; }

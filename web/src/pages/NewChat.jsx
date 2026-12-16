@@ -15,7 +15,6 @@ import { Empty, MoneyText, Pill, Skeleton } from "../components/ui.jsx";
 export const policyTitle = (p, fallback = "") => String((p && p.name) || fallback).replace(/^Synthetic /, "");
 export const estimateInstruction = (caseId) => `Estimate what claim ${caseId} will pay before admission`;
 
-const ACCENTS = ["#31877c", "#4f63c9", "#b7791f", "#9b4dca", "#c2553a", "#2f7fb5"];
 const claimTone = (r) => (r.stage === "waiting_for_you" ? "warn" : r.stage === "with_insurer" || r.stage === "resolved" ? "ok" : toneFromStatusLabel(r.status_label));
 const claimStatus = (r) => r.status_label || (r.audited ? "Audited" : "Not audited");
 
@@ -85,16 +84,12 @@ export function StartPage({ tab, setTab, rows, rowsLoaded, policies, policiesLoa
             </Empty>
           )
         ) : policies.length ? (
-          <div className="policy-grid">
-            {policies.map((p, i) => (
-              <PolicyCard key={p.id} p={p} accent={ACCENTS[i % ACCENTS.length]} onPick={() => onPickPolicy(p.id)} />
-            ))}
-          </div>
+          <PolicyTable policies={policies} onPick={onPickPolicy} />
         ) : policiesLoading ? (
-          <div className="policy-grid">
-            <Skeleton h={230} r={16} />
-            <Skeleton h={230} r={16} />
-            <Skeleton h={230} r={16} />
+          <div className="stack" style={{ gap: 8 }}>
+            <Skeleton h={52} r={10} />
+            <Skeleton h={52} r={10} />
+            <Skeleton h={52} r={10} />
           </div>
         ) : (
           <Empty title={offline ? "Policies aren't available" : policiesError ? "Couldn't load the policies" : "No policies found"}>
@@ -112,9 +107,6 @@ function ClaimRow({ r, approval, busy, onOpen, onAudit }) {
   return (
     <li className="subject">
       <button type="button" className="subject-main" onClick={onOpen} title={`Ask about ${name}`}>
-        <span className="ico-tile sm">
-          <Icon name={estimate ? "pie" : "doc"} size={17} width={1.9} />
-        </span>
         <span className="subject-text">
           <b>{name}</b>
           <small>{claimSub(r)}</small>
@@ -163,28 +155,63 @@ function PolicyFacts({ p }) {
   );
 }
 
-function PolicyCard({ p, accent, onPick }) {
+/** The policies side by side: what someone choosing between them compares. A row opens that policy's brief. */
+function PolicyTable({ policies, onPick }) {
   return (
-    <button type="button" className="pcard" style={{ "--acc": accent }} onClick={onPick}>
-      <span className="pcard-top">
-        <span className="pcard-badge">
-          <Icon name="shield" size={20} />
-        </span>
-        <PolicyStatus p={p} />
-      </span>
-      <span className="pcard-name">
-        <span className="t1">{policyTitle(p)}</span>
-        <span className="t2">{p.insurer || "Imported policy"}</span>
-      </span>
-      <PolicyFacts p={p} />
-      <span className="pcard-foot">
-        <span className="muted">{p.wording_pdf ? "Full wording available" : "Rule summary"}</span>
-        <span className="go">
-          Ask about it
-          <Icon name="go" size={14} width={2.2} />
-        </span>
-      </span>
-    </button>
+    <div className="policy-table-wrap">
+      <table className="t policy-table">
+        <thead>
+          <tr>
+            <th scope="col">Policy</th>
+            <th scope="col">Room rent</th>
+            <th scope="col">Co-pay</th>
+            <th scope="col" className="r">Sub-limits</th>
+            <th scope="col" title="Clauses that conflict with an IRDAI rule BimaAudit checks">IRDAI check</th>
+            <th scope="col">
+              <span className="sr">Open</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {policies.map((p) => (
+            <tr key={p.id} className="hoverable" onClick={() => onPick(p.id)}>
+              <th scope="row">
+                <span className="policy-name">{policyTitle(p)}</span>
+                <span className="policy-sub">
+                  {p.insurer || "Imported policy"}
+                  {p.wording_pdf ? "" : ", rule summary only"}
+                </span>
+              </th>
+              <td>{p.room || "No limit"}</td>
+              <td>{p.copay || "None"}</td>
+              <td className="r money">{p.sub_limits || 0}</td>
+              <td>
+                {p.to_question ? (
+                  <span className="policy-flag">
+                    <Icon name="warn" size={14} width={2.2} />
+                    {plural(p.to_question, "clause")} flagged
+                  </span>
+                ) : (
+                  <span className="muted">None flagged</span>
+                )}
+              </td>
+              <td className="r">
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onPick(p.id);
+                  }}
+                >
+                  Ask
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -222,9 +249,6 @@ export function ClaimBrief({ row, caseId, plain, res, loading, approval, startin
       </button>
       <section className="brief-card">
         <div className="brief-head">
-          <span className="ico-tile">
-            <Icon name={estimate ? "pie" : "doc"} size={19} width={1.9} />
-          </span>
           <div className="subject-text">
             <b>{name}</b>
             <small>{row ? claimSub(row) : caseId}</small>
@@ -321,9 +345,6 @@ export function PolicyBrief({ policy, policyId, loading, canSend, onBack, onAsk 
       </button>
       <section className="brief-card">
         <div className="brief-head">
-          <span className="ico-tile">
-            <Icon name="shield" size={19} width={1.9} />
-          </span>
           <div className="subject-text">
             {loading ? <Skeleton w={180} h={24} r={6} /> : <b>{policyTitle(policy, policyId)}</b>}
             <small>{(policy && policy.insurer) || "Policy"}</small>
