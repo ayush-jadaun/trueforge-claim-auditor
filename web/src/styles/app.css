@@ -414,14 +414,17 @@ a.claim-cell:hover > :first-child { color: var(--teal-ink); }
 .subject-list { list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--shadow-xs); }
 .subject { display: flex; align-items: center; gap: 12px; padding: 0 12px 0 0; border-radius: var(--r-md); }
 .subject + .subject { box-shadow: 0 -1px 0 var(--line); }
-.subject > .btn { min-width: 76px; }
+/* one width for Audit, Estimate, Review and Ask, so the buttons form a straight column */
+.subject > .btn { min-width: 88px; justify-content: center; }
 .subject-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 4px 10px 10px; border: 0; background: transparent; border-radius: var(--r-md); text-align: left; color: var(--ink); font: inherit; transition: background-color 120ms ease-out; }
 .subject-main:hover { background: var(--surface-2); }
 .subject-main:hover b { color: var(--teal-ink); }
 .subject-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .subject-text b { font-size: 14px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 120ms ease-out; }
 .subject-text small { font-size: 12.5px; line-height: 18px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.policy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+/* two cards a row: four policies sit two by two instead of three and one left over */
+.policy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 639px) { .policy-grid { grid-template-columns: minmax(0, 1fr); } }
 .pcard { --acc: var(--teal); min-height: 230px; display: flex; flex-direction: column; gap: 12px; text-align: left; padding: 18px 20px 18px; border-radius: 18px; border: 1px solid var(--line-2); border-top: 4px solid var(--acc); background: var(--surface); color: var(--ink); cursor: pointer; box-shadow: var(--shadow-xs); transition: border-color 0.18s, transform 0.18s, box-shadow 0.18s; }
 .pcard:hover, .pcard:focus-visible { border-color: color-mix(in srgb, var(--acc) 55%, var(--line-2)); border-top-color: var(--acc); transform: translateY(-3px); box-shadow: 0 12px 28px rgba(16, 24, 40, 0.10); }
 .pcard-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

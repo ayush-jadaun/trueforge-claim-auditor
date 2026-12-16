@@ -382,7 +382,7 @@ export default function Assistant() {
         ) : null}
 
         <div className="chat-scroll">
-          <div className={`chat-col${onStart && tab === "policies" ? " wide" : ""}`}>
+          <div className={`chat-col${onStart ? " wide" : ""}`}>
             {onStart ? (
               <StartPage
                 tab={tab}
