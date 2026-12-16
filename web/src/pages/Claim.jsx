@@ -7,6 +7,7 @@ import { ago, clauseNumber, inr, plural, shortDate } from "../lib/format.js";
 import { CUT, VERDICT, toneFromStatusLabel } from "../lib/labels.js";
 import { Icon } from "../components/Icons.jsx";
 import { Empty, ErrorNote, MoneyText, Pill, RichText, Skeleton, SkeletonCard } from "../components/ui.jsx";
+import GovRules from "../components/GovRules.jsx";
 import { StatusBanners } from "../App.jsx";
 
 const ICON = { room_rent_cap: "room", proportionate: "pie", copay: "pct" };
@@ -259,7 +260,7 @@ function ClaimBody({ caseId, data, audit, plain, row, pending, tab, setTab }) {
       ) : tab === "letter" ? (
         <InsurerLetter settle={settle} />
       ) : tab === "rights" ? (
-        <Rights rights={audit.rights || []} />
+        <Rights rights={audit.rights || []} policyId={plain && plain.policy ? plain.policy.id : ""} />
       ) : (
         <Activity actions={data.actions || []} />
       )}
@@ -647,23 +648,28 @@ function InsurerLetter({ settle }) {
   );
 }
 
-function Rights({ rights }) {
-  if (!rights.length) return <Empty title="No regulator rule was broken">The insurer's cuts don't go against the IRDAI rules we check.</Empty>;
+/** Every government rule the audit checks: the ones raised on this claim first, then the rest, each with its source. */
+function Rights({ rights, policyId }) {
+  const cat = useLoad(() => api.rules(policyId || undefined), [policyId]);
+  const all = (cat.data && cat.data.rules) || [];
+  const byId = Object.fromEntries(all.map((r) => [r.rule, r]));
+  const raised = rights.map((r) => ({ ...(byId[r.rule] || {}), ...r, check: undefined, id: r.rule }));
+  const ids = new Set(rights.map((r) => r.rule));
+  const others = all.filter((r) => !ids.has(r.rule)).map((r) => ({ ...r, id: r.rule }));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      {rights.map((r) => (
-        <article key={r.rule} className="card card-pad card-16">
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <h2 style={{ fontSize: 18 }}>{r.title}</h2>
-            <Pill tone="cut">Your right</Pill>
-          </div>
-          <p style={{ fontSize: 15, lineHeight: 1.55, color: "var(--ink-2)" }}>{r.summary}</p>
-          {r.why ? <p className="muted" style={{ fontSize: 14 }}>On this claim: {r.why}</p> : null}
-          <span className="mono muted" style={{ fontSize: 12 }}>
-            {r.circular} · Rule {r.rule}
-          </span>
-        </article>
-      ))}
+      {raised.length ? (
+        <GovRules rules={raised} title="Government rules raised on this claim" note="The audit cites these in its grounds. They are possible grounds to question, not a ruling." />
+      ) : (
+        <div className="banner notice ok" role="status">
+          <span className="grow">No government rule was raised on this claim: the insurer's cuts don't go against the rules we check. The rules are listed below all the same.</span>
+        </div>
+      )}
+      {others.length ? (
+        <GovRules rules={others} title="Other government rules that were checked" note="Listed whether or not anything breaks them, so you can see what the audit looked at and read each rule yourself." />
+      ) : cat.loading ? (
+        <Skeleton h={160} r={12} />
+      ) : null}
     </div>
   );
 }
