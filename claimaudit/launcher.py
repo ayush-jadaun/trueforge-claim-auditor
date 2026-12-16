@@ -679,6 +679,13 @@ def case_result(case_id: str) -> dict | None:
     return out
 
 
+def allowed_origins() -> set[str]:
+    """Local dev/preview pages, plus the deployed HTTPS origin(s) from LAUNCHER_ALLOWED_ORIGINS (comma-separated).
+    The deployment's reverse proxy still forwards Host: localhost, so the DNS-rebinding guard below is unchanged."""
+    extra = {o.strip().rstrip("/") for o in os.getenv("LAUNCHER_ALLOWED_ORIGINS", "").split(",") if o.strip()}
+    return ALLOWED_ORIGINS | extra
+
+
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
 
 
@@ -767,7 +774,7 @@ class Handler(BaseHTTPRequestHandler):
         if self._host_refused():
             return
         origin = self.headers.get("Origin")
-        if origin and origin not in ALLOWED_ORIGINS:  # a page on another site may not start runs
+        if origin and origin not in allowed_origins():  # a page on another site may not start runs
             return self._send(403, {"error": "origin not allowed"})
         if "application/json" not in (self.headers.get("Content-Type") or ""):
             return self._send(415, {"error": "send JSON"})
