@@ -21,7 +21,7 @@ If an Azure host is blocked, check the configured resource’s HTTPS endpoint an
 
 - Start `Audit claim sample-normal`. Expect ₹39,200 payable and ₹4,200 shortfall. Deny a grievance and check no new receipt exists. If testing approval, use a separate synthetic copy and check the mock reference.
 - Start `Audit claim sample-missing-docs`. Check the document list and the proposed request. Review `sample-settlement-pdf` for the pharmacy deduction and net shortfall. A PDF **bill** requires review before saving extracted rows; an insurer’s settlement PDF is a different input.
-- Confirm the TrueForge session shows tool calls. Keep a clearly labelled sample approval available in case neither unseen input needs one. Use the [timed script](demo-script.md). Do not use scripted auto-approval for the live demonstration.
+- Click **TrueForge session** in the chat header and confirm the session shows tool calls. A chat without that button was a saved answer and has no session, which means judge mode is off. Keep a clearly labelled sample approval available in case neither unseen input needs one. Use the [timed script](demo-script.md). Do not use scripted auto-approval for the live demonstration.
 
 ## At handover
 

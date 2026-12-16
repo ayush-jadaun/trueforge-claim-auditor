@@ -7,7 +7,7 @@ Finish the [preflight](dry-run.md) before freeze. Keep the app, its matching Tru
 | Time | Show | Explain |
 |---|---|---|
 | 0:00–0:40 | Load both folders under `cases/`. Start each in a separate tab with `Audit claim <id>`. | These are the judges’ inputs, with the same instruction as our samples. |
-| 0:40–1:20 | Open the TrueForge session and its tool calls. | The model selects tools and drafts the explanation. Python applies the contract in a fixed order. |
+| 0:40–1:20 | Click **TrueForge session** in the chat header to open the session and its tool calls. | The model selects tools and drafts the explanation. Python applies the contract in a fixed order. |
 | 1:20–2:30 | On the normal claim, trace one deduction from the bill row to its policy clause. | Show billed, admissible, payable, insurer payment and the signed difference. Use the actual result, not a memorized number. |
 | 2:30–3:30 | Open the hard claim. | Show the disputed row or the exact flag and correction. If information is missing, leave the question open. A blocked claim is not a zero-rupee settlement. |
 | 3:30–4:30 | Show an approval in TrueForge and accept or decline it. If neither claim triggers one, use the labelled sample. | Read the request and amount. Show a local receipt only if approved. A denial is not a filing. |
