@@ -63,7 +63,7 @@ python scripts/setup_agent.py --schedule-paused
 npm --prefix web run dev
 ```
 
-Open [the app](http://localhost:3000) and [TrueForge](http://localhost:8790). The first terminal serves the MCP endpoint on 8000 and the launcher on 8765. Keep its approval code private. The launcher can create an inline agent when the registered spec is stale. Re-register after changing models, tools or instructions so direct TrueForge runs match the code.
+Open [the app](http://localhost:3000) and [TrueForge](http://localhost:8790). The first terminal serves the MCP endpoint on 8000, the email tools' MCP endpoint on 8001 and the launcher on 8765. Keep its approval code private. The launcher can create an inline agent when the registered spec is stale. Re-register after changing models, tools or instructions so direct TrueForge runs match the code.
 
 `--schedule-paused` creates missing schedules without enabling them. `--schedule` explicitly updates the two schedules, resetting the inbox to paused and escalation to active. A scheduled model run can spend credits.
 

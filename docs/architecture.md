@@ -57,6 +57,27 @@ The ordinary audit agent exposes 32 tools. Eight require approval by name, with 
 - The launcher can grant time-limited trust for `save_extracted_bill` or `set_row_category` (1–30 minutes). Filing tools still need individual approvals. See [web approval controls](../web/README.md).
 - When an insurer reply indicates escalation, eligibility still depends on a matching grievance record. Do not infer that a complaint was filed from the recommendation alone.
 
+## Emails to the hospital or the insurer
+
+A grievance and a document request are fixed letters, each allowed in one situation. An email is the open one: the person asks for it in their own words ("Email the hospital about the room rent on row 1", "Write to the insurer and ask which clause allows the pharmacy cut") and can ask for any tone, length or emphasis.
+
+- **A separate agent on a separate connector.** The launcher sends a message that opens with a request to write to the hospital or the insurer (`routing.email_party`) to an email agent (`routing.email_spec`). Its three tools are served by a second MCP server in the same process (`claimaudit/mailtools.py`, port `MAIL_MCP_PORT`, default 8001, connector `claim-auditor-mail`). The launcher registers that connector with TrueForge each time an email chat starts (registering it again changes nothing), so there is no extra setup command. The audit, batch and watcher agents are attached to `claim-auditor-tools` only: their tools, prompts and gates are unchanged, and none of them can send an email.
+- **The tools.** `email_brief(case_id, party)` runs the audit and returns what the email may use: the recipient, the audit's figures, each deduction with its rows and clause, the bill rows, the regulator rules the audit cites (insurer only) and the drafting rules. Like `audit_claim`, it saves `audit.json`. `check_email` checks a draft. `send_email` needs approval in TrueForge (named, plus the `@write` and `@destructive` selectors), repeats the check, and writes one record to `outbox/mail`.
+- **What the server enforces** (`claimaudit/correspondence.py`): the recipient is the hospital's billing desk or the insurer's claims team, never an address; every rupee figure, percentage and deadline must be the audit's; the claim id must be stated; a request for money to the insurer must equal the audit's net shortfall; no links or addresses other than the sources of the cited rules; no threats, promises, concessions or instruction-like text; at most 6,000 characters. An audit that stopped gets no email. The same email to the same party is sent once, and after three refused drafts of one email the server stops accepting drafts.
+- **Changing the draft.** Declining with a reason, or editing the text on the approval card, sends the change back to the agent, which drafts again and asks again. Follow-up messages in an email chat stay in its session.
+- **Delivery.** There is none outside this computer. The receipt says `delivery: local_only`, as for every other send, and the claim's Activity tab lists the email with its reference.
+
+Measured once, on 16 Dec 2026 with Grok 4.7 on `sample-settlement-pdf`: an email to the hospital with one requested redraft took 19.8 seconds of agent time (excluding the time waiting for a person) and 34,799 input tokens, of which 22,784 were read from the provider's cache, and 848 output tokens. This has not been run in the Docker stack.
+
+## Government rules on screen
+
+A rule made by the regulator or the government is shown as one, not as a policy term: its issuer, its reference, whether it is in force or superseded, and links to read it. It is shown whether or not anything breaks it.
+
+- `GET /api/rules[?policy_id=…]` returns every rule in `policies/regulator_rules.yaml` with those fields, and the documents the escalation steps cite (the Master Circular on Protection of Policyholders' Interests, the Insurance Ombudsman Rules 2017, Bima Bharosa). With a policy, each rule carries a result: `conflict`, `no_conflict`, `per_claim` (tested on each claim, not on the wording) or `information` (a process rule). `GET /api/policy/{id}` carries the same list as `regulator_rules`.
+- `official_url` is the issuing body's own publication: the Gazette of India for the Insurance Products Regulations 2024 and irdai.gov.in for the Health Insurance Master Circular of 29 May 2024. `source_url` remains the copy the cited paragraph was checked against. The five superseded circulars have no official link and are labelled as history.
+- The list is for display only. `rights.rule_ref`, which feeds the audit and the tools the model sees, is unchanged.
+- In the app: the chat lists the rules a turn's tools returned under the answer; the policy page lists all rules with that policy's result; a claim's **Your rights** tab lists the rules raised on the claim, then the rest.
+
 ## Other requests
 
 - Ask “If the room was ₹3,000/day, what would I get?” on `sample-settlement-pdf`. `what_if` uses a copy, never the real filing amount. Allowed changes include room or ICU rates and days, policy, sum insured and rows to remove. The launcher also serves `POST /api/what-if` and `GET /api/room-limits/{policy_id}`.
@@ -120,6 +141,8 @@ Run `python -m pytest -q tests/test_answer_cache.py tests/test_chat_scope.py` wi
 - `POST /api/cases` saves a new claim from the app as `cases/{case_id}/`. The body is `{case_id, files: [{name, data}]}` with each file in base64. It accepts only `claim.json`, `bill.csv`, `bill.pdf`, `settlement.csv`, `settlement.pdf`, `estimate.json` and `quote.csv`, up to 16,000,000 bytes together. It returns 409 for a name that already exists, compared without case, and never changes an existing claim. File contents are not checked on upload; the audit flags a bad or oversized file.
 - `POST /api/cases/{id}/insurer-reply` and `POST /api/verify`.
 - `/api/policies`, `/api/policy/{id}` and `/api/policy/{id}/pdf`.
+- `/api/rules[?policy_id=…]`: the government rules the audit checks, each with its issuer, reference, status and links.
+- `POST /api/verify` also takes `kind: "email"` with `party` and `subject`, the check the email tools apply.
 - TrueForge fallbacks for the browser SDK: `/api/sessions`, `/api/sessions/{sid}/pending`, `POST /api/sessions/{sid}/approval`, `POST /api/sessions/{sid}/messages`, `POST /api/sessions/{sid}/answer`, `/api/schedules` (+ `/{name}/run`, `/{name}/runs`) and `/api/approvals`.
 
 The routes are in `claimaudit/webapi.py` and `claimaudit/launcher.py`. Path parameters are checked against a regex. The body limit is 32,000 bytes, except 24,000,000 for `POST /api/cases`; the Docker Nginx proxy allows 24 MB. Browser POST origins are restricted to localhost or 127.0.0.1 on port 3000 or 4173.
