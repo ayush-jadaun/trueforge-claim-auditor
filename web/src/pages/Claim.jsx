@@ -12,7 +12,7 @@ import { StatusBanners } from "../App.jsx";
 
 const ICON = { room_rent_cap: "room", proportionate: "pie", copay: "pct" };
 const cutIcon = (c) => (c.verdict === "too_much" ? "warn" : ICON[c.key] || (/prop/.test(c.key) ? "pie" : /room/.test(c.key) ? "room" : /co.?pay/.test(c.key) ? "pct" : "doc"));
-const ACTION = { insurer: "Grievance to insurer", email: "Email to hospital", bima_bharosa: "Bima Bharosa complaint", ombudsman: "Ombudsman complaint" };
+const ACTION = { insurer: "Grievance to insurer", email: "Email to hospital", bima_bharosa: "Bima Bharosa complaint", ombudsman: "Ombudsman complaint", mail: "Email" };
 
 /** Highlight the phrase in a clause that the cut turns on (the bracketed exception, if any). */
 function ClauseQuote({ clause }) {
@@ -689,6 +689,22 @@ function Activity({ actions }) {
               <span className="mono">{a.reference}</span> · {shortDate(a.at)}
             </span>
           </div>
+          {a.to || a.subject ? (
+            <div className="doc-meta">
+              {a.to ? (
+                <>
+                  <span className="k">To</span>
+                  <span>{a.to} <span className="muted">(mock outbox, not delivered)</span></span>
+                </>
+              ) : null}
+              {a.subject ? (
+                <>
+                  <span className="k">Subject</span>
+                  <span style={{ fontWeight: 600 }}>{a.subject}</span>
+                </>
+              ) : null}
+            </div>
+          ) : null}
           {a.text ? (
             <div style={{ padding: "16px 20px" }}>
               <RichText text={a.text} className="prose" />
