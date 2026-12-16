@@ -1,5 +1,7 @@
 # BimaAudit · Claim Auditor on TrueForge
 
+Built by **Team Simpletons** for the Forge-a-thon Finale (IIT Bombay, 16 December 2026): **Ayush Jadaun** (lead), **Abhay Agarwal** and **Arnav Raj**.
+
 A hospital bills ₹78,000. The insurer pays ₹37,350. What can the patient question? In [this synthetic claim](cases/sample-settlement-pdf), the policy permits a room-related reduction on surgery but not on pharmacy. After co-pay, the engine calculates ₹44,100 payable and a **₹6,750 shortfall**. BimaAudit shows the rows and policy clauses, drafts a grievance and waits for the policyholder’s decision.
 
 **Use synthetic data only.** No payments or real filings are made. Approved letters and emails go to a mock outbox; when `DEMO_INBOX` is set, a copy is also emailed to that one team-owned demo inbox, never to the insurer, hospital or regulator. Prompts and tool results can reach the configured model provider. The policy packs are fictional; this is not legal advice.
