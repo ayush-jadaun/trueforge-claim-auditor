@@ -628,7 +628,10 @@ def approval(tf, sid: str, body: dict):
             out.update(trusted_until=until_iso)
         except TFError as e:  # the one-off approval below still goes through
             out.update(trusted_until=None, trust_error=e.msg)
-    decision = T.ApprovalAllow() if allow else T.ApprovalDeny(reason=reason.strip() or None if reason else None)  # kept as typed (an edited letter)
+    # The reason is kept as typed (an edited letter). With none, the field is left out: TrueForge 0.188 refuses
+    # reason: null ("expected string, received null"), and a field passed as None is sent as null.
+    why = reason.strip() if reason else ""
+    decision = T.ApprovalAllow() if allow else T.ApprovalDeny(reason=why) if why else T.ApprovalDeny()
     ev = T.UserToolApprovalInputEvent(approval=decision, thread_id=ids["thread_id"], tool_call_id=ids["tool_call_id"])
     _tf(lambda: tf.sessions.create_turn_events(session_id=sid, turn_id=ids["turn_id"], events=[ev]))
     return 200, out
