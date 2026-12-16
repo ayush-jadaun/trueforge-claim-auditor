@@ -74,6 +74,16 @@ On 16 December, the engine passed **21/21** published scenarios, **6/6** holdout
 
 Scanned bills are unsupported. Unknown categories need human input. A model can still make mistakes in prose. The [regulatory review](docs/regulatory-review.md) distinguishes historical comparisons from current obligations. Real reimbursement depends on the actual contract.
 
+## Deploy and CI
+
+**CI.** [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every push and pull request to `main`: `python -m pytest -q` and `python -m claimaudit.score` on Python 3.12, then `npm test` and `npm run build` in `web/` on Node 24.
+
+**Azure VM.** `./deploy/deploy.sh infra` creates the VM with Terraform, and `./deploy/deploy.sh push` ships the committed code and your `.env`, starts the Compose stack and puts Caddy (HTTPS and a password) in front. `./deploy/deploy.sh info` prints the URL and login. Secrets stay in the git-ignored `deploy/.secrets/`.
+
+**CD (pull mode).** `push` also installs a systemd timer on the VM. Every 2 minutes, [deploy/autodeploy.sh](deploy/autodeploy.sh) fetches `main` from GitHub. If `main` has moved and every CI check on that commit passed, it updates the code in `/opt/bimaaudit/app` (`.env` and case files are kept) and runs `docker compose up -d --build`. GitHub needs no secrets and no SSH access. A failed commit is skipped until a newer one lands. Logs: `journalctl -u bimaaudit-autodeploy`.
+
+**Pause CD before a demo:** on the VM, run `touch /opt/bimaaudit/PAUSE`; remove the file to resume. To stop it completely, run `sudo systemctl disable --now bimaaudit-autodeploy.timer`.
+
 ## See it
 
 The app on a live run with Grok 4.7 and synthetic claims, 16 December 2026.

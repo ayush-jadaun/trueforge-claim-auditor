@@ -4,6 +4,8 @@
 #   ./deploy/deploy.sh push    ship the committed code + your .env, start the stack, configure Caddy
 #                              DOMAIN=bimaaudit.example.com ./deploy/deploy.sh push  also serves your own domain
 #                              (DNS A record -> the VM's IP, "DNS only" on Cloudflare); remembered in .secrets/domain
+#                              also installs the autodeploy timer (deploy/autodeploy.sh): green commits on main
+#                              redeploy themselves; pause with: touch /opt/bimaaudit/PAUSE on the VM
 #   ./deploy/deploy.sh info    print the URL and the login
 #   ./deploy/deploy.sh down    destroy every Azure resource this created
 # Secrets (SSH key, site password) live in deploy/.secrets/ (git-ignored). API keys travel only over SSH.
@@ -71,9 +73,10 @@ case "${1:-}" in
     tf_hosts=$(echo "$hosts" | sed 's/, /:8443, /g'):8443
     sed -e "s|__HOSTS_8443__|$tf_hosts|g" -e "s|__HOSTS__|$hosts|g" -e "s|__USER__|$USER_NAME|g" -e "s|__HASH__|$hash|g" \
       deploy/Caddyfile >"$SECRETS/Caddyfile"
+    git rev-parse HEAD >"$SECRETS/deployed-sha"  # autodeploy.sh skips main until it moves past this
 
     scp -i "$SECRETS/id_ed25519" -o UserKnownHostsFile="$SECRETS/known_hosts" \
-      "$SECRETS/app.tar.gz" "$SECRETS/app.env" "$SECRETS/Caddyfile" "$(tfout admin_username)@$fqdn:/opt/bimaaudit/"
+      "$SECRETS/app.tar.gz" "$SECRETS/app.env" "$SECRETS/Caddyfile" "$SECRETS/deployed-sha" "$(tfout admin_username)@$fqdn:/opt/bimaaudit/"
     ssh_vm bash -s <<'REMOTE'
 set -euo pipefail
 cd /opt/bimaaudit
@@ -84,6 +87,10 @@ cd app
 sudo docker compose up -d --build
 sudo install -m 644 ../Caddyfile /etc/caddy/Caddyfile
 sudo systemctl reload caddy || sudo systemctl restart caddy
+# Pull-mode CD: redeploy green commits on GitHub main (pause: touch /opt/bimaaudit/PAUSE)
+install -m 755 deploy/autodeploy.sh ../autodeploy.sh
+sudo install -m 644 deploy/bimaaudit-autodeploy.service deploy/bimaaudit-autodeploy.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now bimaaudit-autodeploy.timer
 sudo docker compose ps --format 'table {{.Service}}\t{{.Status}}'
 REMOTE
     "$0" info
