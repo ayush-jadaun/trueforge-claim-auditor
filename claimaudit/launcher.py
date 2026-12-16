@@ -732,9 +732,13 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self.close_connection = True
             return self._send(400, {"error": "bad Content-Length"})
+        p = self.path.split("?")[0].rstrip("/")
+        from claimaudit import webapi
+        # a claim upload carries its files; every other request is a short JSON message
+        max_body = webapi.MAX_UPLOAD_BODY if p == "/api/cases" else MAX_BODY
         # Read the body (bounded) before any rejection: replying while it is still unread can make Windows reset the
         # socket before the client sees the status. Bodies over DRAIN_LIMIT are never read; the connection is closed.
-        raw = self.rfile.read(size) if 0 < size <= max(MAX_BODY, DRAIN_LIMIT) else b""
+        raw = self.rfile.read(size) if 0 < size <= max(max_body, DRAIN_LIMIT) else b""
         if self._host_refused():
             return
         origin = self.headers.get("Origin")
@@ -742,15 +746,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, {"error": "origin not allowed"})
         if "application/json" not in (self.headers.get("Content-Type") or ""):
             return self._send(415, {"error": "send JSON"})
-        if size < 0 or size > MAX_BODY:
+        if size < 0 or size > max_body:
             self.close_connection = True
-            return self._send(413, {"error": f"body too large (at most {MAX_BODY} bytes)"})
+            return self._send(413, {"error": f"body too large (at most {max_body} bytes)"})
         try:
             body = json.loads(raw or b"{}")
-        except (ValueError, json.JSONDecodeError, UnicodeDecodeError):
+        except (ValueError, json.JSONDecodeError, UnicodeDecodeError, RecursionError):
             return self._send(400, {"error": "bad JSON"})
-        p = self.path.split("?")[0].rstrip("/")
-        from claimaudit import webapi
         if re.fullmatch(r"/api/sessions/[^/]+/approval", p):
             supplied = self.headers.get("X-Approval-Code", "")
             if not supplied.isascii() or not secrets.compare_digest(supplied, self.server.approval_code):

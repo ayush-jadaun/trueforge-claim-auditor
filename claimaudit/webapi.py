@@ -5,9 +5,13 @@ engine (audit.json, the estimate, the escalation rules); this module only select
 endpoints (/api/sessions..., /api/schedules..., /api/approvals) are fallbacks for the browser SDK and use the Python
 trueforge_sdk. Path parameters are validated by regex before any file or TrueForge access.
 """
+import base64
 import json
 import os
 import re
+import secrets
+import shutil
+import threading
 from datetime import date, datetime, timedelta, timezone
 from itertools import islice
 from pathlib import Path
@@ -29,6 +33,11 @@ MAX_REASON = 2000
 MAX_ANSWER = 1000
 QUESTION_TOOL = "ask_user_question"
 MAX_PDF = 20_000_000
+# A claim uploaded from the app (POST /api/cases): the input files of RUBRIC §1 and §11, and nothing else.
+UPLOAD_NAMES = ("claim.json", "bill.csv", "bill.pdf", "settlement.csv", "settlement.pdf", "estimate.json", "quote.csv")
+MAX_UPLOAD_BYTES = 16_000_000  # all files of one claim; above the per-file limits, so the audit can flag FILE_TOO_LARGE
+MAX_UPLOAD_BODY = 24_000_000  # the JSON request that carries them in base64
+UPLOAD_LOCK = threading.Lock()
 KINDS = ("grievance", "document_request", "complaint", "explanation")
 KIND_LABEL = {"submit_grievance": "Grievance to insurer", "send_document_request": "Email to hospital",
               "file_bima_bharosa_complaint": "Bima Bharosa complaint", "file_ombudsman_complaint": "Ombudsman complaint",
@@ -267,6 +276,56 @@ def insurer_reply(case_id: str, body: dict):
     escalation.write_reply(d, reply)
     e = escalation.check_escalation(d, run_case(d))
     return 200, {"ok": True, "reply": reply, "escalation": e}
+
+
+def upload_case(body: dict):
+    """Save a new claim's input files as cases/<case_id>/, the same folder a person would make by hand (RUBRIC §1).
+
+    Only the input files of the rubric are taken, under their fixed names; a saved audit, expected answer or override
+    can never arrive this way. An existing claim is never replaced or added to. The contents are not checked here:
+    a wrong or oversized file is the audit's to flag, so it is stored as given. The folder appears in one step
+    (written under a hidden name, then renamed), so a half-written claim is never listed or audited."""
+    cid, files = body.get("case_id"), body.get("files")
+    if set(body) - {"case_id", "files"}:
+        return 400, {"error": "send only case_id and files"}
+    if not isinstance(cid, str) or not CASE.fullmatch(cid):
+        return 400, {"error": "The claim name may use only letters, digits, - and _, up to 64 characters"}
+    if not isinstance(files, list) or not files or len(files) > len(UPLOAD_NAMES):
+        return 400, {"error": f"Choose 1 to {len(UPLOAD_NAMES)} files"}
+    data, total = {}, 0
+    for f in files:
+        name = f.get("name") if isinstance(f, dict) else None
+        text = f.get("data") if isinstance(f, dict) else None
+        name = name.lower() if isinstance(name, str) else ""
+        if name not in UPLOAD_NAMES:
+            return 400, {"error": f"A claim takes only these files: {', '.join(UPLOAD_NAMES)}"}
+        if name in data:
+            return 400, {"error": f"{name} was sent twice"}
+        try:
+            data[name] = base64.b64decode(text, validate=True) if isinstance(text, str) else None
+        except ValueError:
+            data[name] = None
+        if data[name] is None:
+            return 400, {"error": f"{name} could not be read"}
+        total += len(data[name])
+    if total > MAX_UPLOAD_BYTES:
+        return 413, {"error": f"These files are {total:,} bytes together; an upload takes at most {MAX_UPLOAD_BYTES:,}"}
+    root = _cases_dir()
+    tmp = root / f".upload-{secrets.token_hex(8)}"
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        with UPLOAD_LOCK:
+            # compared without case: Windows and macOS would treat "Judge-1" and "judge-1" as the same folder
+            if cid.lower() in {p.name.lower() for p in root.iterdir()}:
+                return 409, {"error": f"A claim named '{cid}' already exists. Choose another name."}
+            tmp.mkdir()
+            for name, raw in data.items():
+                (tmp / name).write_bytes(raw)
+            os.rename(tmp, root / cid)
+    except OSError:
+        shutil.rmtree(tmp, ignore_errors=True)
+        return 400, {"error": f"Couldn't save a claim named '{cid}'. Try another name."}
+    return 201, {"case_id": cid, "files": sorted(data)}
 
 
 def verify(body: dict):
@@ -730,6 +789,8 @@ def route_post(path: str, body: dict):
     if not isinstance(body, dict):
         return 400, {"error": "send a JSON object"}
     try:
+        if path == "/api/cases":
+            return upload_case(body)
         m = re.fullmatch(r"/api/cases/([^/]+)/insurer-reply", path)
         if m:
             return insurer_reply(m.group(1), body) if CASE.fullmatch(m.group(1)) else (404, {"error": "unknown case"})
