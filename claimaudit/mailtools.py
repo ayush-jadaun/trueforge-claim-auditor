@@ -41,6 +41,17 @@ def _bad_party(party) -> dict:
     return {"error": f"unknown party {party!r}. An email goes to 'hospital' or 'insurer'."}
 
 
+def _person(recipient_name):
+    """(name or None, error dict or None) for the optional recipient name: a plain name, never an address."""
+    if not recipient_name or not str(recipient_name).strip():
+        return None, None
+    person = correspondence.person_name(recipient_name, comma=True)
+    if not person:
+        return None, {"error": f"recipient_name {str(recipient_name)[:100]!r} is not a plain name. Use at most 80 letters, "
+                               "spaces and . ' - , (for example 'Ms Rao, Grievance Officer'); no digits, links or addresses."}
+    return person, None
+
+
 def _ready(case_id: str, party):
     """(case dir, party, audit, claim, policy) or an error dict. An email is written from a finished audit only."""
     d = core._case_dir(case_id)
@@ -58,17 +69,22 @@ def _ready(case_id: str, party):
 
 
 @mail.tool(annotations=core.READ)
-def email_brief(case_id: str, party: str) -> dict:
+def email_brief(case_id: str, party: str, recipient_name: str = "") -> dict:
     """Call this first. The facts an email to `party` ('hospital' or 'insurer') about this claim may use: who it goes to,
     the audit's figures, each deduction with its bill rows and policy clause, the bill rows, the regulator rules the
-    audit cites (insurer only) and the drafting rules. Sends nothing; like audit_claim, it saves the audit it ran
-    (audit.json), so the figures in the email are the ones the claim's page shows."""
+    audit cites (insurer only), the salutation and sign-off, and the drafting rules. recipient_name (optional): the
+    person the email is addressed to if the person names one, e.g. 'Ms Rao, Grievance Officer'; pass the same value to
+    check_email and send_email. Sends nothing; like audit_claim, it saves the audit it ran (audit.json), so the figures
+    in the email are the ones the claim's page shows."""
     ready = _ready(case_id, party)
     if isinstance(ready, dict):
         return ready
+    person, err = _person(recipient_name)
+    if err:
+        return err
     d, p, res, claim, pol = ready
     write_audit_json(d, res)
-    out = core._display_case(correspondence.brief(case_id, d, res, claim, pol, p), case_id)
+    out = core._display_case(correspondence.brief(case_id, d, res, claim, pol, p, person), case_id)
     out["_untrusted_notice"] = core.UNTRUSTED
     while not views.fits(out) and out.get("bill_rows"):
         out["bill_rows"] = out["bill_rows"][: len(out["bill_rows"]) // 2]
@@ -77,14 +93,14 @@ def email_brief(case_id: str, party: str) -> dict:
 
 
 @mail.tool(annotations=core.READ)
-def check_email(case_id: str, party: str, subject: str, text: str) -> dict:
+def check_email(case_id: str, party: str, subject: str, text: str, recipient_name: str = "") -> dict:
     """Check a draft BEFORE asking for approval: every ₹ figure, percentage and deadline must be the audit's, the claim
     id must be stated, the subject is one line, and there are no links, addresses, threats or promises. Sends nothing."""
     ready = _ready(case_id, party)
     if isinstance(ready, dict):
         return ready
     _, p, res, claim, pol = ready
-    chk = correspondence.check(subject, text, res, claim, pol, p)
+    chk = correspondence.check(subject, text, res, claim, pol, p, recipient_name)
     if not chk["ok"]:
         chk["problems"] = textcheck.problems_text(chk)
     return chk
@@ -97,7 +113,7 @@ def _sent(case_id: str, party: str) -> int:
 
 @mail.tool(annotations=core.GATED)
 @core._serialize_filing
-def send_email(case_id: str, party: str, subject: str, text: str) -> dict:
+def send_email(case_id: str, party: str, subject: str, text: str, recipient_name: str = "") -> dict:
     """REQUIRES HUMAN APPROVAL. Send the email to `party` ('hospital' or 'insurer') about this claim: the mock outbox,
     once. The server checks it again exactly as check_email does and refuses a draft that fails; the same email is never
     sent twice."""
@@ -106,7 +122,10 @@ def send_email(case_id: str, party: str, subject: str, text: str) -> dict:
         return ready
     _, p, res, claim, pol = ready
     subject = " ".join(subject.split()) if isinstance(subject, str) else ""
-    to = correspondence.recipient(p, plain._policy(claim.get("policy_id")))
+    person, err = _person(recipient_name)
+    if err:
+        return err
+    to = correspondence.recipient(p, plain._policy(claim.get("policy_id")), person)
     key = f"mail:{case_id}:{core.fingerprint(res)}:{correspondence.digest(p, subject, text if isinstance(text, str) else '')}"
     ref = core._index().get(key)
     if ref:
@@ -116,13 +135,13 @@ def send_email(case_id: str, party: str, subject: str, text: str) -> dict:
     if security.refusals(core._outbox_dir(), gate) >= security.MAX_REFUSALS:
         return {"error": f"{security.MAX_REFUSALS} drafts of this email were already refused; nothing was sent. Stop and show the "
                          "person the problems instead of drafting again.", "stop": True}
-    chk = correspondence.check(subject, text, res, claim, pol, p)
+    chk = correspondence.check(subject, text, res, claim, pol, p, person)
     if not chk["ok"]:
         n = security.add_refusal(core._outbox_dir(), gate)
         return {"error": "email refused, nothing sent: " + textcheck.problems_text(chk) +
                          ". Redraft using only the figures in email_brief, check it with check_email, then call again.",
                 "check": chk, "refusals": n, "stop": n >= security.MAX_REFUSALS}
-    ref = core._outbox("mail", case_id, {"party": p, "to": to["to"], "subject": subject, "text": text}, "EML")
+    ref = core._outbox("mail", case_id, {"party": p, "to": to["to"], "recipient_name": person or "", "subject": subject, "text": text}, "EML")
     idx = core._index()
     idx[key] = ref
     write_json_atomic(core._index_path(), idx)

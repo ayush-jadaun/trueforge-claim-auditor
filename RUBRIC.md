@@ -37,6 +37,7 @@ A case is a folder `cases/<case_id>/`. The case id may use only letters, digits,
 | `is_pre_existing` | `true`/`false` (also "yes"/"no", 1/0) | `false` |
 | `hospital_uniform_tariff` (optional) | `true`/`false`: the hospital charges the same rates whatever room is chosen. Then only the room rent is capped: no proportionate deduction on other charges (REG-NO-PROP-UNIFORM, flag `NO_PROPORTIONATE_UNIFORM_TARIFF`) | `false` |
 | `is_accident` (optional) | `true`/`false`: the admission was caused by an accident. Omitted = not stated. A human can also confirm it in the chat (`mark_accident`, approval-gated, saved in `facts.json`) | — |
+| `policyholder_name` (optional) | The name an email to the hospital or insurer is signed with ("Yours sincerely, <name>"). At most 80 characters: letters, spaces and `. ' -` only. Anything else (digits, a link, an address, instruction-like text) is ignored and the email is signed "Yours sincerely," alone. The audit never reads it: no figure, flag or action changes | `"Anita Sharma"` |
 | `bill_total_stated` | the hospital bill's printed grand total, ₹ | `40000` |
 | `insurer_settled_amount` | what the insurer paid, ₹ | `35000` |
 | `documents_submitted` | any of `claim_form, discharge_summary, final_bill, payment_receipt, investigation_reports, pharmacy_bills, id_proof`; case, spaces and hyphens are ignored ("Discharge Summary"), and common names map to these ids ("Lab reports" → investigation_reports, "KYC" → id_proof; `claimaudit/loader.py` DOC_ALIASES) | `[...]` |
