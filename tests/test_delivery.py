@@ -74,3 +74,21 @@ def test_a_failing_delivery_never_breaks_the_filing(box, monkeypatch):  # noqa: 
     out = mailtools.send_email("sample-settlement-pdf", "hospital", "Query on bill, claim SAMPLE-SETTLEMENT-PDF", GOOD)
     assert out["sent"] is True and len(list((box / "mail").glob("*.json"))) == 1
     delivery._send(delivery._config(), "s", "t")  # the network error is logged, not raised
+
+
+def test_evidence_files_ride_along_as_attachments(monkeypatch, tmp_path):
+    _on(monkeypatch)
+    (tmp_path / "audit.json").write_text('{"status": "ok"}', encoding="utf-8")
+    (tmp_path / "bill.csv").write_text("row,amount\n1,100\n", encoding="utf-8")
+    (tmp_path / "notes.txt").write_text("not evidence", encoding="utf-8")
+    big = tmp_path / "bill.pdf"
+    big.write_bytes(b"x" * (delivery.MAX_ATTACH + 1))
+    seen = []
+    monkeypatch.setattr(delivery.urllib.request, "urlopen", lambda req, timeout: seen.append(json.loads(req.data)) or _Resp())
+    files = [tmp_path / n for n in ("audit.json", "bill.csv", "notes.txt", "bill.pdf", "missing.json")]
+    delivery.deliver("grievance", "s", "t", "insurer", files).join(5)
+    att = seen[0]["attachments"]
+    assert [a["name"] for a in att] == ["audit.json", "bill.csv"]
+    assert base64.b64decode(att[0]["contentInBase64"]) == b'{"status": "ok"}'
+    assert att[1]["contentType"] == "text/csv"
+    assert "Evidence attached: audit.json, bill.csv" in seen[0]["content"]["plainText"]

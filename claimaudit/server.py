@@ -107,7 +107,9 @@ def _outbox(kind: str, case_id: str, payload: dict, prefix: str, res: dict | Non
         idx[f"{kind}:{case_id}:{fingerprint(res)}"] = ref
         write_json_atomic(_index_path(), idx)
     party = payload.get("to") or DEMO_PARTY.get(kind, kind)
-    delivery.deliver(kind, payload.get("subject") or f"{ref} (claim {case_id})", payload.get("text", ""), party)
+    d = _case_dir(case_id)
+    files = [out / f"{ref}.json"] + ([d / n for n in ("audit.json", "bill.csv", "bill.pdf", "settlement.csv", "settlement.pdf")] if d else [])
+    delivery.deliver(kind, payload.get("subject") or f"{ref} (claim {case_id})", payload.get("text", ""), party, files)
     return ref
 
 
