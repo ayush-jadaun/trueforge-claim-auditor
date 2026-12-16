@@ -19,7 +19,7 @@ If an Azure host is blocked, check the configured resource’s HTTPS endpoint an
 
 ## Azure deployment
 
-The app is at https://bimaaudit.ayushjadaun.com behind a password, with the TrueForge console on port 8443. Main redeploys itself within two minutes after CI passes. Before the slot, pause that with `touch /opt/bimaaudit/PAUSE` on the VM, then read the current approval code with `docker logs bimaaudit-launcher-1 2>&1 | grep "approval code" | tail -1`. A redeploy restarts the launcher and changes the code. Approved letters also go as a copy, with evidence attached, to the demo inbox set in the VM's `.env`; check it arrives during the rehearsal.
+The app is at https://bimaaudit.ayushjadaun.com behind a password, with the TrueForge console on port 8443. Main redeploys itself within two minutes after CI passes. Before the slot, pause that with `touch /opt/bimaaudit/PAUSE` on the VM, then read the current approval code with `docker logs bimaaudit-launcher-1 2>&1 | grep "approval code" | tail -1`. A redeploy restarts the launcher and changes the code. Approved letters also go as a copy, with evidence attached, to the demo inbox set in the VM's `.env`; check it arrives during the rehearsal. The Azure-managed sending domain has a low hourly limit: after repeated tests on 16 December it answered HTTP 429, so send no test emails in the hour before the slot. A failed copy is logged and does not block the filing.
 
 ## Rehearse the live path before freeze
 
