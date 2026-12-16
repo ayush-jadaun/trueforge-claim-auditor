@@ -1,6 +1,7 @@
 """MCP server exposing the claim auditor tools to TrueForge (streamable HTTP at /mcp).
 
 Run: python -m claimaudit.server   (env: MCP_PORT=8000, CASES_DIR=cases, OUTBOX_DIR=outbox)
+The same process also serves the email tools as a second MCP server on MAIL_MCP_PORT (claimaudit/mailtools.py).
 Gated tools (TrueForge require_approval_for_tools): see scripts/setup_agent.py GATED. Letters are figure-checked (textcheck.py)
 and each send is recorded in outbox/index.json so the same action is never sent twice for the same audit.
 """
@@ -853,6 +854,9 @@ def main():
     launcher._env()
     if launcher.serve():  # the app in web/ talks to this (127.0.0.1:8765); LAUNCHER_PORT=0 turns it off
         print(f"launcher API on http://127.0.0.1:{os.getenv('LAUNCHER_PORT', '8765')}", flush=True)
+    from claimaudit import mailtools
+    if mailtools.serve():  # the email agent's three tools, on their own connector (MAIL_MCP_PORT=0 turns it off)
+        print(f"email tools (MCP) on http://127.0.0.1:{mailtools.port()}/mcp", flush=True)
     host = "0.0.0.0" if os.getenv("CLAIMAUDIT_CONTAINER") == "1" else "127.0.0.1"
     uvicorn.run(app(), host=host, port=int(os.getenv("MCP_PORT", "8000")), log_level="warning")
 
