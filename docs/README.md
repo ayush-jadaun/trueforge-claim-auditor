@@ -2,7 +2,7 @@
 
 Start with the [one-page brief](brief.pdf) or [run a sample claim](../README.md). Use synthetic data only.
 
-**Final presentation:** [Seven-slide PowerPoint](presentation/BimaAudit-7-slides.pptx) · [Preview of slides 2–7](presentation/BimaAudit-7-slides-preview.png). The cover is slide 1. Export only slides 2–7 for the six-page submission PDF. The legacy `build_deck.py` does not generate this version.
+**Final presentation:** [Six-page slides PDF](presentation/BimaAudit-slides.pdf) (slides 2–7 of the [seven-slide PowerPoint](presentation/BimaAudit-7-slides.pptx); slide 1 is the cover, shown only in the room) · [Preview](presentation/BimaAudit-7-slides-preview.png). The legacy `build_deck.py` does not generate this version.
 
 ## Run and evaluate
 
