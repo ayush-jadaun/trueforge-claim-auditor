@@ -5,7 +5,7 @@ import { useAppData, useClaimRows } from "../lib/appdata.jsx";
 import { useAutosize, useDocumentTitle, useLoad } from "../lib/hooks.js";
 import { claimToAudit } from "../lib/cases.js";
 import { followUps } from "../lib/prompts.js";
-import { isEstimate } from "../lib/runs.js";
+import { isEstimate, sessionLink } from "../lib/runs.js";
 import { ago, count, dropEmptyResultLine, inr, plural, seconds, clauseNumber, stripCaseContext } from "../lib/format.js";
 import { CUT, RUN_PILL, VERDICT, kindLabel, stepLabel } from "../lib/labels.js";
 import { tf } from "../tf/index.js";
@@ -78,7 +78,7 @@ export default function Assistant() {
   const [sp] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { tfOk, launcherOk, approvals, claims, cases, reloadApprovals, reloadSessions } = useAppData();
+  const { tfOk, launcherOk, config, approvals, claims, cases, reloadApprovals, reloadSessions } = useAppData();
   const rows = useClaimRows();
   const rowsLoaded = Array.isArray(claims) || cases.length > 0;
 
@@ -110,6 +110,8 @@ export default function Assistant() {
   }, [runId]);
 
   const sid = (run && run.session_id) || sp.get("s") || sessionId || null;
+  // the same session in the TrueForge console (turns, tool calls, approvals); a saved answer has none
+  const tfSession = sessionLink(run, sid, config);
 
   // ---- the TrueForge session (all turns, steps, approvals)
   const [view, setView] = useState(null);
@@ -324,22 +326,29 @@ export default function Assistant() {
             <h1 title={title}>{title}</h1>
             {chatMode && pill ? <Pill tone={pill.tone}>{pill.label}</Pill> : null}
           </div>
-          {caseId ? (
-            <div className="row" style={{ gap: 8, flex: "none" }}>
-              <Link className="btn btn-outline btn-md" to={`/claims/${caseId}`}>
-                Full audit
-              </Link>
-              {plain && plain.policy ? (
-                <Link className="btn btn-outline btn-md" to={`/policy/${plain.policy.id}?case=${caseId}`}>
-                  Policy
+          <div className="row" style={{ gap: 8, flex: "none" }}>
+            {tfSession ? (
+              <a className="btn btn-outline btn-md" href={tfSession} target="_blank" rel="noreferrer" title="Open this session in TrueForge: its turns, tool calls and approvals">
+                TrueForge session
+              </a>
+            ) : null}
+            {caseId ? (
+              <>
+                <Link className="btn btn-outline btn-md" to={`/claims/${caseId}`}>
+                  Full audit
                 </Link>
-              ) : null}
-            </div>
-          ) : policyId ? (
-            <Link className="btn btn-outline btn-md" to={`/policy/${policyId}`}>
-              Read the policy
-            </Link>
-          ) : null}
+                {plain && plain.policy ? (
+                  <Link className="btn btn-outline btn-md" to={`/policy/${plain.policy.id}?case=${caseId}`}>
+                    Policy
+                  </Link>
+                ) : null}
+              </>
+            ) : policyId ? (
+              <Link className="btn btn-outline btn-md" to={`/policy/${policyId}`}>
+                Read the policy
+              </Link>
+            ) : null}
+          </div>
         </header>
         {run && run.notices && run.notices.length ? (
           <NoticeBanner key={`${run.run_id}:${run.notices.length}`} text={run.notices[run.notices.length - 1]} />
@@ -590,7 +599,7 @@ function RunMeta({ run, onFresh }) {
         <Icon name="check" size={14} width={2.6} stroke="var(--teal)" />
         <span className="grow">
           {saved.kind === "audit" ? "Saved audit · read-only" : "Saved answer"} · {saved.source || "local"}
-          {saved.at ? ` · ${ago(saved.at)}` : ""}. Inputs unchanged. No model call or action
+          {saved.at ? ` · ${ago(saved.at)}` : ""}. Inputs unchanged. No model call, TrueForge session or action
           {tokens ? ` (about ${count(tokens)} tokens saved)` : ""}.
         </span>
         <button type="button" className="link-btn" onClick={onFresh}>

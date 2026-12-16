@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { billLabel, claimSub } from "./runs.js";
+import { billLabel, claimSub, sessionLink } from "./runs.js";
+
+describe("sessionLink", () => {
+  const config = { trueforge_url: "http://localhost:18790/" };
+  it("uses the address the launcher put on the run", () => {
+    expect(sessionLink({ session_id: "s1", session_url: "http://localhost:18790/sessions/s1" }, "s1", config)).toBe("http://localhost:18790/sessions/s1");
+  });
+  it("builds the address for a chat opened by session id", () => {
+    expect(sessionLink(null, "s2", config)).toBe("http://localhost:18790/sessions/s2");
+  });
+  it("is null for a saved answer, which has no session, and before the console address is known", () => {
+    expect(sessionLink({ cached: true, session_id: null, session_url: null }, null, config)).toBeNull();
+    expect(sessionLink(null, "s2", null)).toBeNull();
+  });
+});
 
 describe("billLabel", () => {
   it("names a file type as a bill", () => {
