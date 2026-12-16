@@ -47,7 +47,8 @@ h1, h2, h3, p { margin: 0; }
 
 /* ----------------------------------------------------------------- shell */
 .app { height: 100vh; display: flex; overflow: hidden; background: var(--paper); color: var(--ink); font-size: 14px; line-height: 1.45; }
-.page { flex: 1; min-width: 0; height: 100vh; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
+/* the scrollbar's space is always kept, so a page with a scrollbar and one without line up to the pixel */
+.page { flex: 1; min-width: 0; height: 100vh; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; display: flex; flex-direction: column; }
 .page > .page-body { flex: 1; }
 
 .sb { width: 248px; height: 100vh; flex: none; background: var(--sidebar); border-right: 1px solid var(--line); padding: 16px 12px 12px; display: flex; flex-direction: column; gap: 16px; color: var(--ink); overflow: hidden; transition: width 180ms ease-out; }
