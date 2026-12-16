@@ -1,0 +1,9 @@
+[Unit]
+Description=BimaAudit pull-mode deploy from GitHub main (after green CI)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=azureuser
+ExecStart=/opt/bimaaudit/autodeploy.sh
