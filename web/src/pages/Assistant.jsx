@@ -5,6 +5,7 @@ import { useAppData, useClaimRows } from "../lib/appdata.jsx";
 import { useAutosize, useDocumentTitle, useLoad } from "../lib/hooks.js";
 import { claimToAudit } from "../lib/cases.js";
 import { followUps } from "../lib/prompts.js";
+import { rulesFromSteps, useRuleCatalogue } from "../lib/rules.js";
 import { isEstimate, sessionLink } from "../lib/runs.js";
 import { ago, count, dropEmptyResultLine, inr, plural, seconds, clauseNumber, stripCaseContext } from "../lib/format.js";
 import { CUT, RUN_PILL, VERDICT, kindLabel, stepLabel } from "../lib/labels.js";
@@ -13,6 +14,7 @@ import { BotAvatar, Check, Icon } from "../components/Icons.jsx";
 import { ErrorNote, FileBadge, MoneyText, Pill, RichText, Skeleton, Spinner } from "../components/ui.jsx";
 import LetterCard, { letterText } from "../components/LetterCard.jsx";
 import QuestionCard from "../components/QuestionCard.jsx";
+import GovRules from "../components/GovRules.jsx";
 import UploadClaim from "../components/UploadClaim.jsx";
 import { StatusBanners } from "../App.jsx";
 import { ClaimBrief, HowItWorks, PolicyBrief, PolicyRail, StartPage, estimateInstruction, policyTitle } from "./NewChat.jsx";
@@ -519,6 +521,7 @@ export default function Assistant() {
 
 // ------------------------------------------------------------------ transcript
 function Transcript({ run, view, viewError, res, plain, resultLoading, labels, optimistic, onChoice, canChoose, onRetry, onFresh, readOnly }) {
+  const catalogue = useRuleCatalogue();
   let turns;
   if (view && view.turns && view.turns.length) {
     turns = view.turns;
@@ -554,6 +557,7 @@ function Transcript({ run, view, viewError, res, plain, resultLoading, labels, o
   return (
     <>
       {turns.map((t, i) => {
+        const govRules = t.status === "running" ? [] : rulesFromSteps(t.steps, catalogue);
         const last = i === turns.length - 1;
         const showPlain = !run?.cached && i === auditIdx && (plain || (resultLoading && t.status !== "running"));
         const user = labels[t.userText] || stripCaseContext(t.userText);
@@ -568,6 +572,7 @@ function Transcript({ run, view, viewError, res, plain, resultLoading, labels, o
             res={res}
             last={last}
             run={run}
+            govRules={govRules}
             onChoice={onChoice}
             canChoose={canChoose && last}
             onRetry={onRetry}
@@ -713,7 +718,7 @@ function QuestionPrompt({ q, answered, open, readOnly, onAnswered }) {
   );
 }
 
-function TurnView({ turn, user, files, plain, plainLoading, res, last, run, onChoice, canChoose, onRetry, readOnly }) {
+function TurnView({ turn, user, files, plain, plainLoading, res, last, run, govRules = [], onChoice, canChoose, onRetry, readOnly }) {
   const [showFull, setShowFull] = useState(false);
   const [localAnswers, setLocalAnswers] = useState({});
   const policy = plain && plain.policy;
@@ -771,6 +776,12 @@ function TurnView({ turn, user, files, plain, plainLoading, res, last, run, onCh
         );
       })}
       {turn.text && approvals.length ? <RichText text={turn.text} /> : null}
+      <GovRules
+        rules={govRules}
+        compact
+        title={govRules.length === 1 ? "Government rule behind this answer" : "Government rules behind this answer"}
+        note="Looked up by the agent's tools for this answer. A rule is listed whether or not anyone broke it."
+      />
       {turn.status === "error" || (turn.synthetic && run && run.state === "failed") ? (
         <div className="card card-pad" style={{ borderColor: "var(--cut-line)", gap: 8 }}>
           <span style={{ fontWeight: 600 }}>The assistant stopped before finishing.</span>
@@ -788,7 +799,7 @@ function TurnView({ turn, user, files, plain, plainLoading, res, last, run, onCh
     </>
   );
   // a question splits the turn: the question, then your answer as your own bubble, then what the agent did next
-  const hasRest = !!(plain || plainLoading || turn.text || approvals.length || turn.status === "error" || (turn.synthetic && run && run.state === "failed") || showChoices);
+  const hasRest = !!(plain || plainLoading || turn.text || approvals.length || govRules.length || turn.status === "error" || (turn.synthetic && run && run.state === "failed") || showChoices);
   return (
     <>
       {user ? (
