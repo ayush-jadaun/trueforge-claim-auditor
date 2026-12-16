@@ -2,9 +2,9 @@ import { Fragment } from "react";
 import { cardsToText, moneyParts, separateTables, tableRows, unescapeMarkdown } from "../lib/format.js";
 import { useAutosize } from "../lib/hooks.js";
 
-export function Pill({ tone = "neutral", size, children, dot }) {
+export function Pill({ tone = "neutral", size, children, dot, title }) {
   return (
-    <span className={`pill pill-${tone}${size ? ` ${size}` : ""}`}>
+    <span className={`pill pill-${tone}${size ? ` ${size}` : ""}`} title={title}>
       {dot ? <span className="dot" style={{ width: 7, height: 7, background: dot }} /> : null}
       {children}
     </span>
