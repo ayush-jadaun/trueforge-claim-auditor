@@ -2,7 +2,7 @@
 
 Team Simpletons · BimaAudit on TrueForge
 
-Finish the [preflight](dry-run.md) before freeze. Keep the app, its matching TrueForge console and a labelled sample approval in separate tabs. Use only synthetic claims. The two unseen cases are the priority: do not wait for the first one to finish before starting the other.
+Finish the [preflight](dry-run.md) before freeze. On the Azure deployment, auto-deploy is paused before the slot so the approval code does not change. Keep the app, its matching TrueForge console and a labelled sample approval in separate tabs. Use only synthetic claims. The two unseen cases are the priority: do not wait for the first one to finish before starting the other.
 
 | Time | Show | Explain |
 |---|---|---|
@@ -19,8 +19,10 @@ Finish the [preflight](dry-run.md) before freeze. Keep the app, its matching Tru
 - **Can the model invent a number?** Yes, in prose. The engine, card and report are deterministic. The app can fall back to matching tool evidence on direct audit responses. The filing tool separately reruns the audit and checks the draft. Show the actual evidence.
 - **What if the provider stalls?** Before approval, the launcher may retry or switch models in a new session. After an approval request, it will not auto-replay. Check the original session and mock outbox. Direct TrueForge runs use the registered model only.
 - **Was this cached?** Judge mode bypasses application caches. A saved answer in normal operation is labelled, creates no new session and consumes no model tokens. Provider prompt caching is separate.
-- **Why three models?** Grok 4.7 was the primary in the recent rehearsal, DeepSeek V4.1 Flash the backup, and Haiku 4.5 handled simple reads. The model setup is configurable. Show the actual session, not just the configured slots.
-- **What does it cost?** The 13 December DeepSeek replay estimate was ₹1.29 per claim under the rates in the results. That is not a Grok or mixed-chain price.
+- **Which model?** The Azure deployment runs DeepSeek V4.1 Flash on Azure AI Foundry through TrueForge. Grok 4.7 led an earlier rehearsal and Haiku 4.5 is an optional slot for simple reads. Show the actual session, not just the configured slots.
+- **What does it cost?** Each run shows its own rupee cost in the chat. One DeepSeek audit on the Azure deployment on 16 December cost ₹0.68 (USD rates in `.env`, ₹85 per USD). That is not a Grok price.
+- **Does it speak Hindi?** Ask in Hindi or another Indian language and the agent replies in it. The figures, card, report and letters stay the same and in English, so they remain checkable.
+- **Where does an approved letter go?** To the mock outbox. On the deployment a copy is also emailed to one team-owned demo inbox with the evidence attached (the filed record, audit.json and the bill and settlement files). Nothing reaches a real insurer or hospital.
 - **What are the limits?** Text-table PDFs only, synthetic policies, no real delivery or legal decision. The local app is not multi-tenant. Disabling agent memory does not isolate one person’s records from another user on the same installation.
 
 Only results visible by the end of Q&A count. If the team’s setup fails, disclose it. A backup recording is not a live result and caps the live-run criterion at 7/20. Do not edit code, prompts or settings during the slot.

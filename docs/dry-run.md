@@ -17,6 +17,10 @@ Follow [native setup](setup.md#native). Set `JUDGE_MODE=1` before starting servi
 
 If an Azure host is blocked, check the configured resource’s HTTPS endpoint and restart with `python -m scripts.start_trueforge` before freeze. Use only approved provider hosts. Do not change settings during judging.
 
+## Azure deployment
+
+The app is at https://bimaaudit.ayushjadaun.com behind a password, with the TrueForge console on port 8443. Main redeploys itself within two minutes after CI passes. Before the slot, pause that with `touch /opt/bimaaudit/PAUSE` on the VM, then read the current approval code with `docker logs bimaaudit-launcher-1 2>&1 | grep "approval code" | tail -1`. A redeploy restarts the launcher and changes the code. Approved letters also go as a copy, with evidence attached, to the demo inbox set in the VM's `.env`; check it arrives during the rehearsal.
+
 ## Rehearse the live path before freeze
 
 - Start `Audit claim sample-normal`. Expect ₹39,200 payable and ₹4,200 shortfall. Deny a grievance and check no new receipt exists. If testing approval, use a separate synthetic copy and check the mock reference.
