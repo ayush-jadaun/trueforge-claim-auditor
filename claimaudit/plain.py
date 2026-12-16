@@ -315,6 +315,9 @@ def _facts(d: Path, claim: dict, rows: int) -> dict:
     return {"days": days, "rows": rows, "files": [f for f in INPUT_FILES if (d / f).exists()]}
 
 
+OWN_DOCS = {"id_proof", "claim_form"}  # the policyholder holds these, not the hospital
+
+
 def _problems(res: dict) -> list[dict]:
     out = []
     for f in res.get("flags") or []:
@@ -327,7 +330,8 @@ def _problems(res: dict) -> list[dict]:
                         "fix": f.get("fix") or "Check this in the claim files, then audit the claim again."})
     for doc in res.get("missing_documents") or []:
         out.append({"label": f"Missing document: {DOC.get(doc, doc.replace('_', ' ')).lower()}", "source": "claim.json documents_submitted",
-                    "fix": "Get it from the hospital and add it to the claim."})
+                    "fix": "This is your own document: add a copy to the claim." if doc in OWN_DOCS
+                    else "Get it from the hospital and add it to the claim."})
     return out
 
 
@@ -384,7 +388,9 @@ def _summary(res: dict, verdict: str, cuts: list[dict], money: dict) -> str:
         elif verdict == "overpaid" and not waiting:
             parts.append(f"Your policy allows {rupees(money['allows'])}, and the insurer paid {rupees(money['paid'])}.")
         elif verdict == "paid_correctly":
-            parts.append(f"Your policy allows {rupees(money['allows'])} and the insurer paid exactly that.")
+            exact = abs(money["allows"] - money["paid"]) < 0.005
+            parts.append(f"Your policy allows {rupees(money['allows'])} and the insurer paid exactly that." if exact else
+                         f"Your policy allows {rupees(money['allows'])} and the insurer paid {rupees(money['paid'])}, within ₹1 of it.")
         if mine and not waiting:
             parts.append("The policy's own cuts (" + ", ".join(mine) + ") are already counted.")
     if verdict == "overpaid":
