@@ -4,6 +4,8 @@
 
 Use synthetic data only. Make each case in a fresh folder under `cases/`. Copy **only** [claim.json](cases/sample-normal/claim.json) and [bill.csv](cases/sample-normal/bill.csv). Set `claim_id` to the folder name and run **`Audit claim <folder_name>`** for each case. Do not include an expected answer, saved audit, overrides or extracted rows.
 
+Without access to the `cases/` folder, use **New chat → Claims → Upload claim** in the app instead. Choose the two files together and select **Upload and audit**. The claim is named after `claim_id`, and the app sends the same `Audit claim <name>` instruction. The upload writes the same folder, takes only input files and never replaces an existing claim.
+
 **Normal example.** Change only the insurer payment to ₹36,200. The six rows total ₹40,000. Plus has no room cap or co-pay. Exclude the ₹800 admission kit on row 6: payable ₹39,200, shortfall ₹3,000. With all documents present the recommendation is a grievance. Denying the request must leave no new filing.
 
 **Hard examples.** Start each independently from the original sample (₹35,000 paid):

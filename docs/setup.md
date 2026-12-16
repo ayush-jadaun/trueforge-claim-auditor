@@ -20,7 +20,7 @@ Use Docker Desktop in Linux-container mode or Docker Engine with Compose v2 or l
 ### State and isolation
 
 - `docs/fanout.json` is mounted read-only for the historical comparison at `/api/fanout`. It is not a live benchmark.
-- `./cases` is mounted read/write. Add synthetic claims to the host folder as usual. Audits and approved changes are visible in the host folder. Do not run the same claim concurrently from Docker and a native launcher.
+- `./cases` is mounted read/write. Add synthetic claims to the host folder as usual, or upload them in the app; an uploaded claim is written to the same folder. Audits and approved changes are visible in the host folder. Do not run the same claim concurrently from Docker and a native launcher.
 - Docker volumes hold the independent TrueForge database, shared connector token and local policy fallback, custom policy imports, and mock outbox. Native sessions, approvals, imports and mock filings are not migrated. Treat volumes as sensitive. Avoid mounting an existing Windows TrueForge database while it is open.
 - Only setup reads the host `.env` file, mounted read-only. The runtime receives the configured Azure endpoint for its outbound host list; model credentials are registered through the SDK. The build context excludes `.env`, tokens, case data and local run evidence.
 - Schedules are created paused to avoid background model charges. Enable them in the Docker TrueForge console if needed. Existing schedules are left unchanged on subsequent starts.

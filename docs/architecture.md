@@ -117,11 +117,12 @@ Run `python -m pytest -q tests/test_answer_cache.py tests/test_chat_scope.py` wi
 - `plain` on `/api/result/{case_id}`: a plain-English verdict, the money strip, the cuts grouped by reason and the next steps. It's built in `claimaudit/plain.py` from the engine result, with no model involved.
 - `/api/overview`, `/api/claims`, `/api/grievances`, `/api/portfolio`, `/api/fanout` and `/api/bill-preview/{case_id}`.
 - `POST /api/runs` starts a claim or policy run (`fresh: true` bypasses answer replay) and `POST /api/runs/route` says which kind of task a message is.
+- `POST /api/cases` saves a new claim from the app as `cases/{case_id}/`. The body is `{case_id, files: [{name, data}]}` with each file in base64. It accepts only `claim.json`, `bill.csv`, `bill.pdf`, `settlement.csv`, `settlement.pdf`, `estimate.json` and `quote.csv`, up to 16,000,000 bytes together. It returns 409 for a name that already exists, compared without case, and never changes an existing claim. File contents are not checked on upload; the audit flags a bad or oversized file.
 - `POST /api/cases/{id}/insurer-reply` and `POST /api/verify`.
 - `/api/policies`, `/api/policy/{id}` and `/api/policy/{id}/pdf`.
 - TrueForge fallbacks for the browser SDK: `/api/sessions`, `/api/sessions/{sid}/pending`, `POST /api/sessions/{sid}/approval`, `POST /api/sessions/{sid}/messages`, `POST /api/sessions/{sid}/answer`, `/api/schedules` (+ `/{name}/run`, `/{name}/runs`) and `/api/approvals`.
 
-The routes are in `claimaudit/webapi.py` and `claimaudit/launcher.py`. Path parameters are checked against a regex. The body limit is 32,000 bytes. Browser POST origins are restricted to localhost or 127.0.0.1 on port 3000 or 4173.
+The routes are in `claimaudit/webapi.py` and `claimaudit/launcher.py`. Path parameters are checked against a regex. The body limit is 32,000 bytes, except 24,000,000 for `POST /api/cases`; the Docker Nginx proxy allows 24 MB. Browser POST origins are restricted to localhost or 127.0.0.1 on port 3000 or 4173.
 
 `GET /api/cache` reports application cache mode and process-local counters. `GET /api/config` lists configured models, not proof of provider availability.
 

@@ -30,7 +30,7 @@ Open [BimaAudit](http://localhost:4173) and [TrueForge](http://localhost:18790).
 
 ## Input card
 
-Put one synthetic reimbursement claim in `cases/<id>/`. Supply `claim.json` (policy, age, insured and remaining cover, dates, stay lengths, procedure, pre-existing status, stated total, amount paid and submitted documents) and an itemised `bill.csv` with `row,date,category,description,qty,rate,amount`, or a text-table `bill.pdf`. Category may be blank. Limits: 300 rows, 2 MB per CSV, 10 MB per PDF and 200 KB for the claim JSON. A settlement breakdown is optional. See the [rubric](RUBRIC.md) for accepted variants, hand calculations, tolerances and unusual cases.
+Put one synthetic reimbursement claim in `cases/<id>/`, or add it in the app with **New chat → Claims → Upload claim**, which writes the same folder. Supply `claim.json` (policy, age, insured and remaining cover, dates, stay lengths, procedure, pre-existing status, stated total, amount paid and submitted documents) and an itemised `bill.csv` with `row,date,category,description,qty,rate,amount`, or a text-table `bill.pdf`. Category may be blank. Limits: 300 rows, 2 MB per CSV, 10 MB per PDF and 200 KB for the claim JSON. A settlement breakdown is optional. See the [rubric](RUBRIC.md) for accepted variants, hand calculations, tolerances and unusual cases.
 
 | Try this instruction | Expected payable | Paid | Next step |
 |---|---:|---:|---|
@@ -43,8 +43,8 @@ The [other samples](cases) cover a PDF bill, policy conflicts, a pre-admission e
 ## Run an unseen claim
 
 1. **Before the freeze**, set `JUDGE_MODE=1` in `.env` and run `docker compose up -d --wait`. Confirm [cache status](http://localhost:4173/api/cache) says `judge`. Keep settings, prompts and code unchanged after the freeze.
-2. Put each new input in a unique folder under `cases/`, without previous outputs or expected answers. The Docker bind mount picks it up without a rebuild.
-3. In **New chat → Claims**, select **Audit** or type **`Audit claim <id>`**. Use the same instruction for samples and both unseen cases. Start both at handover in separate tabs.
+2. Add each new input under a unique name, without previous outputs or expected answers. Either put its folder under `cases/` (the Docker bind mount picks it up without a rebuild), or use **New chat → Claims → Upload claim**: choose the claim's files, check the name and select **Upload and audit**. The upload takes only the input files, never replaces an existing claim and sends the same `Audit claim <id>` instruction.
+3. For a folder added by hand, select **Audit** in **New chat → Claims** or type **`Audit claim <id>`**. Use the same instruction for samples and both unseen cases. Start both at handover in separate tabs.
 4. Open the TrueForge session. Check the payable, shortfall, flags, row citations and proposed action. Show a human approval or refusal. A safe stop shows the problem without inventing a payable. If neither case needs an approval, demonstrate one separately on a labelled sample.
 
 ## What runs where
