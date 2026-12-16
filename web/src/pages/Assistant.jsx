@@ -144,19 +144,23 @@ export default function Assistant() {
       /* private mode */
     }
   };
-  const [picked, setPicked] = useState(sp.get("case") || "");
-  const [pickedPolicy, setPickedPolicy] = useState(sp.get("policy") || "");
-  // every navigation to the start page (New chat, "Check another claim") begins again from the address
+  // The chosen claim or policy is the address itself (/?case=… or /?policy=…), not state on this page. Leaving to read
+  // the policy and coming back, the browser's Back button and a reload all land on the same brief.
+  const picked = chatMode ? "" : sp.get("case") || "";
+  const pickedPolicy = chatMode ? "" : sp.get("policy") || "";
+  const setPicked = (id) => navigate(id ? `/?case=${encodeURIComponent(id)}` : "/");
+  const setPickedPolicy = (id) => navigate(id ? `/?policy=${encodeURIComponent(id)}` : "/");
+  // every navigation (New chat, "Another claim", choosing a row) begins with an empty message box
   useEffect(() => {
-    const inChat = !!(runId || sessionId);
-    setPicked(inChat ? "" : sp.get("case") || "");
-    setPickedPolicy(inChat ? "" : sp.get("policy") || "");
     setDraft("");
     setSendError(null);
   }, [location.key, runId, sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
   const policyId = (run && run.policy_id) || (chatMode ? sp.get("policy") : pickedPolicy) || "";
   const policyMeta = policies.find((p) => p.id === policyId) || null;
-  const policyName = policyTitle(policyMeta, policyId);
+  // until the list has loaded there is only the id ("basic"), which is not a name to show
+  const policyPending = !policyMeta && policiesLoad.loading;
+  const policyName = policyPending ? "" : policyTitle(policyMeta, policyId);
+  const policyLabel = policyName ? `Policy · ${policyName}` : "Policy";
   const caseId = policyId ? "" : (run && run.case_id) || (chatMode ? sp.get("case") || caseFromView(view) : picked) || "";
   const onStart = !chatMode && !picked && !pickedPolicy;
   const approvalFor = (cid) => approvals.find((a) => a.case_id === cid) || null;
@@ -176,7 +180,7 @@ export default function Assistant() {
   }, [pending.length, questions.length, run && run.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const claimName = (row && row.claim_id) || caseId;
-  const title = chatMode ? (policyId ? `Policy · ${policyName}` : `Audit ${claimName || "chat"}`) : pickedPolicy ? policyName : picked ? claimName : "New chat";
+  const title = chatMode ? (policyId ? policyLabel : `Audit ${claimName || "chat"}`) : pickedPolicy ? policyName || "Policy" : picked ? claimName : "New chat";
   useDocumentTitle(title);
 
   // ---- sending
@@ -366,7 +370,7 @@ export default function Assistant() {
                 onPickPolicy={setPickedPolicy}
               />
             ) : !chatMode && pickedPolicy ? (
-              <PolicyBrief policy={policyMeta} policyId={pickedPolicy} canSend={canSend} onBack={() => (setPickedPolicy(""), setTab("policies"))} onAsk={(q) => send(q)} />
+              <PolicyBrief policy={policyMeta} policyId={pickedPolicy} loading={policyPending} canSend={canSend} onBack={() => (setPickedPolicy(""), setTab("policies"))} onAsk={(q) => send(q)} />
             ) : !chatMode ? (
               <ClaimBrief
                 row={row}
@@ -452,7 +456,7 @@ export default function Assistant() {
                   {policyId || caseId ? (
                     <span className="claim-chip" title={policyId ? policyName : claimName}>
                       <span>
-                        {policyId ? "Policy" : "Claim"} · {policyId ? policyName : claimName}
+                        {policyId ? policyLabel : `Claim · ${claimName}`}
                       </span>
                       {chatMode ? null : (
                         <button type="button" className="chip-x" aria-label={policyId ? "Choose another policy" : "Choose another claim"} onClick={() => (policyId ? setPickedPolicy("") : setPicked(""))}>

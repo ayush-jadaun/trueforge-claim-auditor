@@ -291,7 +291,7 @@ export function ClaimBrief({ row, caseId, plain, res, loading, approval, startin
   );
 }
 
-export function PolicyBrief({ policy, policyId, canSend, onBack, onAsk }) {
+export function PolicyBrief({ policy, policyId, loading, canSend, onBack, onAsk }) {
   return (
     <div className="brief fade-in">
       <button type="button" className="link-btn" onClick={onBack}>
@@ -304,7 +304,7 @@ export function PolicyBrief({ policy, policyId, canSend, onBack, onAsk }) {
             <Icon name="shield" size={19} width={1.9} />
           </span>
           <div className="subject-text">
-            <b>{policyTitle(policy, policyId)}</b>
+            {loading ? <Skeleton w={180} h={24} r={6} /> : <b>{policyTitle(policy, policyId)}</b>}
             <small>{(policy && policy.insurer) || "Policy"}</small>
           </div>
           <PolicyStatus p={policy} />
