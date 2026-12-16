@@ -443,7 +443,23 @@ def policy(policy_id: str):
     meta = plain._policy(policy_id) or {"name": pol.get("name"), "insurer": None}
     return 200, {"id": policy_id, "name": meta["name"], "insurer": meta["insurer"], "full_name": pol.get("name"),
                  "clauses": _clauses(pol), "wording_pdf": f"/api/policy/{policy_id}/pdf" if _wording_path(policy_id) else None,
-                 "regulator_check": rights.conflicts(pol)}
+                 "regulator_check": rights.conflicts(pol), "regulator_rules": rights.catalogue(pol)}
+
+
+def rules(query: str = ""):
+    """GET /api/rules[?policy_id=…]: every government rule the audit checks, with its issuer, reference, status and link,
+    and the documents the escalation steps cite. With policy_id, each rule also says whether that policy conflicts."""
+    from claimaudit import rights
+    from claimaudit.policy import load_policy
+    pid = (parse_qs(query).get("policy_id") or [None])[0]
+    pol = None
+    if pid is not None:
+        pol = load_policy(pid) if POLICY.fullmatch(pid) else None
+        if not pol:
+            return 404, {"error": f"unknown policy '{pid}'"}
+    return 200, {"regulator": rights.IRDAI, "rules": rights.catalogue(pol), "documents": rights.DOCUMENTS,
+                 "note": "Links go to the issuing body's own publication where one was found; otherwise to the copy the "
+                         "cited paragraph was checked against. A superseded circular is shown as history, not as a current rule."}
 
 
 def policies() -> list[dict]:
@@ -761,6 +777,8 @@ def route_get(path: str, query: str = ""):
             return bill_preview(m.group(1))
         if path == "/api/policies":
             return 200, policies()
+        if path == "/api/rules":
+            return rules(query)
         m = re.fullmatch(r"/api/policy/([^/]+)/pdf", path)
         if m:
             return policy_pdf(m.group(1)) if POLICY.fullmatch(m.group(1)) else (404, {"error": "unknown policy"})

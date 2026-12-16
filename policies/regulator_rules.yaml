@@ -1,4 +1,6 @@
 # Source checks are limited to the cited text. See docs/regulatory-review.md.
+# official_url is where the issuing body publishes the same document (found 16 Dec 2026); source_url is the copy the
+# cited paragraph was checked against. Superseded circulars have no official_url: they are kept as history only.
 rules:
   REG-PED-36:
     title: Pre-existing disease waiting period at most 36 months
@@ -7,6 +9,8 @@ rules:
     circular: IRDAI (Insurance Products) Regulations 2024, Schedule III, para 7
     applies_from: '2024-04-01'
     source_url: https://taxguru.in/corporate-law/insurance-regulatory-development-authority-india-insurance-products-regulations-2024.html
+    official_url: https://egazette.gov.in/WriteReadData/2024/253325.pdf
+    official_source: Gazette of India, Extraordinary, Part III Section 4, 22 March 2024 (F. No. IRDAI/Reg/8/202/2024)
     summary: For disclosed pre-existing diseases, the waiting period is capped at 36 months of continuous coverage.
     verified: true
     status: source_checked
@@ -17,6 +21,8 @@ rules:
     circular: IRDAI (Insurance Products) Regulations 2024, Schedule III, para 1.7
     applies_from: '2024-04-01'
     source_url: https://taxguru.in/corporate-law/insurance-regulatory-development-authority-india-insurance-products-regulations-2024.html
+    official_url: https://egazette.gov.in/WriteReadData/2024/253325.pdf
+    official_source: Gazette of India, Extraordinary, Part III Section 4, 22 March 2024 (F. No. IRDAI/Reg/8/202/2024)
     summary: Specified disease or treatment waits are limited to 36 months and exclude accident-related treatment. Check
       uninterrupted renewal.
     verified: true
@@ -28,6 +34,8 @@ rules:
     circular: IRDAI (Insurance Products) Regulations 2024, Schedule III, para 8
     applies_from: '2024-04-01'
     source_url: https://taxguru.in/corporate-law/insurance-regulatory-development-authority-india-insurance-products-regulations-2024.html
+    official_url: https://egazette.gov.in/WriteReadData/2024/253325.pdf
+    official_source: Gazette of India, Extraordinary, Part III Section 4, 22 March 2024 (F. No. IRDAI/Reg/8/202/2024)
     summary: General and health insurers face limits on non-disclosure and misrepresentation challenges after 60 continuous
       months, except established fraud. Portability and migration count. Enhanced sums have a separate clock.
     verified: true
@@ -103,6 +111,8 @@ rules:
     circular: IRDAI (Insurance Products) Regulations 2024, Schedule III, para 5
     applies_from: '2024-04-01'
     source_url: https://taxguru.in/corporate-law/insurance-regulatory-development-authority-india-insurance-products-regulations-2024.html
+    official_url: https://egazette.gov.in/WriteReadData/2024/253325.pdf
+    official_source: Gazette of India, Extraordinary, Part III Section 4, 22 March 2024 (F. No. IRDAI/Reg/8/202/2024)
     summary: Check the insurer's board-approved approach to AYUSH parity and the product terms. This provision alone
       does not establish unlimited reimbursement.
     verified: true
@@ -113,6 +123,8 @@ rules:
     circular: IRDAI Health Insurance Master Circular, 29 May 2024, chapter I, para 17(a)-(b)
     applies_from: '2024-05-29'
     source_url: https://stableinvestor.com/wp-content/uploads/2024/06/Master-Circular-Health-Insurance-29052024.pdf
+    official_url: https://irdai.gov.in/web/guest/document-detail?documentId=4942918
+    official_source: IRDAI circular IRDAI/HLT/CIR/PRO/84/5/2024, 29 May 2024 (irdai.gov.in)
     summary: Repudiation requires approval by the Product Management Committee or its three-member Claims Review Committee.
       Ask for specific policy terms supporting repudiation or partial disallowance.
     verified: true

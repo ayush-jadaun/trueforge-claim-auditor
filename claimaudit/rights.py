@@ -43,6 +43,59 @@ def rule_ref(rule_id: str) -> dict:
             **{k: r[k] for k in ("supersession_url", "consolidation_url") if k in r}}
 
 
+# Who makes these rules. Shown next to every rule in the app, so a person can tell a government rule from a policy term.
+IRDAI = {"name": "IRDAI", "full_name": "Insurance Regulatory and Development Authority of India",
+         "about": "India's insurance regulator, set up by Parliament under the IRDA Act, 1999",
+         "site": "https://irdai.gov.in/"}
+# The documents the escalation steps cite (claimaudit/escalation.py). `match` is the wording those citations use.
+DOCUMENTS = [
+    {"id": "ppi-master-circular-2024", "match": "Protection of Policyholders",
+     "title": "Master Circular on Protection of Policyholders' Interests, 2024",
+     "reference": "IRDAI/PP&GR/CIR/MISC/117/9/2024, 5 September 2024", "issued_by": IRDAI["name"],
+     "issuer": IRDAI["full_name"], "about": IRDAI["about"], "status": "in_force",
+     "official_url": "https://irdai.gov.in/web/guest/document-detail?documentId=5625747"},
+    {"id": "ombudsman-rules-2017", "match": "Insurance Ombudsman Rules",
+     "title": "Insurance Ombudsman Rules, 2017 (as amended up to 9 November 2023)",
+     "reference": "G.S.R. 413(E), 25 April 2017; last amended by G.S.R. 828(E), 9 November 2023",
+     "issued_by": "Government of India", "issuer": "Central Government (Ministry of Finance)",
+     "about": "Rules made by the Central Government under section 24 of the IRDA Act, 1999", "status": "in_force",
+     "official_url": "https://www.cioins.co.in/notification/Insurance%20Ombudsman%20Rules,%202017%28%20as%20amended%20till%2009.11.2023%29.pdf"},
+    {"id": "bima-bharosa", "match": "Bima Bharosa", "title": "Bima Bharosa, IRDAI's grievance portal",
+     "reference": "bimabharosa.irdai.gov.in", "issued_by": IRDAI["name"], "issuer": IRDAI["full_name"],
+     "about": IRDAI["about"], "status": "in_force", "official_url": "https://bimabharosa.irdai.gov.in/"},
+]
+
+
+def _policy_level() -> set[str]:
+    """Rules that conflicts() can test against a policy's wording. The rest are tested on each claim or are process rules."""
+    return {"REG-PED-36", "REG-SPECIFIC-36", "REG-NO-PROP-ICU"} | {c["rule"] for c in conditions().values() if not c["can_exclude"]}
+
+
+def catalogue(policy: dict | None = None) -> list[dict]:
+    """Every regulator rule this project checks, for the app: who issued it, its reference, whether it is in force, where
+    to read it, and (given a policy) whether that policy's wording conflicts with it. A rule is listed whether or not
+    anything breaks it. Display only: the model never receives this, and nothing here changes an audit."""
+    found: dict[str, list[dict]] = {}
+    for c in conflicts(policy) if policy else []:
+        found.setdefault(c["rule"], []).append({"clause": c.get("clause", ""), "detail": c.get("detail", "")})
+    out = []
+    for rid, r in rules().items():
+        item = {**rule_ref(rid), "type": r.get("type"), "applies_from": r.get("applies_from"), "issued_by": IRDAI["name"],
+                "issuer": IRDAI["full_name"], "about": IRDAI["about"]}
+        for k in ("official_url", "official_source"):
+            if r.get(k):
+                item[k] = r[k]
+        if policy:
+            if rid in found:
+                item["check"] = {"result": "conflict", "conflicts": found[rid]}
+            elif rid in _policy_level():
+                item["check"] = {"result": "no_conflict"}
+            else:
+                item["check"] = {"result": "per_claim" if r.get("type") == "no_proportionate" else "information"}
+        out.append(item)
+    return out
+
+
 def conflicts(policy: dict) -> list[dict]:
     """[{rule, clause, detail, ...rule_ref}] — one per conflicting clause, in a fixed order."""
     out = []
