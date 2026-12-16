@@ -39,6 +39,8 @@ Approvals normally go straight to TrueForge through `/tf`. When one goes through
 
 The start page lists claims and policies in two tabs. **Audit** (or **Estimate**) on a row starts a run in one click. **Upload claim** on the Claims tab adds a new claim without touching the `cases/` folder: choose or drop its files, check what each is saved as (`claim.json`, `bill.csv`, `bill.pdf`, `settlement.csv`, `settlement.pdf`, `estimate.json` or `quote.csv`; a file that is not an input is left out), and check the name, which is suggested from `claim_id`. **Upload and audit** saves the claim and starts `Audit claim <name>`; **Upload only** saves it and opens its brief. The rules are in `src/lib/upload.js`. Opening a claim or policy shows a brief with the next step and suggested questions, worked out in `src/lib/prompts.js` with no model call. A chat stays on one claim or one policy. Once a run has a session, the chat header shows **TrueForge session**, which opens that session (turns, tool calls and approvals) in the TrueForge console in a new tab. A repeated policy question can come back as a **Saved answer**. With Redis enabled, read-only claim questions and unchanged no-action audits may also be replayed. **Ask again** and **Re-audit live** send `fresh: true` to the original claim or policy. A replay creates no TrueForge session, so its chat has no **TrueForge session** button. The next message starts a new run. Context-dependent follow-ups in a live session keep their history. See [cache rules](../docs/architecture.md#answer-cache).
 
+Under a finished live answer the chat shows the model, tokens in, the share read from the provider’s cache, tokens out and the run’s cost in rupees (`cost_inr` from `/api/runs`). The cost appears only when every attempt’s model has prices in `CACHE_PRICES_USD`; otherwise it is left out, never shown as ₹0. A saved answer shows no cost because no model was called.
+
 ## Emails and government rules
 
 On an audited claim, **Email the hospital** and **Email the insurer** on the brief (or a typed message such as "Email the hospital about row 3") start an email chat. The agent drafts from the audit; the approval card shows the recipient, the subject and the text with every checked figure marked. **Don't send** with a reason, or **Edit**, asks for a new draft; **Approve & send** saves it once to the mock outbox. Messages typed in an email chat stay in that chat, so "make it shorter" changes the draft. The claim's Activity tab lists sent emails.
@@ -57,7 +59,7 @@ When a tool returns a regulator rule, the chat shows a **Government rules behind
 | `/claims`, `/board` | All claims as a list or by stage |
 | `/batch` | Inbox watcher / batch audit |
 | `/policy/:policyId` | Policy reader (`?case=` highlights the clauses used in a claim) |
-| `/overview` | Dashboard |
+| `/overview` | Dashboard; the **Agent, live** footer shows the latest run’s model, time and rupee cost |
 | `/settings` | Connection status, `MODEL_1` to `MODEL_3` (read-only; `EASY_MODEL` is not shown), cache status and reuse estimates, theme |
 
 ## Rules the code follows

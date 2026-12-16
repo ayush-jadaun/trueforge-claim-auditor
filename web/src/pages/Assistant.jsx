@@ -614,7 +614,14 @@ export function usageLine(run) {
   const parts = [run.model_label, `${count(tin)} tokens in`];
   if (cached) parts.push(`${share}% read from the provider's cache`);
   parts.push(`${count(Number(run.tokens_out) || 0)} out`);
+  parts.push(costText(run.cost_inr));
   return parts.filter(Boolean).join(" · ");
+}
+
+/** Rupee cost of a run from the launcher's `cost_inr`; empty when the model has no configured price. */
+export function costText(v) {
+  if (typeof v !== "number" || !Number.isFinite(v)) return "";
+  return v < 0.01 ? "under ₹0.01" : `about ${inr(v, { paise: true })}`;
 }
 
 function RunMeta({ run, onFresh }) {

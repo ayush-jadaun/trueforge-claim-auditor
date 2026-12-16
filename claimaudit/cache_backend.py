@@ -51,19 +51,39 @@ def record(event, amount=1):
         _counts[event] += amount
 
 
+def cost_usd(model, tokens_in, tokens_out, tokens_cached=0):
+    """USD for one model call from CACHE_PRICES_USD (per million tokens), or None when the model is unpriced."""
+    try:
+        rates = json.loads(os.getenv("CACHE_PRICES_USD", "{}"))[model]
+        cached = min(tokens_in, tokens_cached or 0)
+        cost = ((tokens_in - cached) * float(rates["input"]) + tokens_out * float(rates["output"])
+                + (cached * float(rates["cached"]) if cached else 0)) / 1_000_000
+        return cost if math.isfinite(cost) and cost >= 0 else None
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None  # never invent a price for a model without configured rates
+
+
+def run_cost_inr(attempts):
+    """Rupees for every attempt of a run, or None when there were none or any model is unpriced.
+    USD_INR_RATE defaults to 85, the rate docs/results.md used for its cost estimates."""
+    costs = [cost_usd(a.get("model"), a.get("tokens_in") or 0, a.get("tokens_out") or 0, a.get("tokens_cached") or 0)
+             for a in attempts]
+    if not costs or None in costs:
+        return None
+    try:
+        rate = float(os.getenv("USD_INR_RATE") or 85)
+    except ValueError:
+        return None
+    return round(sum(costs) * rate, 4) if math.isfinite(rate) and rate > 0 else None
+
+
 def record_hit(hit):
     record("hits")
     record("tokens_saved", hit["tokens_in"] + hit["tokens_out"])
-    try:
-        rates = json.loads(os.getenv("CACHE_PRICES_USD", "{}"))[hit["model"]]
-        cached = min(hit["tokens_in"], hit.get("tokens_cached", 0))
-        cost = ((hit["tokens_in"] - cached) * float(rates["input"]) + hit["tokens_out"] * float(rates["output"])
-                + (cached * float(rates["cached"]) if cached else 0)) / 1_000_000
-        if math.isfinite(cost) and cost >= 0:
-            record("estimated_usd", cost)
-            record("priced_hits")
-    except (KeyError, TypeError, ValueError, OverflowError):
-        pass  # never invent a price for a model without configured rates
+    cost = cost_usd(hit.get("model"), hit["tokens_in"], hit["tokens_out"], hit.get("tokens_cached", 0))
+    if cost is not None:
+        record("estimated_usd", cost)
+        record("priced_hits")
 
 
 def stats():

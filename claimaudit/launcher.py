@@ -651,7 +651,8 @@ def start_or_join(cid, instruction, pid="", fresh=False):
 
 def _public(run: dict) -> dict:
     tf_url = os.getenv("TRUEFORGE_PUBLIC_URL", os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790")).rstrip("/")
-    return {**run, "session_url": f"{tf_url}/sessions/{run['session_id']}" if run.get("session_id") else None,
+    return {**run, "cost_inr": cache_backend.run_cost_inr(run["attempts"]),
+            "session_url": f"{tf_url}/sessions/{run['session_id']}" if run.get("session_id") else None,
             "attempts": [{**a, "session_url": f"{tf_url}/sessions/{a['session_id']}" if a.get("session_id") else None} for a in run["attempts"]]}
 
 

@@ -9,7 +9,7 @@ import { claimSub, isEstimate, useStartRun } from "../lib/runs.js";
 import { Check, Icon } from "../components/Icons.jsx";
 import { Empty, ErrorNote, Pill, Skeleton } from "../components/ui.jsx";
 import { StatusBanners } from "../App.jsx";
-import { stepsFromRunEvents } from "./Assistant.jsx";
+import { costText, stepsFromRunEvents } from "./Assistant.jsx";
 
 const ACTIVE = new Set(["queued", "running", "waiting_approval", "waiting_answer"]);
 const FILTERS = [
@@ -178,6 +178,7 @@ function LiveAgent() {
             {run.case_id} · {run.model_label || run.model || "model"}
             {run.attempt ? ` · try ${run.attempt}` : ""}
             {run.elapsed ? ` · ${seconds(run.elapsed)}` : ""}
+            {costText(run.cost_inr) ? ` · ${costText(run.cost_inr)}` : ""}
           </span>
           <Link to={`/chat/${run.run_id}`} className="link">
             Open chat

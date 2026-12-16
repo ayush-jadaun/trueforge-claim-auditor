@@ -67,6 +67,8 @@ The [other samples](cases) cover a PDF bill, policy conflicts, a pre-admission e
 
 This table shows the rehearsal configuration, not the defaults in [.env.example](.env.example). Only `MODEL_1` is required. The web launcher can switch to `MODEL_2` and optional `MODEL_3` before an approval request; after one it stops on failure rather than replaying a decision. Direct TrueForge sessions use their registered model. `EASY_MODEL` handles greetings, arithmetic (computed in Python), definitions and explicit reads, not claim audits.
 
+**Cost per run.** `GET /api/runs` includes `cost_inr` for each run: for every attempt, (tokens in − cached) × input rate + cached × cached rate + tokens out × output rate, using that attempt’s model in `CACHE_PRICES_USD` (USD per million tokens, the same prices the cache page uses), converted at `USD_INR_RATE` (default 85, the rate used in [results](docs/results.md)). If any attempt’s model has no price, or the run was a saved answer, `cost_inr` is `null` and the app shows no cost. No provider price is built in.
+
 ## Verification and limitations
 
 Run **`docker compose run --rm score`** or, in a native Python environment, **`python -m claimaudit.score`**. Each [fixture](tests/cases) has an `expected.json`; [this example](tests/cases/j03-normal/expected.json) checks the settlement dispute. The offline scorer reports differences and exits nonzero on failure. It does not test model quality or approvals.

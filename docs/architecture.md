@@ -131,7 +131,7 @@ This is not a multi-tenant authorization mechanism. A hosted deployment would ne
 
 ### Measurement and verification
 
-`GET /api/cache` reports process-local hits, misses, saved token estimates, tool hits and cache errors. The hit ratio excludes bypasses. Optional `CACHE_PRICES_USD` is a JSON object keyed by the exact model ID. Each value supplies `input`, `output` and, when applicable, `cached` prices in USD per million tokens. The estimate uses the original successful attempt, not failed retries. The UI reports only priced hits; it does not assume a provider rate.
+`GET /api/cache` reports process-local hits, misses, saved token estimates, tool hits and cache errors. The hit ratio excludes bypasses. Optional `CACHE_PRICES_USD` is a JSON object keyed by the exact model ID. Each value supplies `input`, `output` and, when applicable, `cached` prices in USD per million tokens. The estimate uses the original successful attempt, not failed retries. The UI reports only priced hits; it does not assume a provider rate. The same prices give each run its `cost_inr` in `/api/runs` (all attempts, each at its own model’s rates, times `USD_INR_RATE`, default 85); an unpriced model gives `null`.
 
 Run `python -m pytest -q tests/test_answer_cache.py tests/test_chat_scope.py` with the cache extra installed. For a live check, ask a policy question twice and repeat a no-action audit. Verify that the second run shows the cache source and has no session ID. Change a synthetic bill and confirm a miss. Deny a proposed grievance, repeat the audit and verify that the old decision is never replayed. Stop Redis and confirm a claim lookup still creates a live session.
 
