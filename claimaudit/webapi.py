@@ -38,11 +38,11 @@ UPLOAD_NAMES = ("claim.json", "bill.csv", "bill.pdf", "settlement.csv", "settlem
 MAX_UPLOAD_BYTES = 16_000_000  # all files of one claim; above the per-file limits, so the audit can flag FILE_TOO_LARGE
 MAX_UPLOAD_BODY = 24_000_000  # the JSON request that carries them in base64
 UPLOAD_LOCK = threading.Lock()
-KINDS = ("grievance", "document_request", "complaint", "explanation")
+KINDS = ("grievance", "document_request", "complaint", "explanation", "email")
 KIND_LABEL = {"submit_grievance": "Grievance to insurer", "send_document_request": "Email to hospital",
               "file_bima_bharosa_complaint": "Bima Bharosa complaint", "file_ombudsman_complaint": "Ombudsman complaint",
               "save_extracted_bill": "Save extracted bill", "set_row_category": "Set a bill item's category",
-              "save_policy_pack": "Save policy rules", "mark_accident": "Accident answer"}
+              "save_policy_pack": "Save policy rules", "mark_accident": "Accident answer", "send_email": "Email"}
 CLAUSE_TITLE = {"room_cap": "Room rent limit", "icu_cap": "ICU limit", "proportionate_clause": "Proportionate deduction",
                 "non_payable_clause": "Non-payable items", "copay": "Co-payment", "sub_limits": "Sub-limits",
                 "waiting": "Waiting periods", "window": "Pre- and post-hospitalisation", "required_documents": "Documents required",
@@ -339,7 +339,14 @@ def verify(body: dict):
         return 413, {"error": "text too long"}
     if kind not in KINDS:
         return 400, {"error": f"kind must be one of {', '.join(KINDS)}"}
-    chk = srv.verify_text(cid, text, kind)
+    if kind == "email":  # the email agent's draft: the same check its send tool applies (claimaudit/correspondence.py)
+        from claimaudit import correspondence
+        party = body.get("party") if body.get("party") in correspondence.PARTIES else "insurer"
+        subject = body.get("subject") if isinstance(body.get("subject"), str) else None
+        res, claim, pol = srv._context(srv._case_dir(cid))
+        chk = correspondence.check(subject, text, res, claim, pol, party)
+    else:
+        chk = srv.verify_text(cid, text, kind)
     total = chk.get("figures_checked", 0)
     return 200, {**chk, "figures_total": total, "figures_ok": max(0, total - len(chk.get("bad_figures") or []))}
 
@@ -743,6 +750,9 @@ def approvals(tf, limit: int = 20) -> list[dict]:
         for p in items:
             cid = s["metadata"].get("case_id") or (p["arguments"] or {}).get("case_id")
             label = "Question" if p["kind"] == "question" else KIND_LABEL.get(p["tool_name"], (p["tool_name"] or "Action").replace("_", " ").capitalize())
+            if p["tool_name"] == "send_email":  # say which party, as "Email to hospital" does for a document request
+                party = str((p["arguments"] or {}).get("party") or "").lower()
+                label = "Email to hospital" if "hospital" in party or "billing" in party else "Email to insurer"
             out.append({**p, "case_id": cid if isinstance(cid, str) and CASE.fullmatch(cid) else None,
                         "kind_label": label,
                         "trustable": p["kind"] == "approval" and p["tool_name"] in TRUSTABLE,

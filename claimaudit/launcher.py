@@ -278,6 +278,8 @@ def sent_text(run: dict) -> str:
     pid, text = run.get("policy_id") or "", run["instruction"]
     if run.get("task", "standard") == "standard":
         return with_case_context(run["case_id"], text) if run["case_id"] else with_policy_context(pid, text)
+    if run["task"] == "email":
+        return text + "\n\n" + EMAIL_CONTEXT.format(case_id=run["case_id"], party=routing.email_party(text) or "not stated")
     if run["task"] == "claim":
         return text + f'\n\n[Selected claim in the app: {run["case_id"]}. Call get_claim(case_id="{run["case_id"]}").]'
     if run["task"] in ("policy", "definition") and pid:
@@ -349,6 +351,8 @@ def run_with_fallback(run: dict, tf, chain: list[tuple[int, str]], spec_for, sle
             if pid:
                 meta["policy_id"] = pid
             title = session_title(run["case_id"], model, attempt_no) if run["case_id"] else policy_session_title(pid, model, attempt_no)
+            if run.get("task") == "email":
+                title = title.replace("Audit ", "Email ", 1)
             last = slot == chain[-1][0]  # no model to switch to: give it far longer before calling it stalled
             wd = max(watchdog_seconds(), last_model_seconds()) if last else watchdog_seconds()
             spec = spec_for(model)
@@ -407,6 +411,10 @@ CASE_CONTEXT = ("[Selected claim in the app: {case_id}. The message is about thi
                 "explain), and take no action unless asked. This whole chat is only about claim {case_id} and its own files: "
                 "never call a tool with a different case_id, and if the person asks about another claim, say that it needs "
                 "its own chat. Nothing from another chat is available here.]")
+
+
+EMAIL_CONTEXT = ("[Selected claim in the app: {case_id}. Party named in the message: {party}. Write the email the person asked "
+                 "for about this claim only; use case_id=\"{case_id}\" in every tool call and never ask for a case id.]")
 
 
 def with_case_context(case_id: str, instruction: str) -> str:
@@ -497,12 +505,15 @@ def model_chain(task="standard") -> list[tuple[int, str]]:
     m1 = os.getenv("MODEL_1") or os.getenv("MODEL_NAME") or ""
     chain = [(i, m) for i, m in ((1, m1), (2, os.getenv("MODEL_2", "")), (3, os.getenv("MODEL_3", ""))) if m.strip()]
     easy = os.getenv("EASY_MODEL", "").strip()
-    if easy and task != "standard":
+    if easy and task not in ("standard", "email"):  # an email is drafted by the main model, like a letter
         return [(0, easy)] + [(i, m) for i, m in chain if m != easy]
     return chain
 
 
-def task_for(instruction, policy_id):
+def task_for(instruction, policy_id, case_id=""):
+    # "email the hospital about …" on a claim gets the email agent, whatever models are configured
+    if case_id and not policy_id and routing.email_party(instruction):
+        return "email"
     if not os.getenv("EASY_MODEL", "").strip():
         return "standard"
     return routing.task(instruction, policy=bool(policy_id))
@@ -581,9 +592,14 @@ def _launch(run, fresh):
     from scripts.setup_agent import manifest
     from trueforge_sdk import TrueForge
     case_id, instruction, policy_id = run["case_id"], run["instruction"], run["policy_id"]
-    kind = run["task"] = task_for(instruction, policy_id)
+    kind = run["task"] = task_for(instruction, policy_id, case_id)
     connector = os.getenv("MCP_CONNECTOR_NAME", "claim-auditor-tools")
-    if kind != "standard":
+    if kind == "email":
+        from claimaudit import mailtools
+
+        def choose(model):
+            return {"spec": routing.email_spec(model, mailtools.connector_name())}
+    elif kind != "standard":
         def choose(model):
             return {"spec": routing.simple_spec(model, connector, kind, run)}
     elif policy_id and not case_id:
@@ -599,6 +615,14 @@ def _launch(run, fresh):
         if replay_saved(run, spec):
             return run
     tf = TrueForge(base_url=os.getenv("TRUEFORGE_BASE_URL", "http://localhost:8790"), token=os.getenv("TRUEFORGE_TOKEN") or None, timeout=120)
+    if kind == "email":
+        try:
+            mailtools.ensure_connector(tf)  # the email tools' own connector; registering it again changes nothing
+        except Exception as e:
+            with LOCK:
+                run.update(state="failed", step="email tools not reachable",
+                           error=f"Couldn't register the email tools with TrueForge ({str(e)[:160]}). Is the tools server running?")
+            return run
     if choose is None:
         choose = agent_chooser(tf, connector, manifest)
     threading.Thread(target=run_with_fallback, args=(run, tf, chain, choose), daemon=True).start()
@@ -641,14 +665,15 @@ def case_result(case_id: str) -> dict | None:
     if a.exists():
         out["audit"], out["mtime"] = json.loads(a.read_text(encoding="utf-8")), a.stat().st_mtime
     box = Path(os.getenv("OUTBOX_DIR", "outbox"))
-    for kind in ("insurer", "email", "ombudsman", "bima_bharosa"):
+    for kind in ("insurer", "email", "ombudsman", "bima_bharosa", "mail"):
         for f in sorted((box / kind).glob(f"*-{case_id}-*.json")) if (box / kind).exists() else []:
             try:
                 j = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 continue
             if j.get("case_id") == case_id:
-                out["actions"].append({"kind": kind, "reference": j.get("reference"), "at": f.stat().st_mtime, "text": j.get("text", "")})
+                out["actions"].append({"kind": kind, "reference": j.get("reference"), "at": f.stat().st_mtime, "text": j.get("text", ""),
+                                       **{k: j[k] for k in ("party", "to", "subject") if isinstance(j.get(k), str)}})
     from claimaudit import webapi
     out["plain"] = webapi.plain_for(case_id, d, out["audit"] if isinstance(out["audit"], dict) else None)
     return out
@@ -772,7 +797,7 @@ class Handler(BaseHTTPRequestHandler):
             _env()
             msg = str(body.get("instruction") or "")
             pid = body.get("policy_id")
-            task = task_for(msg, pid)
+            task = task_for(msg, pid, str(body.get("case_id") or ""))
             candidate = dict(instruction=msg, task=task, case_id=str(body.get("case_id") or ""), policy_id=pid)
             return self._send(200, {"task": task, "standalone": answer_cache.standalone(candidate)})
         if p != "/api/runs":
