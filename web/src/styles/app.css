@@ -212,7 +212,12 @@ h1, h2, h3, p { margin: 0; }
 .feature-text { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .feature-text b { font-size: 15px; line-height: 22px; font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .feature-text > span { font-size: 13px; line-height: 1.5; color: var(--muted); }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+/* stat cards: four or three in a row; four become two by two rather than three and an orphan */
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.stats.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1279px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stats.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 899px) { .stats.three { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 639px) { .stats { grid-template-columns: minmax(0, 1fr); } }
 .stat { background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--shadow-xs); padding: 16px var(--inset) 18px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .stat .k { font-size: 13px; line-height: 18px; color: var(--muted); }
 .stat .v { font-family: var(--num); font-variant-numeric: tabular-nums; font-size: 28px; line-height: 36px; font-weight: 650; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

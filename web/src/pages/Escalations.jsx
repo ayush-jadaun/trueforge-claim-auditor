@@ -51,7 +51,7 @@ export default function Escalations() {
         </div>
       </header>
       <main className="main">
-        <div className="stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
+        <div className="stats three">
           <div className="stat">
             <span className="k">Open grievances</span>
             <span className="v">{g.data ? open.length : "—"}</span>
