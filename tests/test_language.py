@@ -1,4 +1,4 @@
-"""A Hindi message changes only the reply's language: same routing, same case, same figure check."""
+"""A Hindi (or other Indian-language) message changes only the reply's language: same routing, same case, same figure check."""
 from pathlib import Path
 
 from claimaudit import answer_cache, launcher, routing
@@ -33,3 +33,13 @@ def test_chat_check_reads_figures_in_hindi_text():
     audit = run_pipeline(d)
     assert check_chat("पंक्ति 3 में ₹14,300 और Rs 9,533.33 की कटौती हुई।", audit, d)["ok"]
     assert not check_chat("कुल ₹14,301 की कटौती हुई।", audit, d)["ok"]
+
+
+def test_other_indian_languages_route_and_check_like_hindi():
+    d = CASES / "j07-normal"
+    audit = run_pipeline(d)
+    for msg in ("j10-normal க்ளெய்மை தணிக்கை செய்து தமிழில் பதில் சொல்லுங்கள்", "j10-normal क्लेमचे ऑडिट करा आणि मराठीत उत्तर द्या"):
+        assert launcher.resolve_case("j01-hard", msg, NAMES) == ("j10-normal", "")
+        assert routing.task(msg) == "standard"
+    assert check_chat("வரிசை 3 இல் ₹14,300 குறைக்கப்பட்டது.", audit, d)["ok"]
+    assert not check_chat("एकूण ₹14,301 कपात झाली.", audit, d)["ok"]

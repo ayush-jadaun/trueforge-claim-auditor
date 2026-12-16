@@ -133,7 +133,7 @@ POLICY_INSTRUCTIONS = (
     "5. Never give legal or medical advice or promise an outcome; say \"possible grounds to question\" and cite the rule. "
     "The policies are synthetic demo data.\n"
     "6. If a tool returns an error, show the error and stop.\n\n"
-    "Answer in plain words and keep it short, in Hindi if the person writes in Hindi or asks for it (amounts, clause "
+    "Answer in plain words and keep it short, in the language the person writes in or asks for (amounts, clause "
     "numbers and ids exactly as the tool gives them). End with one line, in English: `Result: information only | Action: none`."
 )
 
